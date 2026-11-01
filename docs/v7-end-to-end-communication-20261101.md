@@ -190,3 +190,13 @@ quality-grounding intake于15:33:22Z结束，返回needs_input，没有descripti
 服务器已安装 `/usr/bin/curl` 7.81.0/OpenSSL3.0.2，与原Python流读取路径不同。新增通用实验helper `v7_resume_runtime_download.py`（SHA6c0648e5d7817eb26654b514bc45f852f1e9c09d1508c987f11518698f93ea47），只对同一官方asset653094865刷新签名地址，以原偏移执行HTTP range续传；校验已有前缀保持，完整大小与发布SHA通过后无覆盖发布。零传输重试，连接30s、总1800s、连续120s低于1024B/s终止并保留partial。完整文件通过后才调用原helper进行依赖dry-run；不安装、执行模型或更换版本/约束。只做AST语法核对，不冒充网络/GPU验证。官方安装文档仍指向固定发布wheel；没有改用nightly或不同CUDA包。
 
 16:27:04.406246Z启动 `qwen35-vllm-native-download-20261101`，controller141025，core463d59ae/176files不变；输出在 `resume/resume-result.json`，后续原解析产物在 `resume/runtime`。launchfree19,495,514,112B，沿用6GiB阶段规划，完整安装/实验容量尚未确定；13保护文件。唯一完成监听51372在waiting预检后建立，旧51172已handled.next_root本次。所有数据和签名地址留服务器，已有2MiB不从头丢弃重下；无本地大文件。Goal保持PAUSED，依赖部署只是普通入口前置工作，尚无prepared或通信资源收益。
+
+## 平台公开资源通道与下载隔离（2026-11-02 00:40香港）
+
+该批16:34:41.526186Z以curl28结束：HTTP206下载1,025,882B，用时455.391455s，因连续120s低于1024B/s触发停传；partial增至3,123,034B，旧2MiB前缀SHA保持。没有venv、依赖计划、安装或GPU工作，13保护文件保持。112B日志SHA37a307b6d3478fe417d63464f830d7c56f4b7adc7db67ea43e22f4a8c7736ae4，聚焦审查 `7de1fba4e3a565f710db84a364d36fd2b0ce7f7fe5292d1c130e7bddab5a3aef`。不再重复同一直连方式。
+
+[AutoDL官方文档](https://www.autodl.com/docs/network_turbo/)提供公开GitHub学术资源通道。当前环境没有proxy；服务器原 `/etc/network_turbo` 为478B、SHAdf9541e3a0a6be9734ee9358f97054d05f7963dafbe097dd48704a9b51119d4b。仅在子进程获取proxy变量，正文留服务器。首次Python requests经通道访问API因自签名证书链拒绝，失败保留，没有关闭验证。随后系统curl使用既有系统信任成功返回API302及精确Range3123034-4171609/559420981的1MiB HTTP206，用时2.668532s；原partial未修改，探测字节单独保留服务器。这是通道可用性证据，不保证完整下载速度。
+
+通用实验helper增加可选 `--download-environment`，只接受proxy环境键；公开API与下载curl子进程使用该环境，原依赖resolver/Agent/私有API不继承。API请求也改用系统curl，证书验证保持默认开启；不安装新CA、不改系统环境/信任、不向本地或公共共享盘中转。新helper SHAda052e3408ff8315b8def869ee72aaadb23843a1dd364334dfe872c8b5086822，AST语法核对通过；原helper在Git保留，生产core和prompt不变。完整文件仍须原大小/SHA、旧前缀保持验证；零重试和既有时限不变。
+
+16:40:20.850715Z启动 `qwen35-vllm-provider-download-20261101`，controller141552，launchfree19,493,351,424B，16保护文件；阶段6GiB规划及完整安装/实验容量未定的边界保持。仅同一固定官方文件续传后原依赖dry-run，不换版本/放宽约束或启动GPU。唯一完成监听24600在waiting预检后创建，旧51372已handled.next_root本次。Goal持续PAUSED，结果返回后据实际依赖与容量接续主线，不把网络部署当通信优化收益。
