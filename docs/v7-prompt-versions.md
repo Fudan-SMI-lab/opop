@@ -147,3 +147,21 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 **香港11:43:32启动同一请求的普通两轮优化**，controller `458803`，root `/root/autodl-tmp/dev/v7-work/resnet-memory-optimization-20261101`。现有CLI resume/rounds2执行普通发现、采集、选择、候选、参数采样、评测和反馈，candidate=v7及原质量/噪声/吞吐约束不变。两轮范围不构成API cap；失败保留，不追加第三轮或修到通过，只实际接受的改写才考虑独立整版。
 
 启动可用21,946,859,520B，512MiB增长规划参考此前同项目完整两轮约35.5MB配额变化并留波动余量，不是collector cap/预留门槛，无清理。waiting预检后只创建普通监听 `47860`；旧7436已handled。Goal持续PAUSED，真实完成或新异常再接续，无空闲模型轮询。本次同时修复上一段文档经PowerShell管道写入导致的中文问号编码，实验记录不受影响。
+
+### ResNet约束显存目标两轮及独立闭环
+
+香港12:37:47普通两轮结束。首轮 `trial-96126982c4` 的代码 `94e5b9a24845ac77f811605b9ac3201f23fddf46dc1a360b458695a0828d7fb5`（3918B）在已观察stem边界按batch分块执行当前conv_layer和pooler，保留原weights/images/pixels与完整输出；普通sampler的3个screen为chunk4/8/16，选择8。正式 **281,975,808→204,905,472B，调用峰分配下降27.3322511%**，两对增益77,070,336B均超过噪声0。吞吐8619.442715/8598.840446图/秒均超过不可变原下限7580.391422；20个clean、8次完整32036元素检查最大误差0，接受 `325a2a8d…`。原88 kernel、接受版本自身Torch profile103 kernel；没有首轮单独Nsys。生命周期峰值仍约282MB，不称整个生命周期/设备内存下降27.33%。
+
+第二selector工具14/16实际读取首轮完整接受、配对数字、约束及参数资源响应；候选也读取正常反馈和前一代码，转向encoder前两stage分块。代码 `e0a4aa7d…`（5483B）作为增量组合，普通sampler实际仅screen8/16两个值。选中的8在预筛吞吐7677.6过线，但正式仅6909.927796/6747.601333，低于原下限；尽管峰分配降至166,370,304B且8次全量数值检查最大误差7.6293945e-6通过，仍按原规则拒绝。原current `f67a320f…` 保留首轮接受的发现后代。不改试16正式、不追加第三轮。第二组合自身Torch与新Nsys均221 kernel；不能把它当作首轮接受代码的native证据或从受扰时间相减得到clean因果分解。
+
+本批29新jobs、8角色聚焦审查完成。两个candidate各代码一次写入零编辑、proposal一次写入零编辑；CPU最终build测试手工绑定/fakecontext，不替代原GPU全量检查。CPU通道/dtype/BN参考变化/inference-tensor backward/missing-self等错误与fixture纠正均保留，无审查者模型/CPU重跑或手修。初始planner工具9实际读过1504B provider配置，63行只在服务器验证、未打印；不能声称仅初始输入访问。Raw histories仅服务器，长输出部分为显式前缀/相关片段，不作全语义访问保证。两轮的8正式aggregate与实际rank文件核对；reader首次误用不存在的顶层constraints键，错误保留，仅修读取为原objective，不重跑实验。聚焦记录 `69e90b7d0f02891d1b9268477458ef262421c4e5ca9122af6d80c13275882aaa`。
+
+香港12:49:06—12:49:34，controller473706完成一次现有promote_version(publish=False)独立整版。`version-aaf42b6d1806` 接受exploration `e29ae971…`；四个新evaluate端点再次得到 **281,975,808→204,905,472B（27.3322511%）**，吞吐8577.570725/8476.587665高于原下限，20样本/8完整检查最大误差0，source current和独立EMPTY `1fe6c2e7…` 保持。无Agent/collector/新profile/native/源模型/参考复制。正式和独立结果不叠加；源owner与原规则保留，任意模块hook/fallback副作用、子模块变更等普遍安全未证明。独立记录 `172ba41fe7d6780ca162757668df08eb2aeb03dc7d09a50ebfd9c019d12a7323`。短批在监听预检前完成，没有新监听或排队事件；旧47860已handled。
+
+### 下一缺口：固定状态缓存改写的声明负载适用性
+
+显存路线关闭，不继续压分。下一项补已有静态Graph规模迁移之外的**状态缓存、batch和序列长度同时变化**：原workloads.json已声明Qwen `long_prompt`（batch2、prompt768、new16）。它早已可见，不称盲测；采用既有冻结评估器变体和后续原生迁移接口，保留已接受 `e72f1c7a…` 代码及空参数，不生成新优化器，也不重开旧交互Qwen修复链。
+
+香港12:52:19启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-variant-20261101`，controller474314。现有 `v7_prepare_frozen_workload.py`（SHA `c5a153073f55aa5eeac398d46cf4f315ce9eb1a5224f198ac886cad8091ec040`）只改原request的声明workload和goal叙述，调用一次prepare_variant：adapter源码冻结、普通variant_contract更新合同叙述、新规模原始完整controls正常生成。原source/assets/quality/objective/计量及提示词/core3836不变，未给该角色候选或审查答案。准备有效后才进行一次普通发现，实际ID/signature自然兼容才考虑现有transfer_bundle加原ABBA；不改ID/guard或修到通过。
+
+启动可用21,891,715,072B（约20.39GiB），256MiB准备规划，依据两份完整BF16 logits约19.45MB及角色/controls余量，非cap/预留门槛；没有清理或参考复制。waiting预检后只创建普通监听15996。Goal始终PAUSED，真实事件续接，等待期间不作模型轮询。
