@@ -11,16 +11,17 @@ _LEGACY_FILES = {
     "selection": "selection_prompt.md",
     "candidate": "candidate_prompt.md",
 }
+_NEW_ROLES = {"project-readiness": "v7"}
 
 
 def load_prompt(config: AppConfig, role: str) -> str:
-    if role not in _LEGACY_FILES:
+    if role not in _LEGACY_FILES and role not in _NEW_ROLES:
         raise ValueError(f"No versioned project prompt for role {role!r}")
-    version = config.project_defaults.prompt_versions.get(role, "v6")
+    version = config.project_defaults.prompt_versions.get(role, _NEW_ROLES.get(role, "v6"))
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", version):
         raise ValueError(f"Invalid prompt version for {role}: {version!r}")
     root = Path(__file__).parent
-    path = root / _LEGACY_FILES[role] if version == "v6" else root / "prompts" / role / f"{version}.md"
+    path = root / _LEGACY_FILES[role] if version == "v6" and role in _LEGACY_FILES else root / "prompts" / role / f"{version}.md"
     if not path.is_file():
         raise ValueError(f"Prompt version {version!r} is unavailable for {role}")
     return path.read_text(encoding="utf-8")

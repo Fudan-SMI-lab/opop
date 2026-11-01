@@ -291,3 +291,7 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 香港18:32:49：原intake实际发现Parquet启动参数不受支持，却返回ready并要求绕过源码检查，已保留为入口失败而不进入准备。新增独立 `project-intake/v7_entry_check.md`，SHA `bac93bde8ef3d840e450f6807c8d269c83d2c49476dd4a2730a7275b88bcbf70`：完整旧正文+854字符通用入口证据核对，旧MD不覆盖，默认v6不变。模型/工具/输出schema/质量规则未改。公共数据无损转为源码支持的JSON，逐行验证全部文本/顺序/空行；不是手改生成adapter或绕过源码。
 
 同时普通prepare从隐式无限重生成改为一次调用产出一个原controls结果，失败持久保存并返回，只有显式resume才能使用原失败继续；CLI阻止失败进入优化。15项针对性及相关回归通过，无GPU证明。新core `7854d4758f63ce5287b8e7f03d0c4c80ee4e5106056f960c5dc0b22b9a9ea910`，已启动 qwen35-native-preparation-20261101/controller511745，普通intake→evaluator→controls，不提供旧算法/失败审查答案；Goal保持PAUSED，单监听真实事件续接。完整边界与预算见主线文档。
+
+香港19:25:02：上述评估器以语义缺项停止，尚无GPU controls。新普通 `project-readiness` 角色使用独立保留版本 `prompts/project-readiness/v7.md`（SHA `fa43f4d82b490db048d1ede230bfc33b116973167c9737c27f177840780c8a73`），依据已有任务证据分类原缺项，不能修改任务、质量、代码或接受规则；无法解决就保留阻塞。相同证据只保存一次决策，不重复生成直到通过。旧角色MD和默认选择保留。20项针对性准备/CLI/intake测试通过，非GPU证明。
+
+已启动 qwen35-readiness-continuation-20261101/controller95280，普通CLI复用exact旧评估器和原理解，不重生成；只有实际分类全部有定义才执行原controls。新core `26e45f096ad03bb3ba3e2f6b757d382a21ca1c2bd2d500a65cdbb73e7c8a8810`，单监听31988，Goal仍PAUSED。原失败和实际intake读取旧请求/编排协议/provider配置的限制均记录在主线文档，不能称只读初始输入或GPU正确性已成立。

@@ -37,7 +37,7 @@ def preparation(tmp_path, monkeypatch):
             understanding = dict(goal=request.goal, entrypoint=request.entry,
                 completion="Return complete output", state_protocol="Reset inputs outside the invocation",
                 invariants=["Retain all input owners"], objective=request.objective,
-                workload=request.workload, quality=request.quality, missing_information=[], assumptions=[])
+                workload=request.workload, quality=request.quality, missing_information=outcome.get("missing", []), assumptions=[])
             (sandbox / "understanding.json").write_text(json.dumps(understanding))
             validator(sandbox)
             self.store.append("PROJECT_AGENT_FINISHED", {"role": role, "sandbox": str(sandbox)})

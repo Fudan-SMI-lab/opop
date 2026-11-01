@@ -42,3 +42,15 @@ Goal 持续 PAUSED。实际完成或异常驱动下一步；运行中只有一�
 香港18:32:49启动 `/root/autodl-tmp/dev/v7-work/qwen35-native-preparation-20261101`，controller511745，core `7854d4758f63ce5287b8e7f03d0c4c80ee4e5106056f960c5dc0b22b9a9ea910`（171files）。一次普通 `--project ... --prepare-only`，intake显式v7_entry_check、evaluator=v7、candidate=v7_bound_check，未提供旧生成请求/adapter/失败审查或优化算法。只有数据文件参数从Parquet换为原生JSON，其余命令和用户目标不变。这不是隔离的提示词因果对照，也不是GPU成功。
 
 启动可用23,289,327,616B；准备规划16GiB。只读权重头显示文本部分752,393,024元素，按两步、参数/梯度/两Adam状态四组BF16完整张量约12.04GB，跨rank相同张量由既有无损CAS共享；16GiB另留约5.1GB波动。实际生成观测的dtype和字段可能扩大占用，完成/告警时核对，不减少完整质量、不把8GiB警告当启动门槛。全对照20GiB仍是待真实controls校准的规划。没有本轮清理。原失败、旧源、旧MD和模型均保留；后续只有有效准备才进入既定通信证据开/关各两轮。
+
+## 准备语义阻塞与普通续接（2026-11-01 19:25香港）
+
+上述准备19:10:01结束，返回失败；尚未创建或运行GPU controls。评估器在 `missing_information` 中报告上游没有位级参考可重现保证，同时承认冻结请求已经规定零容差。旧流程将所有该字段条目直接视为阻塞。原失败、请求及输出全部保留，审查记录 SHA `df92a4e21d51ca129bbf3a5c41694b3d216e0a7c632bb0f3dc1689e4510f9a5c`。
+
+实际访问也暴露出限制：intake的32个工具除了5个初始输入，还读了本批编排协议、前批请求和自己的provider配置。配置仅在服务器验证，未公开正文。因此本批不能称为只依赖新入口五份输入或完全无既往材料影响。evaluator83个工具、5个实际输入50,733B，最终25,094B评估器由一次写入和19次编辑产生，已重建核对。其CPU小模型四步与 `trainer.train()` 参数/Adam状态最终一致，之前比较脚本使用另一模型的参数键导致失败，修正及失败均保留。这不能证明真实0.8B、两卡DDP及CUDA fused AdamW的数值或源语义完整一致。
+
+新增通用 `project-readiness` 阶段：智能体依据冻结请求、原理解、原评估器和源文件，逐项区分已有明确任务定义与仍缺少必要决定。结构化输出只有原问题索引、分类、证据、理由和限制，不允许提供质量阈值、任务或代码。未解决就返回 `needs_input`；全部有定义也必须执行原controls，判定本身不证明正确性。相同输入和提示词的判定保存复用，不重复调用直到获得期望答案。独立版本MD保留，现有角色MD、模型、质量及接受规则不变。20项准备/语义判定/CLI/intake针对性测试通过（1.10s，mock controls不是GPU验证）。
+
+对已阻塞的普通准备，`--resume --prepare-only` 校验并复用原评估器及理解，不另行生成评估器；原 `needs-input.json` 不删除。19:25:02启动 `/root/autodl-tmp/dev/v7-work/qwen35-readiness-continuation-20261101`，controller95280，core `26e45f096ad03bb3ba3e2f6b757d382a21ca1c2bd2d500a65cdbb73e7c8a8810`（173files）。仍使用原run/request，adapter SHA `a860f7d07600abac12e416cf724aaac8ac5c57a6a26691942c77f9b94872763f`；没有给角色审查答案、重新生成、人工删缺项或放宽0/0。一次真实分类后按结果进入原控制验证或保留阻塞。运行中只一个普通监听（PID31988），Goal仍PAUSED。
+
+启动实际可用23,214,866,432B，沿16GiB原始controls规划，无清理或参考复制。真实GPU完整覆盖、状态/梯度/Adam字段和两rank关系仍待结果；通信证据收益仍未证明，未开始两臂优化。新的流程判定也不是隔离的提示词因果对照。

@@ -28,6 +28,7 @@ class ProjectWorkflow:
 
     def prepare(self, *, feedback: str | None = None, resume: bool = False) -> dict:
         request = self.request
+        pending = None
         if resume:
             store = RunStore.open(self.output)
             if ProjectRequest.model_validate_json((self.output/"request.json").read_bytes()) != request:
@@ -60,6 +61,17 @@ class ProjectWorkflow:
                 prior = Path(generated[-1]["sandbox"])/"adapter.py"
                 if prior.exists():
                     inputs["prior_adapter.py"] = prior.read_bytes()
+                # A semantic blocker is not a failed evaluator implementation.
+                # Resume its exact output for one readiness decision, not another
+                # evaluator generation. Legacy runs have needs-input.json only.
+                if not previous.exists() and (self.output/"needs-input.json").exists():
+                    sandbox = prior.parent
+                    understanding = json.loads((sandbox/"understanding.json").read_text())
+                    if understanding != json.loads((self.output/"needs-input.json").read_text()):
+                        raise ValueError("blocked evaluator understanding changed since preparation")
+                    if json.loads((sandbox/"inputs/request.json").read_text()) != request.portable():
+                        raise ValueError("blocked evaluator request differs from frozen request")
+                    pending = (sandbox, generated[-1])
         prompt = load_prompt(self.config, "project-evaluator")
         revisions = RevisionStore(store)
 
@@ -86,19 +98,46 @@ class ProjectWorkflow:
 
         with Runtime(self.config, log_dir=self.output) as runtime:
             agents = ProjectAgents(runtime, store)
-            sandbox, agent_receipt = agents.generate("project-evaluator", inputs, prompt,
-                ("adapter.py", "understanding.json"), feedback, validator=validate_outputs)
+            if pending is None:
+                sandbox, agent_receipt = agents.generate("project-evaluator", inputs, prompt,
+                    ("adapter.py", "understanding.json"), feedback, validator=validate_outputs)
+            else:
+                sandbox, agent_receipt = pending
+                validate_outputs(sandbox)
+                store.append("PROJECT_EVALUATOR_REUSED", {"sandbox": str(sandbox),
+                    "adapter_sha256": hashlib.sha256((sandbox/"adapter.py").read_bytes()).hexdigest(),
+                    "reason": "resolve retained semantic blocker without regenerating code"})
             understanding = json.loads((sandbox/"understanding.json").read_text())
+            adapter_bytes = (sandbox/"adapter.py").read_bytes()
+            frozen_outputs = {"adapter.py": store.put_artifact(adapter_bytes),
+                "understanding.json": store.put_artifact((sandbox/"understanding.json").read_bytes())}
+            output_record = self.output/"evaluator-output.json"
+            if pending is not None and output_record.exists():
+                if json.loads(output_record.read_text())["artifacts"] != frozen_outputs:
+                    raise ValueError("blocked evaluator outputs changed; cannot resolve a different implementation")
+            write_json(output_record, {"artifacts": frozen_outputs, "agent": agent_receipt})
+            readiness = None
             if understanding["missing_information"]:
                 write_json(self.output/"needs-input.json", understanding)
-                raise ValueError(f"unresolved project semantics: {understanding['missing_information']}")
+                from kernel_optimizer.project.readiness import resolve_readiness
+                ready, readiness = resolve_readiness(self.config, agents, store, request, understanding,
+                    adapter_bytes, sources)
+                if not ready:
+                    blocked = {"status": "needs_input", "revision": None,
+                        "missing_information": understanding["missing_information"], "readiness": readiness}
+                    store.append("PROJECT_PREPARATION_BLOCKED", blocked)
+                    return blocked
+                if (sandbox/"adapter.py").read_bytes() != adapter_bytes:
+                    raise ValueError("readiness role changed the original evaluator")
+                if json.loads((self.output/"request.json").read_text()) != request.portable():
+                    raise ValueError("readiness role changed the frozen request")
             contract = make_contract(understanding)
             attempt = self.output/"preparation"/uuid4().hex[:12]
             source = attempt/"source"; source.mkdir(parents=True)
             for name, content in sources.items():
                 path = source/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(content)
             adapter = source/"opop_adapter.py"
-            adapter.write_bytes((sandbox/"adapter.py").read_bytes())
+            adapter.write_bytes(adapter_bytes)
             (source/"opop_evaluate.py").write_text("from kernel_optimizer.project.evaluation import worker_entry as run\n")
             revision = revisions.initialize(source, [*sources, "opop_adapter.py", "opop_evaluate.py"], contract,
                 ExecutionPlan(id="undiscovered"), GroupRegistry(id="undiscovered", plan_id="undiscovered"), publish=False)
@@ -114,6 +153,8 @@ class ProjectWorkflow:
                 "adapter_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest(), "evaluation": evaluation,
                 "request_sha256": hashlib.sha256((self.output/"request.json").read_bytes()).hexdigest(),
                 "controls_path": str(attempt/"controls"), "attempt": str(attempt)}
+            if readiness is not None:
+                prepared["readiness"] = readiness
             write_json(attempt/"prepared.json", prepared)
             write_json(self.output/"prepared.json", prepared)
             store.append("PROJECT_PREPARED" if valid else "PROJECT_EVALUATOR_REJECTED", prepared)
