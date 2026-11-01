@@ -280,3 +280,13 @@ launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划
 启动剩余13,535,817,728B，69保护文件。当前只为准备规划8GiB：所需离散输出上限为4×32×2步×2rank=512个token，即int64约4096B，另有长度/终止元数据；这不是生成观测的硬上限，须审实际产物。大头是首次vLLM/Triton/Inductor编译缓存、临时文件和角色波动，8GiB尚未由该模型实测校准，不能当保证或API配额；8GiB低空间警报也不是预留门槛。原权重和依赖复用，未预跑模型或修改engine参数。完整两臂采集预算仍待controls实际增长核算，当前没有启动C1或优化。
 
 唯一完成监听15312经waiting预检建立，旧47916已handled.next_root本次；不空闲轮询。所有数据、缓存、参考及备份留私有服务器，本地C不存大文件。本次无清理；若必要，沿既有授权在GPU结束后做保护明确的服务器无损存储维护。Goal保持PAUSED，尚无有效prepared或通信收益证明。
+
+## 原生准备因资产不完整拒绝，补齐固定版本配置（2026-11-02 03:17香港）
+
+`qwen35-vllm-native-preparation-20261101` 于19:09:32.783735Z结束，controller151898，普通准备返回2/invalid_evaluator，attempt ea23e344a43b。两个真实worker158880/158881都退出1，绑定原两GPU和core463d59ae，原controls墙钟22.68700555秒。异常发生在生成adapter的prepare→LLM→InputProcessor→MultiModalBudget读取图像processor：缓存模型目录缺少原始preprocessor_config.json。尚未生成参考、完整质量、reset/identity/负控制或clean基线；不是数值拒绝或通信收益。rawrank、aggregate、receipt逐字段一致，原request一致，69保护文件未改，worker已回收，实际数据盘剩余13,527,072,768B。审查79caa2f90d6e15e08bd8a8a6d297d5d0f847b4c9c9ea58fdf03668fe70d8c51b关闭。
+
+新evaluator generation1a6bdac50517/session ses_e6788e0f5ffePZJSu1pADEkudE，8输入39,295B逐字匹配；55工具、adapter/understanding各1write、另1临时fixture write、0edit/0repair。14read共1779显示行，0行前缀截断，8次明确范围截断；相关命令和返回片段核对。实际只观察到4份初始输入正文读取，其余4份源文件虽交付不能称已消费。工具22实际cat自己的私有opencode.json，1504B完整输出与文件SHA8adbdd58一致；正文和原始history c052914c296fcc13fa1d2d9b8845cff8b51fe641c2afda0e47ed5feb5fb2674a均留服务器，不能称完全无外部/私有配置访问。没有观察模型构造/生成/PG或旧候选/审查答案命令，文件系统非隔离。工具9目录失败、35错误导入且隐藏stderr、42语法错误被管道exit0掩盖均保留。CPU fixture仅导入最终adapter，检查stub输出、负例、合成123.4ms指标及no-op reset；未执行prepare/run或验证真实模型绑定。初审reader在私有配置guard处停下，保留attempt后改为服务器内逐字核对、只输出长度/SHA；公共输出33–38截断后另行聚焦读取，无实验重跑。
+
+冻结adapter f300a5864388f4936e1a25589895e204880d8a0026e7446e209011c640454384/9975B，understanding c037cbdc28ed3c2da318dd0c66e8cca9f7fc7ea9ed6f5997451331591452f60a/17299B，原request249f3a10不改。代码保留持久LLM、prompt及SamplingParams owner，原生generate完整调用、tqdm、prefix缓存和no-op reset；返回所有token及离散长度/终止字段。非整数stop字符串统一编码-2，仅当前无stop字符串任务可用，不能宣称通用终止语义覆盖。理解文档对调度确定性和跨rank相同仍说得过强；真实GPU输出、活模型定位和生命周期尚未证明。未手修代码、任务、质量或提示词。
+
+[官方固定模型版本文件树](https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17)确实提供390B图像及385B视频预处理配置，之前仅为训练入口选取的资产集合遗漏了它们。19:17:12.048814Z启动`qwen35-vllm-processor-assets-20261102`，controller160078，只补齐同一版本两份原始配置。通用实验helper `v7_complete_pinned_model_assets.py` SHA3bdc1b50ec55e11d3348b89ac80eca33e510b688b831a3b5cb338f9d4d870935，从固定commit的官方树核对size/Git blob SHA1（LFS则完整SHA256），记录本地SHA256并无覆盖发布；旧资产/manifest保持。没有模型导入、GPU、Agent、权重重复下载、源码/adapter修改或关闭原生多模态/Graph/通信。仅做helper语法检查，不冒充GPU证明。生产core不变，77保护文件，启动剩余13,526,749,184B；8MiB只是775B配置与网络元数据阶段规划，完整GPU campaign仍未校准。完成后审真实字节与保护，再单独判断一次冻结controls复验；不自动反复生成/重试。Goal保持PAUSED，所有原始数据留私有服务器。
