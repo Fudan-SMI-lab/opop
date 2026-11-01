@@ -205,3 +205,11 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 香港13:27:35启动 `/root/autodl-tmp/dev/v7-work/resnet-online-frozen-variant-20261101`，controller480975。现有prepare_variant对源码已声明online batch1做一次普通准备，检验修复后真实合同输出，同时建立不同于offline32的在线推理任务。冻结原adapter8d656e90/source/pretrained/FP32/noTF32/真实图像与完整logits/exactclasses、2warmup5clean2continuous；原images/pixels owners及输出跨closing sync保持。只goal/workload改变，原latency目标自带的95%吞吐冗余guard保留，以新任务fresh baseline衡量，不混旧分数。原source prepared98aa/current d54c不变。没有候选/selector/参数/旧BNfold或审查答案输入；新controls是新负载必要准备，不重跑旧Qwen GPU或复制参考。实际角色语义和质量返回后再审，不因schema通过便宣称成功；后续仅据自然绑定兼容判断固定接受版本迁移，无第三轮搜索。
 
 启动可用20,985,118,720B（约19.54GiB），128MiB准备规划非APIcap/保证/8GiB预留门槛，无清理；waiting预检后唯一普通监听49248。Goal保持PAUSED，完成/新异常事件再接续。
+
+香港13:30:06 online1准备完成，prepared `0bfbcb11da26906a9e541f2bb9289accdeb6fe6ee355e769de025843f9ca9d5b`，冻结adapter8d656e90未变，新request `99e89fece587e96d279571b1904005207e85281e8d47a3113c899d163684e5da`。5个基线样本1.419374/1.347914/1.383919/1.329726/1.326261ms，中位1.347914ms；吞吐741.8870937images/s，继承95%guard下限704.7927390。reset两次及identity各1006元素、最大误差0，负控制通过；运行峰86,356,992B、生命周期86,361,600B是新任务基线，不是优化收益。
+
+普通variant_contract `c4b6281c0da9`首次提交便完成三字段更新：5实际输入23746B，13工具、0合同修复、输出一次写入零编辑；completion/state_protocol/invariants与持久化合同逐项相等，正确描述batch1/full1×1000及原owners/质量/计时。434显示读行，旧state一行只2000/2438字符，但工具8另全文打印；其余初始输入完整返回。角色读取原workloads/source，工具11实际NumPy资产与CPU索引[0]、manifest探测，未观察模型/GPU/provider正文命令，非隔离FS不作绝对保证。工具13的“32”搜索也匹配FP32/TF32，仅字符串检查，不替代语义审查。原request notes和冻结adapter注释仍保留offline历史语境，修复没有回填这些原始来源，不能称所有叙述全面消除矛盾。
+
+两份新完整控制结果通过只读CPU核对既有source online-reference.pt：各1000logits最大误差0、bitwise相等、类别精确；150528输入像素与资产第一图片一致。没有审查者模型/GPU/source重跑或参考复制，这是开发者字段映射核对，不是通用自动语义证明。聚焦审查 `129dc2151c31bb8c5d8439cdf9513364fe368cd5f1357ab449bca9e4eab1bf59`，首次reader通过；原始角色历史只在服务器。
+
+香港13:34:13启动 `/root/autodl-tmp/dev/v7-work/resnet-online-frozen-discovery-20261101`，controller482176。现有helper仅fork新prepared EMPTY后一次普通ProjectSearch.discover，自主initial planner选collector；无旧优化器/审查答案、selector/candidate/参数/源controls重跑/参考复制。新实际绑定返回后才判断既有接受固定版本是否满足原生transfer_bundle约束，不能预先宣称迁移成功或手改ID/guard。启动可用20,982,960,128B，128MiB规划非APIcap/保证/预留门槛，无清理；waiting预检后唯一普通监听44616。Goal持续PAUSED，结束回合等待真实事件。

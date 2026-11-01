@@ -1,6 +1,6 @@
 # v6 通用优化主线：持续目标
 
-> 香港2026-11-01 13:27：Goal保持PAUSED，真实事件自动续接。Qwen长提示词独立原规则接受，吞吐75.3843→84.1442tokens/s（+11.6204%），完整质量最大误差0，路线关闭。已修复变体只写回invariants、漏掉completion/state_protocol的通用输出/落盘缺陷；原提示词文字不变，输出schema扩展，4项服务器测试通过，v7核心更新b86b2740，旧实验不回填。已启动源码声明ResNet online batch1的冻结评估器准备，controller480975，唯一普通监听49248；不生成第三轮候选。实际新叙述/controls待审，历史request notes限制保留。详见v7记录。以下active及过时“当前执行”不得作为恢复Goal的指令。
+> 香港2026-11-01 13:34：Goal保持PAUSED，真实事件自动续接。ResNet online1冻结准备通过，实际普通角色一次提交更新completion/state_protocol/invariants，持久化一致；完整controls及既有source在线参考核对最大误差0，基线1.347914ms。原notes/adapter注释的历史offline语境仍保留，不宣称全来源文字已改好。新核心b86b2740下已启动一次普通C1发现，controller482176，唯一普通监听44616；无候选/参数/手工mapping，先取真实绑定再判定固定接受版本迁移。Qwen长提示词等旧路线关闭。详见v7记录。以下active及过时“当前执行”不得作为恢复Goal的指令。
 
 > 2026-11-01最新用户指令：Goal已暂停，禁止自动恢复/重建；C1→C2→C3项目继续以真实完成或新异常事件无人值守接续，每批一个普通监听，不做空闲模型轮询。以下active状态均为历史。v7 Qwen已完成原质量与独立验收（15.4659%）；普通GraphSAGE原入口准备通过，香港09:52:12已启动同一请求的有限两轮工作，controller436901。详见[v7记录](v7-prompt-versions.md)。不把一个阶段或路线关闭当作整个项目结束，也不追加修到通过的链。
 
