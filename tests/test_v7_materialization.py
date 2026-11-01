@@ -6,7 +6,7 @@ import pytest
 
 from kernel_optimizer.agents.sandbox import Sandbox
 from kernel_optimizer.project.agents import ProjectAgents
-from kernel_optimizer.store.materialization import materialize
+from kernel_optimizer.store.materialization import materialize, store_blob, link_immutable_blob
 from kernel_optimizer.store.run_store import RunStore
 
 
@@ -68,3 +68,32 @@ def test_disk_failure_preserves_existing_destination(tmp_path, monkeypatch):
     assert error.value.errno == errno.ENOSPC
     assert target.read_bytes() == b"old"
     assert not list(tmp_path.glob(".materialize-*"))
+
+
+def test_stale_existence_check_cannot_replace_a_published_cas_inode(tmp_path, monkeypatch):
+    """Two writers can both observe absence before the first publishes."""
+    raw = b"identical complete reference storage" * 1024
+    blob = store_blob(tmp_path / "cache", raw)
+    alias = tmp_path / "rank-0" / blob.name
+    link_immutable_blob(blob, alias)
+    before = blob.stat()
+    exists = Path.exists
+    # The second writer entered before publication; its early absence check
+    # cannot grant permission to replace the inode another writer now links.
+    monkeypatch.setattr(Path, "exists", lambda p: False if p == blob else exists(p))
+    assert store_blob(blob.parent, raw) == blob
+    assert blob.stat().st_ino == before.st_ino == alias.stat().st_ino
+    assert blob.stat().st_mtime_ns == before.st_mtime_ns
+    assert blob.read_bytes() == alias.read_bytes() == raw
+    assert not list(blob.parent.glob('.blob-*'))
+
+
+def test_cas_publish_failure_does_not_leave_a_partial_object(tmp_path, monkeypatch):
+    import os
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "full")
+    monkeypatch.setattr(os, "link", full)
+    with pytest.raises(OSError) as error:
+        store_blob(tmp_path / "cache", b"full reference")
+    assert error.value.errno == errno.ENOSPC
+    assert not list((tmp_path / "cache").iterdir())

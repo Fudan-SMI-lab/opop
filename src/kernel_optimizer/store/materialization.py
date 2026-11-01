@@ -19,9 +19,14 @@ def store_blob(directory: Path, raw: bytes) -> Path:
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(raw)
-        # Identical writers use identical bytes. Replacement is atomic and
-        # breaks any existing hard links rather than modifying shared storage.
-        os.replace(temporary, path)
+        # Publish once, without replacing an inode another writer may already
+        # be linking. A stale exists() check is normal for concurrent writers.
+        # The temporary lives on the same filesystem; readers see only a fully
+        # written object. A losing identical writer discards its own temporary.
+        try:
+            os.link(temporary, path)
+        except FileExistsError:
+            pass
     finally:
         temporary.unlink(missing_ok=True)
     return path

@@ -51,3 +51,33 @@ def test_container_subclasses_keep_legacy_semantics(tmp_path,monkeypatch):
     monkeypatch.setenv("KERNEL_OPT_REFERENCE_CACHE",str(tmp_path/'cache'))
     path=tmp_path/'reference.pt';save_reference({'shape':torch.Size([2,3])},path)
     assert type(load_reference(path)['shape']) is torch.Size
+
+
+def test_concurrent_rank_publication_keeps_full_values_and_one_inode(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    import tempfile
+    cache = tmp_path / 'shared'
+    monkeypatch.setenv('KERNEL_OPT_REFERENCE_CACHE', str(cache))
+    writers = Barrier(2)
+    original = tempfile.mkstemp
+    def both_writers_saw_absence(*args, **kwargs):
+        value = original(*args, **kwargs)
+        if kwargs.get('prefix') == '.blob-':
+            writers.wait(timeout=10)
+        return value
+    monkeypatch.setattr(tempfile, 'mkstemp', both_writers_saw_absence)
+    value = torch.arange(50000, dtype=torch.float32).reshape(100, 500)
+    def save(rank):
+        path = tmp_path / f'reference-rank-{rank}.pt'
+        save_reference({'weights': value.clone(), 'loss': float(rank)}, path)
+        return load_reference(path)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a,b = list(pool.map(save, [0,1]))
+    assert torch.equal(a['weights'], value) and torch.equal(b['weights'], value)
+    assert a['loss'] == 0 and b['loss'] == 1
+    canonical = next(cache.iterdir())
+    alias = tmp_path / 'tensor-objects' / canonical.name
+    assert canonical.stat().st_ino == alias.stat().st_ino
+    assert canonical.stat().st_nlink == 2
+    assert len(list(cache.iterdir())) == len(list(alias.parent.iterdir())) == 1
