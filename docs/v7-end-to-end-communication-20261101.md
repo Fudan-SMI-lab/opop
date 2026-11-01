@@ -256,3 +256,13 @@ launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划
 18:40:37.823322Z启动`qwen35-vllm-cuda-wheel-plan-20261101`，controller149947。通用实验helper `v7_plan_runtime_wheel_replacement.py` SHA6c3434b9b560d22e00a96a3ef6279cd2a8e4563b461af851c250c1e624f99cbe，只获取预声明的官方索引/精确wheel，核对CRC、全部RECORD、Name/Version和完整SHA，再约束其余所有已安装版本执行离线pip dry-run；检查反向依赖且计划只能包含这一项。仅在索引确实提供摘要时称为发布者摘要；本地SHA和包内RECORD不冒充独立签名。没有安装、原生导入探测、模型/GPU、Agent、源代码、提示词或质量变更；helper仅做AST语法检查。生产core463d59ae/176files不变。
 
 启动实际剩余13,580,496,896B，47保护文件，256MiB为单wheel/元数据阶段增长规划，不是完整GPU预算或配额门槛。所有数据只在私有服务器；本地C不写大文件，本地D仅小代码/文档/状态。等待真实结果核对文件、依赖和容量后，再决定明确的安装步骤；不自动替换版本或重跑intake。唯一完成监听32324经waiting预检建立，旧46428已handled.next_root本次。Goal保持PAUSED，当前仍无有效prepared或通信收益证据。
+
+## 单包部署完成，普通入口继续（2026-11-02 02:46香港）
+
+固定构建试算于18:40:49.262184Z返回0，报告仅包含torchcodec0.16.0+cu129。wheel为11,016,544B，完整SHA1d103c30631a2c04b2acd1602a56af7762d41051700d2077c2b6a964dbcf7f2c与官方索引实际提供的摘要相同；CRC、168项RECORD及Name/Version核验通过，展开25,421,902B。原204包版本/元数据未改变，除目标包外所有版本均固定，vLLM的反向要求torchcodec≥0.14满足。47保护文件保持。审查e86935e0abc082f4d028830e8d9da6ae500455573147dbfe551aab1036390e9c关闭；这只是依赖计划，非原生执行证据。
+
+18:43:44.812580Z启动一次离线锁定安装`qwen35-vllm-cuda-wheel-install-20261101`，controller150120；18:43:47.373285Z返回0。复用现有installer 8b2b817b，使用缓存wheel和已约束的单项报告，`--no-deps --no-index --require-hashes`避免重新解析；随后`pip check`返回“No broken requirements found”。实际只将torchcodec0.17.0替换为0.16.0+cu129，其他203包的版本及METADATA完整SHA全部保持。原包213个RECORD文件、23,706,392B通过服务器硬链接保留，安装后逐文件核对原SHA和inode；原0.17 wheel、111包计划及失败intake不改。54保护文件保持，实际新增占用26,193,920B，无下载、模型、GPU、Agent或导入预跑。审查66abbcd7cf10abf223ed3b5e3901f613eac38efc512659ee1ab15b47a8bad64c关闭。短批在监听预检前完成，未创建该批监听或队列。
+
+18:46:27.709995Z启动`qwen35-vllm-cuda-entry-intake-20261101`，controller150248，继续现有普通CLI原入口`--intake-only`。源码、命令、用户目标和提示词沿用；目标/命令参数逐字核对相同，只有输出根目录和实际部署环境不同。没有把上次proposal、缺库诊断或审查答案作为角色输入，没有手写adapter。先前needs_input保留；本次ready/needs_input/错误都正常保存，不自动改prompt或版本到通过。普通Agent将依据真实源码和环境重新判断入口，安装元数据成功不预示ABI、TP或GPU验收通过。
+
+新root保护59文件，启动数据盘剩余13,542,977,536B，128MiB仍只规划角色阶段；完整controls、编译和采集容量尚未成立。源码、模型、缓存和备份都在私有服务器，未向本地C/D传大文件。生产core463d59ae/176files、v6和已用MD保持。唯一完成监听47916经waiting预检建立，旧32324及安装短批已handled。Goal保持PAUSED；当前没有有效prepared或通信资源收益结论。
