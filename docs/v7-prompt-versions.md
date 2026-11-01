@@ -106,3 +106,9 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 **香港11:08:38已启动一次冻结评估器变体准备**，controller `452125`，root `/root/autodl-tmp/dev/v7-work/graph-frozen-variant-20261101`。通用实验wrapper `v7_prepare_frozen_workload.py`（SHA`c5a153073f55aa5eeac398d46cf4f315ce9eb1a5224f198ac886cad8091ec040`）只调用现有prepare_variant：取已声明unseen_graph的workload/goal，其余原request不变；原adapter `99a08dcf…`冻结，普通variant_contract角色仅适配合同文字，然后生成该评估器/规模的新controls。无新评估器、优化器、selector、候选、参数搜索、提示词或生产代码改动。返回后先查合同和controls，再决定正常发现及原bundle迁移，未预先宣称兼容或通过。
 
 启动脚本曾在创建root/进程之前因quality字典多了说明文字而断言失败；数值容差相同，冻结request的quality始终原样保留，已记录该启动错误。没有实验重跑或质量规则变更。实际可用21,960,265,728B，128MiB规划非cap，无清理。Goal保持暂停，waiting预检后只创建一个普通监听`39508`；真实事件再续接，无模型空闲轮询。
+
+香港11:11:59冻结变体准备完成，prepared `1b4348d5…`，adapter仍为`99a08dcf…`。实际request仅goal/workload改变；15个新基线样本中位**0.761214ms**，reset2/identity各458756元素、最大误差1.1920929e-7，负控制通过。运行峰值193,230,336B、生命周期195,065,344B；新controls与新anchor独立保留，不混用其他评估器或规模的测量。
+
+合同角色`fb95448c77a6`实际5输入21931B、19工具、0合同修复，invariants一次写入一次编辑。CPU输入fixture确认189条重复边、最小入度7、没有零入度节点，角色据此纠正原“两个情况均发生”的错误叙述，零入度行为仍保留为政策要求。它实际读了自身provider配置正文：1504B、SHA`8adbdd58…`，63行只在服务器验证，内容未打印；不能称为仅访问初始输入。缺少rg的exit127保留，随后使用grep。没有审查者重跑CPU/GPU。冻结评估器和新合同检查有效，聚焦记录`705fcf58e4cf188deeaa765b086e1ed94f2793be4e2555ac87cb5a440b292867`。
+
+**香港11:14:20已启动一次冻结变体普通发现**，controller `453289`，root `/root/autodl-tmp/dev/v7-work/graph-frozen-discovery-20261101`，复用上述新controls；现有发现wrapper不变，普通planner自主选择collector，不提供旧候选或审查答案。实际call IDs/签名返回后，才判断原生`transfer_bundle`能否保留代码和参数进入一次正式ABBA；不手工映射或直接套旧selection的功能调用ID。当前可用21,955,072,000B、128MiB规划非cap，无清理。Goal保持暂停，一个普通监听`52508`接续，等待期间不作模型轮询。
