@@ -118,3 +118,9 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 **香港11:20:29已启动一次跨规模原规则ABBA**，controller `454210`，root `/root/autodl-tmp/dev/v7-work/graph-frozen-validation-20261101`。新通用实验wrapper `v7_validate_transferred_bundle.py`（SHA`20612361c31ad4b15024731fe6315609dc5cd04d69f7127263b4db70cf69373f`）只调用现有fork、transfer_bundle、stage和一次validate_bundle(publish=False)。代码`832dda80…`、参数及选定模块ID保持；当前签名/包含关系由原生迁移函数包装，无手工映射、新候选、参数搜索或预筛。复用新规模controls，正式完整质量/噪声规则不变；普通反馈planner自主选择collector。源指针保护，尚无新规模接受结论，原独立入口不兼容结果仍保留。
 
 启动可用21,953,159,168B，128MiB增长规划非cap，无清理。现有核心和所有提示词未改；仅实验编排新增并经语法检查。Goal暂停，一个普通监听`42352`在waiting预检后接续，等待期间不作模型轮询。
+
+香港11:22:50跨规模正式验证结束，`replay-dcd720f5e879`接受exploration `216480fc…`，源和分支current均保持。**0.765860→0.316684ms，延迟下降58.6498838%**；两对收益0.444819/0.453533均超过原噪声0.013406/0.030284。60个clean、8次完整458756元素检查通过，C最大误差1.4901161e-7；1.198166/0.725754ms尾部样本完整保留。每个C端点两个模块各替换2次，无记录fallback/reference；新Torch及新Nsys均5kernel，确认两个grouped内核、两个原SGEMM和ReLU，无Graph。空diagnostic事件本身不是路径证明。运行峰值193,230,336→39,691,776B，生命周期195,065,344→41,199,104B，未增添内存约束。跨受扰capture不用于clean因果分解。
+
+7个新worker通过；普通反馈planner `73d38f49ae48`自主选择Nsys与candidate_diagnostics，8输入17838B、12工具、一次plan写入零编辑、0合同修复。417显示行中request一行只读前2000/2448字符；目录/初始输入/schema检查，无观察模型/GPU或私密配置正文命令，文件系统非隔离。该结果仅证明同一冻结评估器下已声明较大图的适用性，保留此前独立新入口的身份不兼容。聚焦记录`ea4a4167b468354968e828be82e85e231ffd674182570f4140190288c22229ed`。
+
+**香港11:26:54启动一次独立完整版本比较**，controller `455886`，root `/root/autodl-tmp/dev/v7-work/graph-frozen-independent-20261101`。现有promote_version(publish=False)比较上述接受版本与同一新规模prepared EMPTY `1b4348d5…`，合同和anchor一致；复用controls，无Agent、collector、新native、源参考或参数搜索。启动可用21,950,861,312B，64MiB规划非cap，无清理。Goal保持暂停，仅普通监听`18352`在waiting预检后接续，不作空闲模型轮询。
