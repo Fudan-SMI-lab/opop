@@ -132,3 +132,17 @@ Goal 持续 PAUSED。实际完成或异常驱动下一步；运行中只有一�
 在此明确变更与测量支持后，另行声明ONE普通完整controls复验：root `qwen35-fast-reference-controls-20261101`，controller128563，2026-11-01T15:07:37.812094Z/HK23:07:37启动。复用原exactadapter a860f7d0、request9615288b、understanding、cachedreadiness；原900s worker/120s collective、严格0/0、完整全张量与连续步要求不变。没有新Agent/evaluator/candidate/collector/参数/提示词/源参考复制。上一失败全部保留，本次不自动再recheck/加时限/重生成到通过。
 
 启动free28,993,728,512B约27.00GiB，可容纳原16GiB准备规划；保守wholecampaign28GiB现在高于available约1GiB，明确不能宣称整个两臂容量已成立。本次只准备，完成后用实际参考增长校准剩余12GiB采集/角色规划，再决定普通C1；不把8GiB warning变成预留门槛，也不假定跨运行共享。所有大文件/备份仍留服务器，没有本地C或raw本地传输。唯一completion-only watcher43872已waiting预检创建，旧47100已handled.next_root本次，Goal持续PAUSED。完整有效准备仍是通信两臂各两轮的前提；当前无通信资源收益证明。
+
+## 原严格任务的数值拒绝与通用质量依据解析（2026-11-01 23:28香港）
+
+fast-reference复验23:19:58结束，attempt45fe2a7f92ee，wall738.1704674s。两rank128648/128649退出0、executor receipt passed，表示工作进程正常返回；各自`result.valid=false/state_reset_or_reference_instability`，所以prepared仍invalid_evaluator。首步比较都在`output.grads_at_sync.model.embed_tokens.weight`首先失败，compared254,279,698、max_abs_error0.00244140625，568,899/254,279,680元素不相等。第二步首先失败于`output.micro_losses[0]`，只比较3元素，rank0差5.7637691498e-5、rank1差0.000800251960754。原0/0没有修改；这是比较遍历首先失败的位置，不是已定位的最早执行原因，也不是全部观察已比较。尚无identity/negative/cleanbaseline/优化，不能进入通信两臂。本冻结评估器和严格任务拒绝保留，不再重跑。review `44e75c6572bb4091717b02b696bbb488e175a6f01bbefe470bd8ada8fc057935`。
+
+两份完整参考manifest已发布，各含两连续观察/3256 tensor引用，unique分别2507和2506；小文件385909/385845B，哈希4c5d5a339be8094bf6ee5ef2ba52d55849d00ef1bf6546eb070c44b73fecc563及db5c0977ef80524acac3d0ce9327cd759292baa07e8ef3e025716ea50bd0765a。总2520别名、9,423,440,033B编码，与canonical同inode。审查仅读取tensor-free小manifest树及引用存在性，没有再加载old/new12GB tensor或模型/源GPU；不能将manifest完整性说成全部数值比较通过。rawrank与aggregate一致，coreab6b39/UUID20e8和a24af/10保护文件不变，日志4003/1724B原警告保留。actualdf新增9,341,706,240B，余19,652,022,272B。
+
+定点读取旧intent/result质量字段，确认原goal要求完整两步及同步后exact replicas，但没有显式要求跨运行浮点0/0。旧intake自述run_clm/Trainer没有参考容差，因用户要求exactreplicas而采用0/0并视为requiredstandard。副本关系与跨运行浮点相等是不同命题；这是通用任务定义推断问题。不能据此把本次差异归因于CUDA非确定性或adapterreset，也不据观察误差为旧任务选择新阈值。原请求、旧角色产物与失败都冻结保留；没有重新审计旧83工具/CPUfixture。
+
+新增独立`project-intake/v7_quality_grounding.md`，SHA a51d5efb6bada36828e6373be956a0c6a4a9ddf1923cf509b330045145501290，为v7_entry_check原全文加1380字符通用段落。要求分别辨认exact离散/副本/跨运行浮点关系、逐atol/rtol追溯实际用户或源test证据，并在description保留依据。缺容差不自行授权严格0或放宽值；关键定义无法从证据确定时使用既有needs_input，不以旧失败/候选误差选阈值。没有case/model/path/hash/误差/建议容差或答案分支；未改schema、比较器、readiness、模型或工具。默认intake仍v6，旧v7_entry_check SHA bac93bde8ef3d840e450f6807c8d269c83d2c49476dd4a2730a7275b88bcbf70及v6/旧MD均保持。只是新增版本及既有loader选择，不新建测试门禁或宣称提示词因果AB。
+
+一次普通原入口intake-only已启动：root `qwen35-quality-grounding-intake-20261101`，controller134854，2026-11-01T15:28:22.580871Z/HK23:28:22，core `463d59aec4c18e5ce83cafe93394c9a347d079fed26b16036018bb613146f6fb`/176files。仍原source/command/用户goal，显式选新intake版本；未提供旧request/adapter/失败check/误差/审查报告/建议容差。FS非隔离，实际外读需后审，不能凭输入声明无辅助。没有新evaluator/controls/GPU/候选/优化；ready和needs_input都保留，不自动再改prompt到通过。若定义仍缺失，下一步选择原授权内有证据的通用工作或上游case，不能发明容差或将原拒绝改成成功。
+
+启动free19,651,637,248B约18.30GiB，64MiB role-only规划，非APIcap/保证/8GiB预留门槛。本次11保护文件；唯一完成监听52856在真实waiting预检后创建，旧43872已handled.next_root本次。所有大文件只服务器，Goal继续PAUSED，真实事件接续。当前仍无有效准备或通信资源收益，不能把输入解析或存储修复当主线完成。
