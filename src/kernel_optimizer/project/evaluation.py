@@ -378,7 +378,8 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
         return {"valid": True, "discovery": str(destination), "coverage": observed["coverage"],
                 "call_sites": len(observed["calls"]), "groups": len(observed["groups"])}
     if action in {"evaluate", "binding_ablation"}:
-        reference = torch.load(reference_path, map_location="cpu", weights_only=True)
+        from kernel_optimizer.project.reference_store import load_reference
+        reference = load_reference(reference_path)
         adapter.reset(state)
         checks = []
         for index in range(request["continuous_steps"]):
@@ -419,7 +420,8 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
     for _ in range(request["continuous_steps"]):
         result, _ = invoke()
         reference.append(snapshot(adapter.observe(state, result)))
-    torch.save(reference, reference_path)
+    from kernel_optimizer.project.reference_store import save_reference
+    save_reference(reference, reference_path)
     adapter.reset(state)
     reset_checks = []
     for index in range(request["continuous_steps"]):

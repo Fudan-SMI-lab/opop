@@ -185,3 +185,14 @@ controller380707已退出，GPU空闲；完成监听33744已handled，迟到事�
 优化启动available 8,656,666,624B，无新清理。单独60MiB增长预测来自旧同workload完整三轮ResNet实际45,412,352B＋intake270,336B，占用之上留37%以上余量，当前仅两轮；不是collector/API限制。原8GiB告警保留，超预测按实际事件处理，不盲目终止正在运行的工作。
 
 独立验收启动available8,621,301,760B，16MiB预测基于实际四个正式配对job合计999,424B，包含共享artifact分支元数据余量；原8GiB线未降低。实际完成后available8,619,982,848B，无新增冷存、参考复制或并行GPU。
+
+
+
+
+### 普通入口主线重新聚焦（2026-11-01）
+
+用户授权提高 v7 智能体与流程能力，拒绝继续对单独案例辅助压分。当前计划见 [v7-end-to-end-communication-20261101.md](v7-end-to-end-communication-20261101.md)。新增保留版本 candidate/v7_bound_check.md 和可选真实绑定自测；不覆盖旧MD、不改v6、不改接受规则。另将不可变材料和完整参考张量共享纳入框架，旧参考兼容、全量比较不变。服务器30项针对性及相关回归通过，尚非GPU优化成功证据。
+
+实际配额释放4,450,402,304B来自765份关闭worker绑定材料与121原canonical归并；XFS块共享18.46GB没有降低配额，不能计入释放。新模型/数据只下载一份，独立依赖环境复用旧Torch/Transformers文件。
+
+香港18:05:25启动 qwen35-original-entry-20261101，controller507450，core bb95052e8ad5e068063fc6475b072f8724b7c0c5ca71ccdd7e4f0abacf3a3778。等待现有公共资产进程完成后自动调用上游Qwen3.5-0.8B双卡训练项目的普通 --intake-only，未提供旧候选、评估器、分组或审查答案。此刻尚非GPU准备/优化。waiting预检后唯一普通监听51672；Goal保持PAUSED。后续先核对实际请求/完整状态与整轮存储，再原评估和预声明两臂各两轮通信证据对照。

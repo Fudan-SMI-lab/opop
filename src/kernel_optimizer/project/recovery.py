@@ -79,6 +79,9 @@ def resume_generation(search, directory):
             common.update({"selection.json": json.dumps(selection, indent=2),
                 "targets.json": json.dumps([c for c in discovery["calls"] if c["id"] in affected], indent=2),
                 "target-resources.json": json.dumps({c: discovery.get("call_resources", {}).get(c) for c in affected}, indent=2)})
+            if search.config.project_defaults.candidate_check:
+                from kernel_optimizer.project.candidate_check import capability
+                common["candidate-check.json"] = capability(search, parent, selection, root)
             generated, candidate_receipt = agents.generate("candidate", common,
                 load_prompt(search.config, "candidate"), ("candidate.py", "proposal.json"),
                 previous.decode() if previous else None, validator=validate_proposal)

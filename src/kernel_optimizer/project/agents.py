@@ -22,17 +22,24 @@ class ProjectAgents:
         ident = role + "-" + uuid4().hex[:12]
         sb = self.sandboxes.create(ident)
         for name, content in inputs.items():
-            sb.write_input("inputs/" + name, content)
+            self._write_input(sb, "inputs/" + name, content)
         session = self.runtime.client.create_session(sb.root, ident)
         prompt = ("Work on the supplied project artifacts. Inputs and framework code are fixed. "
                   "Write only the requested output files in this directory; do not modify external source, "
                   "provider configuration, quality thresholds or workload. The framework will execute and "
                   "validate the output independently.\n" + instructions)
         if feedback:
-            sb.write_input("inputs/previous-feedback.txt", feedback)
+            self._write_input(sb, "inputs/previous-feedback.txt", feedback)
             prompt += "\nRead inputs/previous-feedback.txt and repair the concrete failure."
         return self._complete(role, sb, session, prompt, outputs, validator, feedback is not None,
                               fresh_session=True)
+
+    def _write_input(self, sandbox, name, content):
+        # Snapshot and live sandbox retain the same bytes, with independent
+        # inodes so an accidental tool edit cannot alter frozen evidence.
+        target = sandbox._resolve(name)
+        ref = self.store.put_artifact(content, name=name)
+        self.store.materialize_artifact(ref, target)
 
     def repair(self, role: str, directory: Path, session: str, outputs: tuple[str, ...],
                validator: Callable[[Path], None], failure: str) -> tuple[Path, dict]:
@@ -138,7 +145,7 @@ class ProjectAgents:
         if public_settings(json.loads((sb.root/"opencode.json").read_text())) != saved["tool_model_settings"]:
             raise ValueError("replay tool/model settings differ from snapshot")
         for name, raw in files.items():
-            sb.write_input(name, raw)
+            self._write_input(sb, name, raw)
         session = self.runtime.client.create_session(sb.root, "replay " + saved["role"])
         self.store.append("PROJECT_GENERATION_REPLAY", {"snapshot": str(snapshot), "session": session,
             "edit": edit, "source_change": saved["framework_source"] != framework_source(),

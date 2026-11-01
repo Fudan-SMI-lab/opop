@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -115,15 +116,30 @@ class RunStore:
         """Store content-addressed; returns 'sha256:<hex>' reference."""
         raw = data.encode("utf-8") if isinstance(data, str) else data
         digest = hashlib.sha256(raw).hexdigest()
+        from kernel_optimizer.store.materialization import store_blob
         self.artifacts_dir.mkdir(exist_ok=True)
         path = self.artifacts_dir / digest
         if not path.exists():
-            path.write_bytes(raw)
+            cache = os.environ.get("KERNEL_OPT_ARTIFACT_CACHE")
+            if cache:
+                shared = store_blob(Path(cache), raw)
+                from kernel_optimizer.store.materialization import link_immutable_blob
+                link_immutable_blob(shared, path)
+            else:
+                store_blob(self.artifacts_dir, raw)
         # Keep a human-readable name index (best effort).
         index = self.artifacts_dir / "index.jsonl"
         with index.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"sha256": digest, "name": name}) + "\n")
         return f"sha256:{digest}"
+
+    def materialize_artifact(self, ref: str, destination: Path, *, immutable: bool = False) -> str:
+        from kernel_optimizer.store.materialization import materialize, link_immutable_blob
+        digest = ref.removeprefix("sha256:")
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("invalid artifact reference")
+        operation = link_immutable_blob if immutable else materialize
+        return operation(self.artifacts_dir / digest, destination)
 
     def get_artifact(self, ref: str) -> bytes:
         digest = ref.removeprefix("sha256:")

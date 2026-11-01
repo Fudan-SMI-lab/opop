@@ -1,0 +1,100 @@
+"""Agent-invoked checks through the same frozen bindings and leased workers.
+
+This is evidence during authoring, not a search loop or an acceptance operation.
+Each invocation preserves the submitted bytes and its own worker result.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+from uuid import uuid4
+
+from kernel_optimizer.runtime.execution import write_json
+
+
+def capability(search, parent, selection, trial_root):
+    """Publish a fixed context without provider settings or credentials."""
+    context = trial_root / "candidate-check-context.json"
+    value = {"run": str(search.output), "parent": parent.id, "selection": selection,
+             "request_sha256": hashlib.sha256((search.output / "request.json").read_bytes()).hexdigest(),
+             "discovery_sha256": hashlib.sha256((search.output / "discovery.json").read_bytes()).hexdigest()}
+    write_json(context, value)
+    return json.dumps({"command": [sys.executable, "-m", __name__, "--context", str(context.resolve()),
+                                  "--candidate", "."],
+                      "parameters": "Optional --parameters JSON object; provide every declared parameter explicitly.",
+                      "purpose": "Run the saved candidate.py and proposal.json via original binding, full quality and leased devices. No publication, collector, parameter search or acceptance.",
+                      "evidence": "Result retains code/proposal hashes, full worker files and actual routes. CPU probes or this unpaired run do not establish performance improvement."}, indent=2)
+
+
+def check(context_path: Path, generated: Path, parameters: dict):
+    from kernel_optimizer.config import AppConfig
+    from kernel_optimizer.control.direct_task import TaskSpace
+    from kernel_optimizer.project.generated import validate_proposal, Proposal
+    from kernel_optimizer.project.search import ProjectSearch
+    from kernel_optimizer.project.measurement import valid_run
+    context = json.loads(context_path.read_bytes())
+    search = ProjectSearch(AppConfig(), Path(context["run"]))
+    parent = search.revisions.current()
+    if parent.id != context["parent"]:
+        raise ValueError("candidate check parent changed; use the current ordinary trial")
+    for name, key in (("request.json", "request_sha256"), ("discovery.json", "discovery_sha256")):
+        if hashlib.sha256((search.output / name).read_bytes()).hexdigest() != context[key]:
+            raise ValueError(f"candidate check frozen {name} changed")
+    ident = "check-" + uuid4().hex[:12]
+    root = context_path.parent / "candidate-checks" / ident
+    root.mkdir(parents=True)
+    # Stage the saved bytes, never a fixture copied from an earlier implementation.
+    for name in ("candidate.py", "proposal.json"):
+        (root / name).write_bytes((generated / name).read_bytes())
+    write_json(root / "inputs" / "selection.json", context["selection"])
+    hashes = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
+              for name in ("candidate.py", "proposal.json")}
+    record = {"kind": "candidate_authoring_check", "id": ident, "parent": parent.id,
+              "artifacts": hashes, "parameters": parameters, "accepted": False,
+              "interpretation": "Unpaired authoring evidence; final ordinary screening and paired acceptance remain required."}
+    search.store.append("PROJECT_CANDIDATE_CHECK_STARTED", record)
+    try:
+        validate_proposal(root)
+        proposal = Proposal.model_validate_json((root / "proposal.json").read_bytes())
+        space = TaskSpace.model_validate(proposal.parameter_space)
+        declared = {p.name: p.choices for p in space.params}
+        if (not isinstance(parameters, dict) or set(parameters) != set(declared)
+                or any(isinstance(parameters[k], bool) or parameters[k] not in choices for k, choices in declared.items())):
+            raise ValueError("check parameters must match the candidate's declared domains")
+        discovery = json.loads((search.output / "discovery.json").read_bytes())
+        bundle, _ = search.bundle_from_outputs(root, context["selection"], parent, discovery, ident)
+        bundle = bundle.model_copy(update={"parameters": parameters})
+        revision = search.revisions.stage(bundle)
+        run = search.execute(revision, ident, "evaluate")
+        write_json(root / "worker-result.json", run)
+        record.update(status=run["status"], quality_valid=valid_run(run), revision=revision.id,
+                      worker_result=str(root / "worker-result.json"),
+                      ranks=[{"rank": r["rank"], "status": r.get("status"),
+                              "checks": r.get("result", {}).get("checks"),
+                              "coverage": r.get("result", {}).get("coverage"),
+                              "error": r.get("error")} for r in run.get("ranks", [])])
+    except Exception as exc:
+        record.update(status="failed", quality_valid=False, error=f"{type(exc).__name__}: {exc}")
+    finally:
+        record["current_unchanged"] = search.revisions.current().id == parent.id
+        write_json(root / "result.json", record)
+        search.store.append("PROJECT_CANDIDATE_CHECK_FINISHED", record)
+    return {**record, "result_path": str(root / "result.json")}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--context", type=Path, required=True)
+    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--parameters", default="{}")
+    args = parser.parse_args()
+    result = check(args.context, args.candidate, json.loads(args.parameters))
+    print(json.dumps(result, indent=2))
+    return 0 if result["quality_valid"] and result["current_unchanged"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

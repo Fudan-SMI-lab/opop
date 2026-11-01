@@ -312,6 +312,9 @@ class ProjectSearch:
                                 "targets.json": json.dumps(targets, indent=2),
                                 "target-resources.json": json.dumps({ident: discovery.get("call_resources", {}).get(ident)
                                                                      for ident in affected}, indent=2)}
+            if self.config.project_defaults.candidate_check:
+                from kernel_optimizer.project.candidate_check import capability
+                candidate_inputs["candidate-check.json"] = capability(self, parent, selection, trial_root)
             generated, candidate_receipt = agents.generate("candidate", candidate_inputs,
                 load_prompt(self.config, "candidate"), ("candidate.py", "proposal.json"),
                 view_feedback(route(feedback, current_revision=parent.id, registry=registry, selected_groups=selection["groups"], plan=plan), feedback_view),

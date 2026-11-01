@@ -779,6 +779,7 @@ class ProjectDefaults(StrictConfig):
     tools: dict[str, str] = Field(default_factory=dict)
     profiling: dict[str, Any] = Field(default_factory=dict)
     prompt_versions: dict[Literal["project-intake", "project-evaluator", "selection", "candidate"], str] = Field(default_factory=dict)
+    candidate_check: bool = False
     worker_timeout_s: float | None = 600.0
 
 

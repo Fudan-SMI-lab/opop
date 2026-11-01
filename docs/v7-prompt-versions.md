@@ -275,3 +275,12 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 下一项实际工作转向通用CLI调用顺序：`optimize-project --promote-from` 原来在discovery不存在或过期时先重新发现，再调用整版验收；这会额外调用采集规划Agent/GPU采集，并先移动比较父版本，而原生stage_version已经导入冻结绑定计划。v7仅在显式promotion模式跳过这次前置discovery，原request相等检查、恢复、stage、完整质量、噪声、覆盖及发布规则不变；普通搜索仍先发现。不是新优化算法、接受政策或提示词改动。
 
 服务器4项针对性CPU编排检查：缺失/过期discovery的promotion直接使用原父版本、原合同错误继续传播、普通搜索仍发现。修复前3失败1通过，修复后4通过（0.87s）；执行器和Agent隔离，不是新GPU质量证据，也没有重复GPU实验。production `project_cli.py` SHA `2cec83d7…`→`7dda5292cb72dda0e23117f7a122b5067f6206847a2eaf3ec6578684c531e69f`，新核心 **fb9286275ebf9f5bb4f892987b1be514d4e70dbc8f85eb179157f382cb4e2fb2**（166files）；旧核心4769测量不冒充新核心结果。v6字节保持，旧源码在Git及服务器备份。记录 `/root/autodl-tmp/dev/v7-work/cli-promotion-direct-20261101/completed.json` SHA `fccb17e7cde106c5b37c9a2c3baa15bed98ea0cbc6e6f1769265501522bc81de`。此次有界修复同步完成，当前没有运行中的实验，故不建立空闲监听或人为排队唤醒；Goal仍PAUSED，未宣称整个项目完成。旧33620完成事件已handled并指向该修复记录。
+
+
+### 普通入口主线重新聚焦（2026-11-01）
+
+用户授权提高 v7 智能体与流程能力，拒绝继续对单独案例辅助压分。当前计划见 [v7-end-to-end-communication-20261101.md](v7-end-to-end-communication-20261101.md)。新增保留版本 candidate/v7_bound_check.md 和可选真实绑定自测；不覆盖旧MD、不改v6、不改接受规则。另将不可变材料和完整参考张量共享纳入框架，旧参考兼容、全量比较不变。服务器30项针对性及相关回归通过，尚非GPU优化成功证据。
+
+实际配额释放4,450,402,304B来自765份关闭worker绑定材料与121原canonical归并；XFS块共享18.46GB没有降低配额，不能计入释放。新模型/数据只下载一份，独立依赖环境复用旧Torch/Transformers文件。
+
+香港18:05:25启动 qwen35-original-entry-20261101，controller507450，core bb95052e8ad5e068063fc6475b072f8724b7c0c5ca71ccdd7e4f0abacf3a3778。等待现有公共资产进程完成后自动调用上游Qwen3.5-0.8B双卡训练项目的普通 --intake-only，未提供旧候选、评估器、分组或审查答案。此刻尚非GPU准备/优化。waiting预检后唯一普通监听51672；Goal保持PAUSED。后续先核对实际请求/完整状态与整轮存储，再原评估和预声明两臂各两轮通信证据对照。

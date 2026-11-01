@@ -118,13 +118,17 @@ class RevisionStore:
 
     def materialize(self, revision: ProjectRevision, destination: Path) -> Path:
         destination.mkdir(parents=True, exist_ok=False)
+        # Bound target specifications are immutable framework data. Source and
+        # executable files remain independent inodes for each worker.
+        specifications = {str(Path(self.bundle(ident).installer).with_suffix(".targets.json")).replace("\\", "/")
+                          for ident in revision.bundles if self.bundle(ident).installer}
         for file in revision.files:
             raw = self.store.get_artifact(file.content_ref)
             if hashlib.sha256(raw).hexdigest() != file.sha256:
                 raise ValueError("snapshot hash mismatch")
             target = destination / _relative(file.path)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(raw)
+            self.store.materialize_artifact(file.content_ref, target, immutable=file.path in specifications)
         write_json(destination / ".opop-revision.json", {"revision": revision.id, "bundles": revision.bundles,
                    "bundle_hashes": {ident: identity(self.bundle(ident)) for ident in revision.bundles},
                    "files": {file.path: file.sha256 for file in revision.files}})
