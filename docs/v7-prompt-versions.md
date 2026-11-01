@@ -165,3 +165,13 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 香港12:52:19启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-variant-20261101`，controller474314。现有 `v7_prepare_frozen_workload.py`（SHA `c5a153073f55aa5eeac398d46cf4f315ce9eb1a5224f198ac886cad8091ec040`）只改原request的声明workload和goal叙述，调用一次prepare_variant：adapter源码冻结、普通variant_contract更新合同叙述、新规模原始完整controls正常生成。原source/assets/quality/objective/计量及提示词/core3836不变，未给该角色候选或审查答案。准备有效后才进行一次普通发现，实际ID/signature自然兼容才考虑现有transfer_bundle加原ABBA；不改ID/guard或修到通过。
 
 启动可用21,891,715,072B（约20.39GiB），256MiB准备规划，依据两份完整BF16 logits约19.45MB及角色/controls余量，非cap/预留门槛；没有清理或参考复制。waiting预检后只创建普通监听15996。Goal始终PAUSED，真实事件续接，等待期间不作模型轮询。
+
+香港12:54:19变体准备结束，prepared EMPTY `5f3cad74…`，冻结adapter `24ea41d3…` 字节相同。实际新GPU controls为B2/P768/new16：两次reset及identity各4,863,524元素、最大误差0，精确tokens、完整 `[2,16,151936]` BF16 logits、teacher关系与负控制通过。5个clean吞吐73.5141/74.2722/72.6128/72.7046/72.0352，中位 **72.7046327 tokens/s**；完整框架elapsed中位440.137015ms，源内部计时只作诊断，不混分。运行峰8,459,685,888B、生命周期8,529,467,392B。已有新reference的CPU mmap仅检查实际两份shape/标量，未重新执行模型/GPU或复制参考；与旧B8任务分数不直接比较。
+
+普通variant_contract `adec45ee6e11` 的5输入29,234B精确，16工具、一次invariants写入零编辑、0合同修复。730显示读行有两行2000字符前缀，工具5/8另行完整打印相应notes及旧completion/state；读取五初始文件、三原source，工具14只读取模型asset vocab并import torch查版本。无观察模型/tensor/GPU或provider私密正文探测，FS非隔离。角色产出11条新尺寸invariants正确，原错误/记录未重跑。
+
+**发现现有通用变体接口的叙述缺陷**：它只写回invariants，故新contract虽然结构化workload/goal及invariants为2/768/16，completion/state_protocol仍逐字保留8/256/32/31decode；继承request notes也保留旧任务范围叙述。实际adapter由request取维度、实际controls确为新负载，不能把数值通过表述成整个合同已适配正确。原文本和缺陷保持，不手改字段、不更改prompt/schema/质量规则、不向下一角色输入审查纠正。聚焦记录 `48838fa449f1a13a1a51f1eac615f7f9b5445fdf83fd05e1d2e6cf4af0ab05b0`，raw history只留服务器。最初本地猜测两个scratch文件名不存在，随后定位既有reader；没有实验重启。
+
+香港12:59:17启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-discovery-20261101`，controller475612，现有 `v7_discover_prepared_project.py`（SHA `3c448c6b7f4437eecdaa7b9ac72f22d3ea4023f469fd0ecb487687bce78c797a`）只fork新prepared EMPTY并调用一次普通ProjectSearch.discover。运行语义及完整controls支持这一步C1采集；叙述缺陷作为明确限制保留。普通planner自主选择collector，不输入旧候选/算法/审查答案，不新建selector/candidate/参数搜索。实际绑定证据返回后才判断固定代码的原生迁移兼容性和后续完整验收，不预先承诺迁移成功。
+
+启动可用21,870,604,288B（约20.37GiB），1GiB发现与自主collector增长规划：先前Qwen原发现raw＋normalized约501MB，新负载decode减少但prefill增加，留波动余量而非cap/保证/8GiB预留门槛。无清理或源controls重跑；waiting预检后仅创建普通监听16764，Goal持续PAUSED，结束回合等待真实事件。
