@@ -120,3 +120,15 @@ Goal 持续 PAUSED。实际完成或异常驱动下一步；运行中只有一�
 启动free32,526,839,808B。准备按不依赖跨运行共享规划16GiB，依据已观察完整两步raw约12.04GB、旧压缩约9.53GB，加临时及变化余量；随后两臂共四普通rounds的profile/normalized/角色产物另规划12GiB，总28GiB。这是未校准的新模型campaign估计，不是保证、API/collectorcap或8GiB预留门槛。controls结束后必须用实际增长再校准，当前没有启动两臂。后续全部worker共享完整只读controls而非逐轮复制。只有真实有效且source-faithful准备才进入既定structured/raw各两普通rounds；未通过时保留真实限制，不把存储或CPU测试当通信收益。
 
 本次10关键文件保护，完整协议在新root。旧维护watch33784已handled.next_root当前；新唯一completion-only watcher47100在真实waiting预检后创建。Goal保持PAUSED，不做空闲模型轮询。新reference只用reference_store.load_reference读取完整无损CAS；新结果聚焦审原GPUcontrols和实际容量，不重审旧批/旧12GB参考/模型健康。
+
+## 原时限内的参考持久化吞吐（2026-11-01 23:07香港）
+
+上一复验22:58:22结束为invalid_evaluator，attempt42d448da3889；原900s worker timeout在wall903.1824867s终止两rank120690/120691（exit-15、missing_result），执行器均已回收。820份参考别名持久保存3,576,569,202B，无完整reference manifest，尚无reset/identity/negative/clean结果；并非数值失败或质量通过。actualdf仍28,993,785,856B、较启动增长3,533,053,952B，容量足够。receipt与aggregate一致，请求/adapter和10保护文件保持；日志2711/1216B既有NCCL警告保留。没有中途调用栈，不声称所有时间消耗在压缩。复用canonical inode的mtime可能早于本批，不当作当次写入跨度。终态review `07da681cfcb15ebf7110e8c3c00b7dbde94dd477d500a2c12da6009487c4a1a0`，本批关闭不重审。
+
+针对默认zlib6保存路径，只做一次有界CPU字节对照：按哈希排序选中一个8,390,185B既有归档，未反序列化tensor或执行模型。zlib6压缩1.108615s/解压0.0735602s/6,676,296B；服务器既有libzstd1.5.7固定level1压缩0.01733185s/解压0.01234196s/6,571,211B。双方恢复后完整SHA相同。benchmark SHA `4a4f19bed19dc97e1b18aaf092deaa296955dcc53df30ace4036f9e07c074f86`。这是存储路径选择证据，不是全controls墙钟归因、通信收益或成功保证，不做level搜索/重复挑样本。首reader固定29B读取header不够而选择assert，修正len(magic)+8并保留attempt1；Windows rg未展开通配符及不存在requirements.txt只读错误保留，没有实验重跑。
+
+通用新增 `store/lossless_codec.py`（SHA c3b61aff139bcd491b0cc1c5e05277cd85a5f9a5b80172ae5c0b1787955e26b7），使用已有系统libzstd稳定CAPI固定level1，不安装新依赖。`materialization.py`（SHA970cf6ffac63b6a7f58be3638c9d80cba82dbc301e06e16d6b63f9b47b18b487）为新编码记录独立magic和原长度，保持原完整archiveSHA对象身份，只有变小才保存。旧raw/zlib全部可读，不重压旧对象；Zstd读者缺库明确失败，缺库新写用固定zlib1。native运行错误传播，不静默重试其他codec。完整帧/尾随/长度/原SHA验证；无量化、抽样、dtype、阈值、任务、adapter或prompt修改。21项新nativecodec及原materialization/reference/migration测试通过2.59s，覆盖特殊floatbits、stride、旧v1/raw/zlib、并发rank/inode、中断与损坏。测试不是GPU质量。新core `ab6b39bc2d022019cd69b5988ae8f07da445aad2b8457658e9194b8712bd3923`/175files。
+
+在此明确变更与测量支持后，另行声明ONE普通完整controls复验：root `qwen35-fast-reference-controls-20261101`，controller128563，2026-11-01T15:07:37.812094Z/HK23:07:37启动。复用原exactadapter a860f7d0、request9615288b、understanding、cachedreadiness；原900s worker/120s collective、严格0/0、完整全张量与连续步要求不变。没有新Agent/evaluator/candidate/collector/参数/提示词/源参考复制。上一失败全部保留，本次不自动再recheck/加时限/重生成到通过。
+
+启动free28,993,728,512B约27.00GiB，可容纳原16GiB准备规划；保守wholecampaign28GiB现在高于available约1GiB，明确不能宣称整个两臂容量已成立。本次只准备，完成后用实际参考增长校准剩余12GiB采集/角色规划，再决定普通C1；不把8GiB warning变成预留门槛，也不假定跨运行共享。所有大文件/备份仍留服务器，没有本地C或raw本地传输。唯一completion-only watcher43872已waiting预检创建，旧47100已handled.next_root本次，Goal持续PAUSED。完整有效准备仍是通信两臂各两轮的前提；当前无通信资源收益证明。

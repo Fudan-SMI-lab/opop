@@ -11,15 +11,30 @@ import zlib
 
 
 _COMPRESSED_MAGIC = b"opop.lossless-blob.v1\0"
+_ZSTD_MAGIC = b"opop.lossless-blob.zstd.v1\0"
 
 
 def encode_blob(raw: bytes) -> bytes:
     """Optionally compress bytes; content identity always hashes decoded bytes."""
-    encoded = _COMPRESSED_MAGIC + len(raw).to_bytes(8, "big") + zlib.compress(raw)
+    from kernel_optimizer.store.lossless_codec import compress_zstd
+    payload = compress_zstd(raw)
+    magic = _ZSTD_MAGIC
+    if payload is None:
+        # A fixed fast lossless fallback, not a per-case parameter search.
+        payload = zlib.compress(raw, level=1)
+        magic = _COMPRESSED_MAGIC
+    encoded = magic + len(raw).to_bytes(8, "big") + payload
     return encoded if len(encoded) < len(raw) else raw
 
 
 def decode_blob(encoded: bytes) -> bytes:
+    if encoded.startswith(_ZSTD_MAGIC):
+        from kernel_optimizer.store.lossless_codec import decompress_zstd
+        offset = len(_ZSTD_MAGIC)
+        if len(encoded) < offset + 8:
+            raise ValueError("truncated lossless blob header")
+        length = int.from_bytes(encoded[offset:offset + 8], "big")
+        return decompress_zstd(encoded[offset + 8:], length)
     if not encoded.startswith(_COMPRESSED_MAGIC):
         return encoded
     offset = len(_COMPRESSED_MAGIC)
