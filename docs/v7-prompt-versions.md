@@ -221,3 +221,13 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 下一有界问题是现有**设备迁移完整版本验收**，与online1迁移明确分开：保持原offline32合同及已接受BNfold代码，检验迁移到GPU1后是否仍通过原质量和独立配对。只读确认原goal/workload、完整合同ref与anchor自然保持一致；不放宽跨合同限制。新增通用实验wrapper `v7_validate_device_placement.py`（SHA `cd4bc68b624f06f4d9d381cdb1e383ab331ff87047741064c48c1e9a6135886d`）仅调用现有prepare_variant，request只改devices，省略角色config以拒绝需要合同适配的情形；controls有效后调用一次promote_version(publish=False)。无Agent、发现、collector、selector/candidate/参数搜索、手写优化或生产修改。新设备必要controls/anchor分数重新测量，随后原ABBA；原完整质量、噪声和95%吞吐guard保持，失败不重跑。这不把online1不兼容改称成功，也不证明跨硬件普遍泛化。
 
 香港13:49:20启动 `/root/autodl-tmp/dev/v7-work/resnet-offline-placement-20261101`，controller483520，GPU1 UUID `a24af2e6-99bb-9729-5d14-50fa10a2b321`，单卡顺序执行。原代码 `8045114a…` 11683B、空参数、bundle/groups/source/adapter全部保留；双方当前core b86，不混作原旧core e893。启动空闲GPU、可用20,979,212,288B（约19.54GiB），128MiB控制及四端点规划，非APIcap/保证/预留门槛；无清理/参考复制。waiting预检后唯一普通监听46884。旧44616已handled并连接新root；Goal保持PAUSED，结束回合等待真实事件。
+
+香港13:49:56设备迁移比较结束：GPU1新controls与四ABBA端点全部通过，五个不同worker。原始设备基线4.238118ms、7550.5212455images/s，95%下限7172.9951832；reset两次与identity各32037元素、误差0，负控制通过。独立B4.237186/4.221861、C4.146637/4.161225ms，收益0.090549/0.060636超过noise0.010148/0.011092，整体 **4.2295235→4.153931ms，下降1.7872581%**。20clean及8完整检查保留，C最大误差8.5830688e-6，完整logits/精确类别和原吞吐约束通过。C第一对的6.078328ms尾部没有删掉。
+
+`version-81c66b86d6b2`接受exploration `b13ffa1e…`，source d54及branch EMPTY98aa保持。相同内容地址revision与旧独立版本相同，并不表示复用旧测量；本次请求、GPU UUID、五个worker及全部新samples已核对。每C端点20BN各两次identity路线、0记录fallback/reference，结合已审exact代码支持当前执行；没有新profile/native，不能称新kernel消除capture。运行峰281975808→283438080B增加，非显存收益。当前核心b86、唯一request变化devices，adapter/files/contract/anchor/代码/参数/sites以及四项源保护记录不变。首次聚焦reader通过，记录 `73e6450f861554b4ec83f2f7f9c9f0fc465fe533097ec7e65e380173b514a241`；初步展示过长被截断的公开数值已由最终逐字段核对覆盖，不冒充完整展示。设备路线关闭，不继续换卡；online1五组不兼容也不改称成功。
+
+下一项补**普通源入口的纯函数项目**：仓库既有 `unregistered_signal.py` 没有nn.Module，需由普通intake/evaluator及后续C1自行建立完整任务、函数ABI和可优化边界。历史P6曾使用该source，非新颖或盲测；旧融合/Graph候选、反馈及heldout修复链不作为输入，也不重跑旧流程。这里仅提供源、入口和原完整数学/数值目标，不手写优化或指定groups；不是继续ResNet或增加设备/尺寸试验。
+
+香港13:56:26启动 `/root/autodl-tmp/dev/v7-work/signal-original-20261101`，controller484368。现有CLI原入口 `python unregistered_signal.py --rows 256 --width 4096`、prepare-only，candidate=v7其余v6/coreb86，source SHA `dbe7cb64df53837c888e4dcc509b52836fa7d86093ce497fa503f0d39cb3393a` 未修改。保留GPU seed91273、FP32/noTF32、全部1048576输出的1e-5/1e-5质量、输入与初始reference所有者、完整同步pipeline/output生命周期。源三次warmup及一次完整调用计时与框架统计重复必须区分；实际生成合同与controls返回后审查，不先验宣称支持。无旧request/adapter/算法/审查答案输入，无生产改动、源比较GPU或参考复制。准备有效后才按同request进行有限普通两轮，失败保留、不追加第三轮。随机fixture保真不代表下游信号准确率。
+
+启动可用20,977,373,184B（约19.54GiB），128MiB准备规划基于两份完整FP32输出约8MiB及角色/controls余量，搜索另预算；非APIcap/保证/预留门槛，无清理。waiting预检后唯一普通监听6040；旧46884已handled.next_root。Goal持续PAUSED，仅真实事件续接。
