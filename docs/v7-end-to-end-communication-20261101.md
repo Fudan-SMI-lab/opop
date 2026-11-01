@@ -226,3 +226,19 @@ launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划
 17:13:18.560216Z启动 `qwen35-vllm-locked-install-20261101`，controller142880：106缓存文件加1个本次核验文件硬链接复用，另外4个按原报告精确URL/哈希获取，然后离线安装原111包完整依赖集合，执行pip check、实际版本检查及继承环境选定元数据保全。安装使用 `--no-deps --no-index --require-hashes` 是避免已解析集合再次漂移；不代表忽略缺失依赖。失败保存，不自动替换版本或强制通过。30保护文件；启动数据盘剩18,149,675,008B，系统盘613,531,648B，GPU空闲。阶段8GiB规划覆盖已知展开量及剩余文件/临时/字节码余量，不是配额门槛或完整GPU campaign预算。安装后的真实空间、原生入口能力仍需新结果确认。
 
 唯一完成监听23276经waiting预检创建；原安装短批已handled.next_root本次，旧解析监听14232的事件已处理。不轮询模型、不提前运行GPU或Agent。所有安装包、缓存、参考与备份留私有服务器，本地C不存大文件；本地D只有小代码/文档/状态。Goal始终PAUSED，当前仍未取得有效prepared或通信资源收益证明。
+
+## 依赖隔离完成并返回普通入口（2026-11-02 02:22香港）
+
+锁定安装于18:08:55.670925Z结束：下载和安装命令均返回0，111包实际版本与计划完全相同、均位于新venv；7份继承环境选定元数据与30保护文件保持。但整体返回1，`pip check`报告继承的pydra-config0.0.17.post1要求dill<0.4，当前dill0.4.1不满足；继承的multiprocess0.70.19又要求dill>=0.4.1。不能将包安装成功当环境完整有效。全部日志保留，审查42224454fc8608dd09b0b4d69357a120c3ace3bcd5b89483b4d32f7459607dc3关闭。另一个事实纠正：NumPy下载中断后pip内部自动续传一次，`--retries0`没有关闭独立的下载续传行为；不是零自动续传。文件最终完整哈希通过，没有替换版本。
+
+实际问题是新环境的`.pth`继承了两个旧环境的全部包，引入当前任务不需要的旧工具依赖。未降级dill、未忽略pip检查或删除旧包。新增通用维护工具 `v7_materialize_runtime_dependencies.py`，根据新环境全部已安装包、框架pyproject依赖及校验工具pip的实际METADATA，按[依赖规范](https://packaging.python.org/en/latest/specifications/dependency-specifiers/)处理版本、extras和环境条件，生成完整所需范围。没有针对pydra、模型或任务的黑名单。所需旧文件通过同文件系统硬链接复用；新环境的Python入口脚本仅重定位解释器首行，RECORD单独保存；源包与旧环境不变。省略可再生成的pyc，避免命名空间缓存冲突；源缓存不删除。有意原位修改共享文件前仍须拆分或atomic replace。
+
+6项针对性CPU测试通过0.087s，覆盖extras传递、循环、重复约束冲突、路径逃逸、脚本体保持和缓存识别。首次本地测试误用Windows路径构造POSIX首行；首次服务器只读计划遇到nvidia命名空间生成pyc不同，均保留错误，只修测试夹具和通用缓存处理后才执行一次环境变更。初步元数据输出过长被截断，判断依据是后续定点记录和完整依赖计划，不将截断展示当全文审阅。helper SHA32ebe8a1fea107ae5e4166b8d448ebe765f6e704845c856b1a802fac29311b8f；生产core463d59ae/176files、Agent提示和验收规则不变。
+
+18:17:28.741395Z启动 `qwen35-vllm-runtime-isolation-20261101`，controller145255，18:17:43.906657Z返回0。实际204包中93个从旧环境复用，22,501个新硬链接、1个已有相同文件、28个脚本首行重定位、93份RECORD。全部新硬链接逐路径核对同inode，脚本体逐字保持，源METADATA和35保护文件保持；所有版本一致，普通pip check返回“No broken requirements found”，子进程搜索路径不再包含两个父site-packages。原`.pth`备份保留，当前仅替换为说明注释。链接逻辑量7,287,202,758B没有复制，实际df仅增加11,722,752B。审查c805d4d08308e88fd6708e566ac9b003eef60ff3e91cf89f7832c773d0788851；5.827MB日志只服务器。短批在监听预检前结束，没有监听或队列。依赖元数据通过仍不等于原生ABI、CLI或GPU执行通过。
+
+18:22:29.615105Z启动 `qwen35-vllm-original-intake-20261101`，controller145458，普通CLI `--project /root/autodl-tmp/dev/projects/vllm-offline-upstream --intake-only`。使用未修改的官方generate.py及四条自然语言prompt，命令为新venv的`python -m torch.distributed.run --standalone --nnodes=1 --nproc-per-node=2`，原示例参数指定已有Qwen3.5-0.8B、TP2、`external_launcher`、BF16、seed20261101、temperature0、max-tokens32。其它原生默认值、通信和Graph保持。已读安装包ParallelConfig声明该backend并自行关闭V1多进程；静态支持不能证明实际可运行，未做模型健康/源GPU预跑。两次猜测external_launcher文件路径不存在，只属读取未命中，不据此判定功能不支持。
+
+任务是一次完整同步LLM.generate的prefill、decode及实际通信延迟，模型/engine加载与打印在目标外；最多生成32个token，保留原生EOS停止，不要求每条强行32个。新离散任务明确比较每条完整返回token序列、顺序、长度和终止语义，两次连续调用全部exact；不是旧DDP浮点任务变更，也不是下游准确率声明。普通intake须依据源码判断生命周期、缓存/reset、ABI和可用保证；示例只有一次generate，框架统计重复必须明确来源。只交付普通源码/命令/目标，未提供旧请求、适配器、候选、失败幅度或审查答案；FS非隔离，实际工具访问待终态审查。
+
+启动数据盘13,648,666,624B、系统盘613,531,648B，42保护文件；128MiB为角色/元数据阶段规划，完整controls、编译和采集预算尚未成立。模型、wheel和环境复用；HF/vLLM/Triton/Inductor/XDG等缓存与tmp显式留服务器数据盘，不向本地C或D搬大文件。此阶段没有框架evaluator/controls/优化任务，不能据此绝对断言角色不会调用某类工具。显式intake=v7_quality_grounding，其它版本/模型/tools不变。唯一监听46428经waiting预检建立，旧23276和环境短批已handled。Goal保持PAUSED；目前没有有效prepared或通信资源收益证明。
