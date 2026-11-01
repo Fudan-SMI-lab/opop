@@ -1,5 +1,7 @@
 # v7 提示词版本与一次有界验证
 
+> 最新执行约定（2026-11-01）：依用户明确要求，Goal已暂停，保持暂停，不依赖人工resume。项目通过真实完成/新异常/用户事件自动接续；每次完成聚焦结果检查、执行下一项有依据的有界工作、设置一个普通监听后结束回合。下文active或“不暂停”的说法是已被取代的历史记录。禁止空闲模型轮询、重复中间审计。
+
 2026-11-01用户授权提示词改进，并要求独立branch/worktree、保留旧文件用于对比和回退。v7从v6提交`42d6d093`建立；本地`D:/Pyhon_projects/opop/v7`，服务器使用独立`/root/autodl-tmp/dev/opop-v7`。v6工作目录和历史提示词不修改。
 
 现有四个角色的`*_prompt.md`保留为v6，默认配置仍使用这些文件。新candidate全文保存在`src/kernel_optimizer/project/prompts/candidate/v7.md`，只增加一段通用实际路径核对要求：依据真实模块属性、参数形状、状态转换判断守卫；CPU检查使用提交文件；区分复制helper、直接调用、真实绑定与GPU验证。没有任务路径、模型名或预期答案，没有新schema、模型设置或接受规则。
@@ -56,3 +58,51 @@ kernel-opt --config private.yaml --override project_defaults.prompt_versions.can
 **09:33:47独立完整版本已启动**，controller `433833`，根目录`/root/autodl-tmp/dev/v7-work/candidate-path-independent-20261101`。新通用实验wrapper只调用一次现有`promote_version(publish=False)`，将上述exact版本与原prepared EMPTY `0db575bc…`做新ABBA；同一v7核心/原质量/噪声/参数，不新建Agent、collector、source参考或搜索。启动可用22,033,780,736B，512MiB规划余量覆盖四个evaluate worker产物，无新清理。原始源码参考复用，不重复模型核验。
 
 等待机制纠正：普通监听本身不调用模型，但active Goal仍会在回合结束后自动续接；前述“仅凭监听即可避免反复唤醒”过强。用户要求长期无人介入，因此不采用需要人工resume的暂停方案，不擅自暂停Goal；当前工具约束亦不能保证整小时零唤醒。保留一个完成监听、避免中间内容重审，真实结果到达后继续主线。
+
+### 独立闭环与普通GraphSAGE入口
+
+Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受exploration `2ea6fc89…`，原EMPTY及source current保持。新20样本、8次完整质量检查均最大误差0；317.358326→366.440595 tokens/s，独立收益15.4658836%，两对收益30.007030/68.157509超过噪声16.790059/4.457655。只运行四个新evaluate worker，无新Agent/collector/source模型或参考复制；正式trace仅复用。审查`9af4cf41538e534c1bace090bce9d58b78fddd4ce3cdc88418bcd1f0b8321c78`。不与正式16.0274%相加，也不证明提示词的隔离因果收益。
+
+下一项补普通原入口的跨项目证据：现有`examples/v6_graph_inference`，标准随机有向多重图4096节点/65536边，128→256→64两层mean GraphSAGE，完整GPU forward延迟。candidate=v7，其余角色v6；没有旧request/adapter/优化器或审查答案输入。它验证随机fixture数值保真，不是预训练或下游图任务准确率。
+
+准备批次香港09:47:12正常结束，prepared `f4e50e40…`，adapter `99a08dcf…`。原3次预热/15次测量、输出跨closing sync存活、FP32/no-TF32、重复边计数/零入度语义、完整4096×64输出和atol1e-5/rtol1e-4均保留。reset2/identity检查各262148元素，最大误差1.1920929e-7，负控制通过；15个clean中位数0.365176ms，运行峰值97,011,200B。observe额外重复forward在计时外，不能称GPU源码bitwise对照。
+
+实际intake13工具/5输入17717B、evaluator24工具/7输入18601B，最终adapter/understanding各一次写入零编辑。evaluator自身导入最终adapter与原源码做完整尺寸CPU种子/输入/输出对照并通过；不是审查者新跑模型，也不是GPU路径证明。其读取了旧v6框架的evaluation/discovery/binding和adapter prompt，实际worker仍为v7核心3836。命令和相关输出已检查，未观察到私有provider正文/GPU工具命令；不宣称隔离或每行框架输出均作完整语义审查。聚焦记录`7509217d68c99ca93c066e3eb3325ef7938da2f8a54ce25d5008eb7c15485dc7`。初始读取器找错opop_adapter.py，改查实际adapter.py；无角色或评测重跑。
+
+**香港09:52:12已启动普通两轮优化**，controller `436901`，根目录`/root/autodl-tmp/dev/v7-work/goal-graph-optimization-20261101`。复用同一prepared request，现有CLI `--resume --rounds2`执行普通发现/采集/选择/候选/搜索/评测/反馈，candidate v7保持，未手写优化器或改质量。启动磁盘可用21,989,085,184B；1GiB为小图两轮产物和角色波动规划量，不是API/collector上限，8GiB仅告警。当次无清理、参考复制或生产代码变化。失败保留，不追加第三轮；真实接受改写才考虑独立闭环。Goal保持暂停，由一个完成监听接续。
+
+### GraphSAGE两轮结果、独立闭环与迁移问题
+
+两轮香港10:40:40结束。第一轮`trial-ac1ec99109`（代码`fa888c9f…`）真实执行逐边FP32原子累加，但0.3595955→0.4840045ms，慢34.5969%，被原规则拒绝。第二轮`trial-844b83a74c`（代码`832dda80ed28084429aea9131c22d37f9e54808a3fc14bc947badf9d97075385`，15,898B）改为按实际目的节点排列边、按节点寄存器求和后除度数，保留原Linear。正式0.3609705→0.2386695ms，延迟下降33.8811620%；两对收益0.120001/0.124601超过重算噪声0.020202/0.021418，接受`3db729c4…`。
+
+每轮60个正式clean样本、8次完整质量检查（262148元素）均符合原规则；第二轮C最大误差1.4901161e-7，无记录回退/reference调用。每轮参数空间均为空，实际只有一个screen，默认最大3次并未变成额外搜索。新25个worker全部通过。Torch与独立Nsight分别确认第一轮7个kernel、第二轮5个kernel；第二轮为两个grouped kernel、两个原SGEMM和ReLU，没有CUDA Graph。空Python诊断本身不证明成功路径。运行峰值97.0112→25.98656MB，记录的生命周期峰值98.059776→27.035136MB；未新增内存约束。
+
+第二selector实际读取首轮拒绝、完整配对数值/噪声、前候选和Nsys；第二candidate读取这些原反馈及源码，构成真实C1→C2反馈响应，而非开发者给出算法答案。第二代码和proposal各一次写入零编辑；CPU最终build仅证明回退/host guard，数学快路径用CPU镜像、memo用stub，不能作为真实GPU绑定证明。Double/Float fixture、setup gate断言及三个stub错误均保留，只有fixture修订；第一候选仅改过route标签。7个新角色输入逐字节核验、提交写入/编辑重建；未重复准备阶段。部分长命令/输出有明确前缀审查范围，不称所有行完整语义消费。聚焦记录`eccd81f9877b64b4e020e9c8b2d37f01451f2e86a362cadf498b73a66e86f541`。
+
+边排列缓存只保存destinations/degree索引结构，按对象身份、版本、形状失效；当前features及Linear每次执行，不缓存输出。冷排列在原质量/预热阶段完成，clean是原协议的稳态。代码绑定两个已观察模块ID，支持预热宽度64/128/256，其余回退；有效degree=bincount、int32范围、正常版本张量等前提仍存在。无效索引钳制不等价于原函数报错，跨stream缓存安全也未普遍证明；不扩大本任务质量结论。不同受扰capture的kernel时间不能相减得出clean host开销或因果分解。
+
+香港10:45:44启动一次既有`promote_version(publish=False)`独立整版ABBA，10:46:02完成，`version-2ecd7456898a`接受exploration `8d248b9c…`。新60样本/8次完整质量均通过，**0.3672005→0.226936ms，延迟下降38.1983412%**；收益0.140962/0.139567超过噪声0.020858/0.017648。C的0.314465/0.312055ms尾部全部保留。四个新worker无新Agent/collector/native/source参考，原current3db7及独立EMPTY f4e5保持。审查`892a9e5067ab6c2af757f5f4589fd8328343cabd10ad6579f9fa71e85f403cfe`。批次在监听预检前结束，未创建监听或排队事件。
+
+下一项是**固定候选跨规模适用性**，不生成标准任务第三个候选。原配置已有`unseen_graph`（7168节点/143360边）；其配置此前可见，因此不是盲测。香港10:49:31从原CLI启动一次prepare-only，controller `449148`，根目录`/root/autodl-tmp/dev/v7-work/graph-transfer-original-20261101`。原模型/完整输出/质量/计时保持，无旧request/adapter/候选或审查答案输入。后续只在原源码语义与正常新发现绑定兼容时，用既有staging验证原代码不变的候选；不同anchor/contract不能直接调用promote_version，不修改该约束或强制手工映射。若不兼容，记录限制，不修到通过。
+
+启动可用21,968,322,560B，准备增长规划128MiB，无清理。Goal仍暂停，事件驱动推进；原标准任务已经闭环，正式33.8812%与独立38.1983%不叠加，不证明普遍模型收益或提示词隔离因果效果。
+
+香港10:55:36新规模准备正常结束：prepared `a0c07e16…`，request `334113cc…`，adapter `0676ebe6…`（4,245B）。原7168节点/143360边、完整7168×64输出、FP32/no-TF32、3预热/15测量与容差保留；15个clean中位0.763538ms。reset2/identity每次458756元素、最大误差1.1920929e-7，负控制通过。运行峰值193,230,336B，生命周期195,065,344B；这些是新任务基线，不与标准任务分数混用。
+
+实际intake12工具/5输入17728B，evaluator11工具/7输入19438B；adapter/understanding各一次写入零编辑、0合同修复。evaluator自身CPU导入最终adapter和源码，检查全部输入、参数、完整输出bitwise一致；审查未再运行模型。生成adapter从实际source_root读取配置，与原配置字节相同；observe在计时外重复forward，以完整输出、布尔关系及差异记录验收。聚焦记录`8160596147dcc4075ef915e0ec1b37c3159e9d29f40e912962a2c293fcfcc783`。
+
+一个具体迁移限制待查：新adapter的`models()`根名是`model`，标准候选来自`graph_encoder`，可能改变调用ID。没有手改适配器、候选或名称。**香港10:57:46启动一次普通发现**，controller `450545`，根目录`/root/autodl-tmp/dev/v7-work/graph-transfer-discovery-20261101`，复用新任务controls，普通初始planner自主选择现有collector。通用实验wrapper `v7_discover_prepared_project.py`仅调用现有`fork_run`和一次`ProjectSearch.discover`，SHA`3c448c6b7f4437eecdaa7b9ac72f22d3ea4023f469fd0ecb487687bce78c797a`；无新生产实现、提示词、selector/candidate/search或参考复制。实际ID不兼容则保留限制，不强行重映射。
+
+启动可用21,961,908,224B，128MiB增长规划不是cap或reserve gate，无清理。Goal暂停，仅一个真实完成监听，返回后再处理新证据。
+
+### 原入口迁移限制与冻结评估器变体
+
+香港11:00:44发现完成：新revision `745cca56…`，34调用/28组，四个worker通过，普通planner自主选择timeline、Nsys、Python runtime。Torch、timeline和新Nsys各15个kernel，无Graph；诊断周期的kernel间隔不等于可回收的clean收益。planner实际13工具、6输入13690B、一次plan写入零编辑；386显示行中request一行被截断，另读原infer/model并查询工具/API可用性。聚焦记录`f441d8ca539c7479758e894522c7c790f920a8a5b79c142bceffabe544accc34`，原始历史留服务器。
+
+**独立新入口不能直接迁移原bundle。** 新评估器根名`model`产生`f431ca…`/`1028fb…`，原候选要求`graph_encoder`的`63f6d9…`/`a33000…`，两个旧ID均缺失；评估器哈希也不同。没有手改名称、ID、候选、proposal或守卫，也没有运行明知不兼容的候选GPU验证。此结果是评估器/bundle跨入口身份限制，尚不能判断内核跨规模数值正确性。
+
+现有`prepare_variant`和`transfer_bundle`专门支持**同一冻结评估器**的工作负载变体；它们要求评估器字节一致及调用身份存续，正常重建新发现的目标签名/包含关系，不允许任意映射。原standard评估器已从request读取nodes/edges，因此另行使用这条现有路径检验固定实现的规模适用性。刚才独立新入口的不兼容结果保持，不将它改写成成功；新变体不是标准任务第三轮候选，也不改变原跨合同stage_version约束。
+
+**香港11:08:38已启动一次冻结评估器变体准备**，controller `452125`，root `/root/autodl-tmp/dev/v7-work/graph-frozen-variant-20261101`。通用实验wrapper `v7_prepare_frozen_workload.py`（SHA`c5a153073f55aa5eeac398d46cf4f315ce9eb1a5224f198ac886cad8091ec040`）只调用现有prepare_variant：取已声明unseen_graph的workload/goal，其余原request不变；原adapter `99a08dcf…`冻结，普通variant_contract角色仅适配合同文字，然后生成该评估器/规模的新controls。无新评估器、优化器、selector、候选、参数搜索、提示词或生产代码改动。返回后先查合同和controls，再决定正常发现及原bundle迁移，未预先宣称兼容或通过。
+
+启动脚本曾在创建root/进程之前因quality字典多了说明文字而断言失败；数值容差相同，冻结request的quality始终原样保留，已记录该启动错误。没有实验重跑或质量规则变更。实际可用21,960,265,728B，128MiB规划非cap，无清理。Goal保持暂停，waiting预检后只创建一个普通监听`39508`；真实事件再续接，无模型空闲轮询。
