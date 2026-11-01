@@ -210,3 +210,19 @@ quality-grounding intake于15:33:22Z结束，返回needs_input，没有descripti
 根据[TUNA官方PyPI镜像说明](https://mirrors.tuna.tsinghua.edu.cn/help/pypi/)，使用HTTPS临时索引；同一新venv实际查询psutil返回0，用时1.705907s，未安装包、未使用proxy。不是放宽版本约束或从失败选择模型。16:46:32.779692Z启动 `qwen35-vllm-dependency-resolution-20261101`，controller141831；直接现有pip --dry-run，保留原Torch/Transformers约束及PyTorch cu129 extra-index，只改变公共PyPI索引，network retries0/timeout30。不重建venv、不重下vLLM、不自动安装或执行GPU。无新helper/生产代码/prompt变更，core463d59ae/176files保持。
 
 launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划不是cap/保证/完整安装和实验预算。实际依赖计划与展开占用返回后再决定下一部署步骤，不能强行安装真实冲突。结果在新根dependency-plan.json（成功时）、终态及optimization-controller.log；当前直接pip，没有新增resume-result。唯一监听14232经waiting预检创建，旧24600已handled.next_root本次。Goal始终PAUSED；大文件只服务器，无本地C/D原始数据转移，尚无有效prepared或通信收益。
+
+## 完整依赖计划、安装前置错误与有界续接（2026-11-02 01:13香港）
+
+依赖解析于16:56:26.247595Z返回0，生成111包计划，未替换继承的Torch2.13.0+cu129或Transformers5.16.1。计划1,038,201B，SHA40fab2faf41868e4cc29e24caa70a9ec14bff4b4d584403475556ea08415789b；日志46,075B，21保护文件保持。实际torchaudio2.11.0+cu129元数据没有Torch依赖要求，torchvision0.28.0+cu129要求Torch2.13；此前担心的版本冲突没有发生。计划同时包含声明依赖的cutlass cu12/cu13库，不人工删选，也不据此声称所有二进制都能执行。聚焦审查9e63e65bb5deef7c12fdaa97da5c76375a313165dca43b22ebd89eaec0d915ba关闭；元数据可解析不等于原生ABI、CLI或GPU通过。
+
+只按111个报告条目的地址检查缓存，106个已有完整文件SHA匹配，压缩体积1,294,819,776B、展开3,944,715,174B；另5个未找到完整缓存。不扫历史缓存或重复下载vLLM权重。已安装pip的SafeFileCache采用相邻临时文件加atomic replace，因此可将核验的不可变wheel硬链接到本次安装目录，后续缓存替换不破坏原inode；有意原位写入仍须先拆分。独立环境及这些wheel以后复用，不按每次实验重新安装。
+
+17:05:23.015312Z启动首安装root `qwen35-vllm-runtime-install-20261101`，controller142555；17:05:24.434822Z即因helper错误返回1，未调用pip下载或安装。错误是假定每个pip报告条目都有 `archive_info.hashes.sha256`，而torchvision条目为 `{}`。实际只有110个报告哈希，先前“全部111个已锁定哈希”的说法不正确。该次只产生19个缓存硬链接、20条过程记录和已有包元数据快照；24保护文件及继承环境的选定元数据保持。466B错误日志SHA791f4e68ea2015774e924b6f8d420a3ad6edfb3e73af2d5dbb25b79fb4afe3ad，审查159359f2aa4f2b3089e0c5c23f7cc4777475cb3ca627e1dcfc54d1b61619702c。原helper保存在该root和Git802a5544；预检已结束，所以没有创建该批监听或队列。不是包冲突或模型失败。
+
+[PyTorch官方索引](https://download.pytorch.org/whl/cu129/torchvision/)中同一torchvision文件也没有哈希片段；首次索引读取器关于存在摘要的断言失败保留。只从原报告的同一官方HTTPS地址取得0.28.0+cu129/cp312/manylinux2_28_x86_64文件，共9,291,448B；CRC、全部198个RECORD条目、包名/版本核验通过，展开24,062,759B。本地计算SHA909365f448f66daece26fcb827bbeec1c6f9b4934a2de232d1e95244baa5335b。该摘要不是官方公布的摘要，包内RECORD也不是独立签名；来源和限制写入服务器acquisition-result。原计划/版本/URL/缓存报告保持，未虚构发布者保证。
+
+通用安装helper增加显式 `--supplemental-hashes`：补充记录必须匹配原报告SHA、包名、版本和精确URL，包含已核验本地文件与来源，不得覆盖报告已有哈希。所有条目先检查，再建立wheel链接和调用pip；6项针对性CPU测试通过0.035s，包括缺哈希时未启动任何pip/未创建wheel目录。服务器真实111条前置检查通过。新helper SHA8b2b817bc83bb2f91a14fea0fd45e3384a567f0ded4f2e29156734cef8129587，仍只是部署编排，生产core463d59ae/176files、Agent提示、源和质量规则不变。
+
+17:13:18.560216Z启动 `qwen35-vllm-locked-install-20261101`，controller142880：106缓存文件加1个本次核验文件硬链接复用，另外4个按原报告精确URL/哈希获取，然后离线安装原111包完整依赖集合，执行pip check、实际版本检查及继承环境选定元数据保全。安装使用 `--no-deps --no-index --require-hashes` 是避免已解析集合再次漂移；不代表忽略缺失依赖。失败保存，不自动替换版本或强制通过。30保护文件；启动数据盘剩18,149,675,008B，系统盘613,531,648B，GPU空闲。阶段8GiB规划覆盖已知展开量及剩余文件/临时/字节码余量，不是配额门槛或完整GPU campaign预算。安装后的真实空间、原生入口能力仍需新结果确认。
+
+唯一完成监听23276经waiting预检创建；原安装短批已handled.next_root本次，旧解析监听14232的事件已处理。不轮询模型、不提前运行GPU或Agent。所有安装包、缓存、参考与备份留私有服务器，本地C不存大文件；本地D只有小代码/文档/状态。Goal始终PAUSED，当前仍未取得有效prepared或通信资源收益证明。

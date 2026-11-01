@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -26,16 +27,46 @@ def canonical(name: str) -> str:
     return name.lower().replace("_", "-").replace(".", "-")
 
 
+def resolve_hashes(report: dict, report_sha256: str, supplemental: dict) -> dict:
+    """Validate the entire lock before creating wheel links or invoking pip."""
+    if supplemental and supplemental.get("report_sha256") != report_sha256:
+        raise ValueError("Supplemental artifacts refer to a different report")
+    extras = {canonical(x["name"]): x for x in supplemental.get("entries", [])}
+    if len(extras) != len(supplemental.get("entries", [])):
+        raise ValueError("Duplicate supplemental artifact")
+    resolved = {}
+    for item in report["install"]:
+        name = canonical(item["metadata"]["name"])
+        if name in resolved:
+            raise ValueError("Duplicate resolved package")
+        expected = item["download_info"]["archive_info"].get("hashes", {}).get("sha256")
+        extra = extras.pop(name, None)
+        if extra is not None:
+            if expected is not None:
+                raise ValueError("Supplement must not override a report hash")
+            if extra["version"] != item["metadata"]["version"] or extra["url"] != item["download_info"]["url"]:
+                raise ValueError("Supplement does not match exact resolved artifact")
+            expected = extra["sha256"]
+            if not extra.get("path") or not extra.get("provenance"):
+                raise ValueError("Supplement requires a verified local artifact and provenance")
+        if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
+            raise ValueError(f"Resolved artifact lacks a valid SHA256: {name}")
+        resolved[name] = {"sha256": expected, "supplement": extra}
+    if extras:
+        raise ValueError("Supplement contains unresolved artifacts")
+    return resolved
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--cache-review", type=Path, required=True)
     parser.add_argument("--python", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--supplemental-hashes", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     wheels = args.output / "wheels"
-    wheels.mkdir()
     report = json.loads(args.report.read_bytes())
     cached = {canonical(x["name"]): x for x in json.loads(args.cache_review.read_bytes())["packages"]}
     env = {**os.environ, "PYTHONPATH": "", "PYTHONNOUSERSITE": "1"}
@@ -43,6 +74,16 @@ def main() -> int:
               "model_execution": False, "gpu_execution": False, "packages": []}
     external = {}
     try:
+        supplemental = json.loads(args.supplemental_hashes.read_bytes()) if args.supplemental_hashes else {}
+        hashes = resolve_hashes(report, record["report_sha256"], supplemental)
+        for item in report["install"]:
+            name = canonical(item["metadata"]["name"])
+            row = cached[name]
+            if row.get("expected_sha256") not in (None, hashes[name]["sha256"]):
+                raise ValueError("Capacity review does not match resolver report")
+            if Path(row["filename"]).name != row["filename"]:
+                raise ValueError("Wheel filename must be a basename")
+        wheels.mkdir()
         names = [x["metadata"]["name"] for x in report["install"]]
         inspect_code = """import importlib.metadata as m,sys,json,hashlib,pathlib
 assert sys.prefix != sys.base_prefix
@@ -66,12 +107,11 @@ print(json.dumps({'prefix':sys.prefix,'packages':rows}))
         for item in report["install"]:
             name = item["metadata"]["name"]
             row = cached[canonical(name)]
-            expected = item["download_info"]["archive_info"]["hashes"]["sha256"]
-            if row["expected_sha256"] != expected:
-                raise ValueError("Capacity review does not match resolver report")
+            expected = hashes[canonical(name)]["sha256"]
+            extra = hashes[canonical(name)]["supplement"]
             destination = wheels / row["filename"]
-            if row["cache_exists"]:
-                source = Path(row["cache_path"])
+            if row["cache_exists"] or extra is not None:
+                source = Path(row["cache_path"] if row["cache_exists"] else extra["path"])
                 if digest(source) != expected:
                     raise ValueError("Cached artifact changed")
                 os.link(source, destination)
@@ -79,7 +119,8 @@ print(json.dumps({'prefix':sys.prefix,'packages':rows}))
                 missing.append(f"{name} @ {item['download_info']['url']} --hash=sha256:{expected}")
             local_lock.append(f"{name} @ {destination.as_uri()} --hash=sha256:{expected}")
             record["packages"].append({"name": name, "version": item["metadata"]["version"],
-                                       "path": str(destination), "sha256": expected, "cached_link": row["cache_exists"]})
+                                       "path": str(destination), "sha256": expected, "cached_link": row["cache_exists"],
+                                       "hash_provenance": extra["provenance"] if extra else "resolver_report"})
         if missing:
             path = args.output / "missing-wheels.lock"
             path.write_text("\n".join(missing) + "\n", encoding="utf-8")
