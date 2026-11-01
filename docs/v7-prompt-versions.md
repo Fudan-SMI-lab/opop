@@ -4,6 +4,22 @@
 
 2026-11-01用户授权提示词改进，并要求独立branch/worktree、保留旧文件用于对比和回退。v7从v6提交`42d6d093`建立；本地`D:/Pyhon_projects/opop/v7`，服务器使用独立`/root/autodl-tmp/dev/opop-v7`。v6工作目录和历史提示词不修改。
 
+最新：香港14:08:49已启动一次通用评估器生命周期提示比较，controller `486177`，唯一普通监听 `43296`；Goal保持PAUSED。原signal准备的数值控制通过，但遗漏源程序计时期间存活的4MiB完整reference，因此不从该adapter启动优化。新版本及有限执行边界见下节；旧记录保留，不构成恢复旧路线的指令。
+
+## 评估器生命周期版本：一次原始输入比较
+
+2026-11-01 14:00:26，`signal-original-20261101`准备结束。实际intake/evaluator合计22次工具调用、全部命令和相关输出、初始输入及提交文件已聚焦核对。生成adapter的pipeline数学与源一致，reset两次及identity各比较1,048,580元素、最大误差0；三个样本为0.193086/0.165651/0.168249ms。但源`main()`持有的完整GPU reference没有进入最终adapter持久状态，observe中的局部参考及框架CPU快照不能替代该所有者。实际结束分配量也与少一个4,194,304B张量相符。这不是另跑原模型得到的显存差异，也不是优化收益。
+
+原prepared/current、adapter和全部controls保持，聚焦审查状态为`runtime_controls_passed_source_lifetime_invalid`，`eligible_for_optimization=false`。服务器`signal-original-20261101/preparation-review.json` SHA `10dc82ba44a92e69a018d91b7bc3103d62f9a5d41dd926af39b2d67fc32e3de6`。evaluator最后的CPU fixture导入最终adapter，但没有核对源reference的持久所有权；没有审查者追加CPU模型、GPU或源参考重跑。工具实际访问范围保留，不声称文件系统隔离。
+
+依已有隔离版本化授权，新增完整`src/kernel_optimizer/project/prompts/project-evaluator/v7.md`，SHA `1a7d9adc4b44ed4faf6348170ecc2b44b437169506b2aac07d00f05952049680`。它在原全文后增加831字符通用要求：核对源计时边界的存储所有者与最终adapter的prepare/reset/run/observe/metrics，区分局部检查对象、CPU快照和源存活设备存储；CPU检查应导入最终实现并说明设备事实的证明边界。无任务名、尺寸、路径、算法或预期答案。旧`adapter_prompt.md`、既有candidate v7及v6目录未改；默认仍选v6，可显式设置`project_defaults.prompt_versions: {project-evaluator: v7}`。已有版本不覆盖。
+
+新增MD使生产核心由`b86b2740…`变为`4769c1a7…`，不是相同核心；加载器、模型、输出schema、质量、噪声及接受规则均未改。不重复既有版本加载测试，不引入版本门禁。
+
+实际新核心为`4769c1a77cc20153eb0c87db1de2e0800dd063a6e7bbd81c8edd62ddf282da02`，166个核心文件。根目录`/root/autodl-tmp/dev/v7-work/evaluator-lifetime-selfcheck-20261101`，run为`evaluator`。通用实验脚本`v7_evaluator_prompt_snapshot.py`（SHA `3400cda7213e7eadc99aebf6e6a092999ffa02b416c81173c910094206a2c867`）仅一次调用现有`ProjectAgents.replay_snapshot`：复用原始evaluator快照`generation-d2be031b5297`的四份输入13,136B，声明只替换完整评估器提示正文，保留正常validator修复。未向角色提供失败adapter、终态审查或本案例答案。实际新快照、工具消费与提交语义待真实完成事件审查，不能把启动参数当作已经消费的证据。
+
+该比较不执行控制器GPU、优化或接受，不是原任务第三轮；旧结果也不是重复采样的提示词因果AB。启动可用20,966,957,056B，64MiB仅角色产物规划，不是API限制或8GiB预留门槛；未清理。完成后先审最终代码及源生命周期，只有语义有效才另行声明原始controls验证；不手改adapter、不自动第二次提示比较或修到通过。旧监听6040已handled并指向新root，仅43296在实际waiting预检后建立，等待期间结束回合，不做模型轮询。
+
 现有四个角色的`*_prompt.md`保留为v6，默认配置仍使用这些文件。新candidate全文保存在`src/kernel_optimizer/project/prompts/candidate/v7.md`，只增加一段通用实际路径核对要求：依据真实模块属性、参数形状、状态转换判断守卫；CPU检查使用提交文件；区分复制helper、直接调用、真实绑定与GPU验证。没有任务路径、模型名或预期答案，没有新schema、模型设置或接受规则。
 
 通过现有配置覆盖选择，无需换文件：
