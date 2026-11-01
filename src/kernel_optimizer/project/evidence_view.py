@@ -21,7 +21,7 @@ _FIELDS = {
 
 
 def mode(config):
-    value = getattr(config, "project_defaults", {}).get("communication_evidence", "structured")
+    value = config.project_defaults.communication_evidence
     if value not in {"structured", "raw"}:
         raise ValueError("communication_evidence must be structured or raw")
     return value

@@ -5,12 +5,35 @@ from types import SimpleNamespace
 
 import pytest
 
+from kernel_optimizer.config import load_config
 from kernel_optimizer.project.evidence_view import collector_names, role_inputs
 from kernel_optimizer.project.observation_artifacts import artifacts, feedback_artifacts
 
 
-def config(value="structured"):
-    return SimpleNamespace(project_defaults={"communication_evidence": value})
+def config(value=None):
+    return load_config(overrides=[] if value is None else [
+        "project_defaults.communication_evidence=" + value])
+
+
+@pytest.mark.parametrize("value", ["structured", "raw"])
+def test_yaml_and_cli_config_reach_the_real_evidence_boundary(tmp_path, value):
+    from kernel_optimizer.cli import _cfg
+    path = tmp_path / "config.yaml"
+    path.write_text("project_defaults:\n  communication_evidence: " + value + "\n",
+                    encoding="utf-8")
+    from_yaml = load_config(path)
+    from_cli = _cfg(SimpleNamespace(config=None, override=[
+        "project_defaults.communication_evidence=" + value]))
+    assert from_yaml == from_cli
+    inputs, feedback = fixture()
+    actual, _ = role_inputs(from_cli, "collection-planner", inputs, feedback)
+    assert ("communication-ownership.json" in actual) == (value == "structured")
+
+
+def test_evidence_override_changes_no_other_configuration():
+    raw, structured = config("raw").model_dump(), config().model_dump()
+    raw["project_defaults"]["communication_evidence"] = "structured"
+    assert raw == structured
 
 
 def fixture():

@@ -302,3 +302,21 @@ launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划
 基于已完成的资产补齐，明确声明一次现有CLI冻结评估器原controls复验：`qwen35-vllm-asset-controls-20261102`，controller160353，19:22:16.640489Z启动。原run不变，读取其request.json，`--resume --prepare-only --recheck-evaluator`；这只是普通CLI准备续接，Goal仍PAUSED。adapter f300a586、understanding c037cbdc、request249f3a10、原源码/模型权重/提示词/质量0/0/2warmup5clean2continuous/900s与120s时限保持，没有intake/evaluator/readiness/优化角色再生成。原invalid prepared510fb598另存新root/previous-prepared.json，原attempt全部结果与日志保留，95保护文件。没有把补齐资产称作GPU成功，不因失败自动再recheck。
 
 启动数据盘剩余13,526,556,672B，仍仅对本次首次原生engine/编译缓存规划8GiB；旧失败在InputProcessor早期，实际编译增长未验证，完整两臂profile预算仍未成立。没有清理或本地大文件传输。原代理仅公开下载使用，模型/Agent运行环境未继承代理或借用LD路径；所有缓存继续放私有服务器数据盘。真实waiting预检后只建立一个普通完成监听39256，旧事件均去重；运行时结束回合，不空闲模型轮询。尚无有效prepared或通信资源收益。
+
+## 完整原生 controls 通过，进入普通通信证据对照（2026-11-02 03:38香港）
+
+上述 controls 于19:27:22.209306Z完成，controller160353，attempt7f2eb6f708b2，302.085158秒。两个真实worker160436/160437均退出0，原UUID/core463d59核对；reset两次与identity各比较183元素、最大差0，identity覆盖、错误输出拒绝与缺覆盖负控制通过。原95保护文件保持。新prepared/current为空优化版本85ed5cd753c8b96b6bd62f56bf3fc7842df649fde1281ed426b80255405809cb，prepared SHAa3d4e1ea9af7492494365b4fcf03095530778daf02189cee7127bd2e9ea6dcd4。审查77ab5c43aaa16ca8bb464fc713430ee6c1aa9a4222c081f14c02f8276e788de1关闭；不再重审旧角色或补做源模型GPU比较。
+
+rank0五个clean为141.61348/143.052063/139.115779/140.249853/121.550652ms，rank1为141.488414/142.967871/139.016845/140.138852/121.543839ms；maxrank基线140.249853ms，快尾部也完整保留。两份3189B参考通过原reference_store加载器进行一次CPU完整核对：每份两次观察，所有4×32生成token、原prompt ID、顺序、长度及终止字段相等，两rank完整树也相等；12个CAS对象8425B，未抽样。每调用128生成token、22prompt token、总150。运行峰21,270,743,040B、结束allocated21,264,119,296B、生命周期峰22,144,796,160B是原生引擎池占用，不是优化收益。该结果支持当前离散任务，不证明普遍确定性、下游准确率或独立原生源GPU等价。
+
+实际原生引擎为TP2/external_launcher/V2runner，FULL_AND_PIECEWISE Graph、编译和prefix cache保留。SymmMem不支持SM8.9、FlashInfer AR不支持world2，原生custom AR因P2P测试关闭，最终派发PYNCCL/nccl2.29.7；不是审查者关闭通信，初始化日志也不是新kernel capture或收益证据。源LLM/CacheConfig实际默认显存利用率为.92，与GPU配置一致；生成理解文档误写.9，保留限制而不手改产物。FP32 checkpoint norm转BF16、CUDA API弃用、video未来变更及NCCL barrier设备推测警告保留。初始math policy中matmul为ieee、conv/rnn为tf32；不能说全部noTF32。controls没有返回最终policy-unchanged检查，不能把初始快照说成最终检查通过；原evaluate检查未改。
+
+首次对照启动预检发现通用配置缺陷：ProjectDefaults没有声明communication_evidence，真实override被extra-forbid拒绝；默认交付又将Pydantic对象当字典调用.get。失败发生在创建campaign目录、调用Agent或启动GPU之前，记录于原controls根communication-prelaunch-failure.json。此前证据测试使用dict mock，未证明真实CLI接线。现在只补`Literal["structured","raw"]`字段（默认structured）和typed属性读取；旧实现保存在服务器.scratch及Git，提示词、模型、任务、adapter、worker执行、质量、noise与接受规则未改。原证据测试改用真实load_config，并增加YAML/CLI配置交付与单字段差异核对。49项针对性及相关回归通过1.32秒；首次调用隔离模型环境缺pytest，日志保留，随后使用既有dev-venv测试工具，未安装依赖。实际vLLM解释器和原私有配置也核对两模式仅此字段不同，配置正文不输出。
+
+新config SHA42e8cecd6d6f5b07cfc2aa43feced47ee8edd8124a0fe7fc22a937f740cf9ea1、evidence_view SHAe02793de0a0cdf2fd2dc47df2813c7d5ad1ba7a90c5e218cf90218fc854cdc12；修复记录27430c0a6c57fa3290cef0f7272348c0390ccfd861a2190fcca9ce0dde0c86a4。新core8c857793ffcdfd25a98154da1a105f0e94da852ab097b7a0341c648be7f44c79/176files，两臂都使用此版本；原controls仍是463d59，不冒称同core，不为配置字段修复额外重跑GPU controls。
+
+预声明计划在服务器`qwen35-vllm-communication-20261102/plan.json`，SHA63419f9ba770118a1c2b8872b36a1d0cb97926c369a1ccafddda51e74763388b。固定raw→structured，各两轮普通优化，均从同一EMPTY prepared开始；只改变结构化通信汇总及专属诊断能力交付，保留raw kernels/source/general compute/calls、真实NCCL、完整质量/noise/tails。raw先行在优化结果出现前确定，减少首臂读取后来structured产物的机会，但文件系统非隔离、顺序和共享编译缓存仍是限制。负结果也保留，不复制候选、不从胜者版本起步、不补轮。只有真实接受且路径执行的改写，才另行声明一次独立整版比较；首组探索性对照不是普遍因果证明。
+
+19:38:21.842216Z启动第一臂`qwen35-vllm-communication-raw-20261102`，controller164503，run=root/raw。现有CLI使用source request、`--branch-from`、上述EMPTY revision及`--rounds 2`，普通discover/planner/selector/candidate/sampler/原评估/反馈流程，未重生intake/evaluator、未重做controls，也未供分组、算法、旧候选或审查答案。原candidate v7_bound_check及candidate_check能力保持，Agent自行决定是否调用真实绑定检查；所有失败与代码版本须保留。第二臂root/argv已经声明，当前未并行启动，首臂结束后据实际结果和容量续接。
+
+启动数据盘剩13,384,101,888B，130保护文件。此次准备实际新增142,344,192B（约135.75MiB），包含首次原生编译；完整参考仅8425B。两臂总12GiB、每臂6GiB是对采集、native profile、角色及候选编译增长的规划，当前约499MB余量，不是cap、容量保证或8GiB预留门槛。新profile体积尚未实测，首臂完成后重新核算第二臂；必要时按既有授权在GPU结束后进行保护明确的服务器无损存储维护，不盲删、不转本地。真实waiting预检后建立唯一完成监听49824，旧39256已handled.next_root本次。Goal始终PAUSED；当前已有有效prepared，仍没有通信资源收益结论。
