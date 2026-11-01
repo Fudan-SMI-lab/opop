@@ -200,3 +200,13 @@ quality-grounding intake于15:33:22Z结束，返回needs_input，没有descripti
 通用实验helper增加可选 `--download-environment`，只接受proxy环境键；公开API与下载curl子进程使用该环境，原依赖resolver/Agent/私有API不继承。API请求也改用系统curl，证书验证保持默认开启；不安装新CA、不改系统环境/信任、不向本地或公共共享盘中转。新helper SHAda052e3408ff8315b8def869ee72aaadb23843a1dd364334dfe872c8b5086822，AST语法核对通过；原helper在Git保留，生产core和prompt不变。完整文件仍须原大小/SHA、旧前缀保持验证；零重试和既有时限不变。
 
 16:40:20.850715Z启动 `qwen35-vllm-provider-download-20261101`，controller141552，launchfree19,493,351,424B，16保护文件；阶段6GiB规划及完整安装/实验容量未定的边界保持。仅同一固定官方文件续传后原依赖dry-run，不换版本/放宽约束或启动GPU。唯一完成监听24600在waiting预检后创建，旧51372已handled.next_root本次。Goal持续PAUSED，结果返回后据实际依赖与容量接续主线，不把网络部署当通信优化收益。
+
+## 安装包完整核验与依赖索引续接（2026-11-02 00:46香港）
+
+该批16:41:47.196674Z结束。公开资源通道成功续传556,297,947B，用时37.463030s；完整wheel559,420,981B的SHA9918be806fb2808c406547ff4f9f43870ac6ff28dc4b179291fcf532145bb50b与固定发布值一致，原3,123,034B前缀保持。原六份源码复用，下载不再重跑。实际wheel METADATA为0.32.0+cu129，展开1,698,513,222B/5444成员，Python>=3.11,<3.15；依赖以该wheel为准，而非仅源码cuda.txt（例如实际humming-kernels[cu12]）。完整依赖尚未验证。
+
+独立venv已建立，system-site-packages=false，.pth复用原dev-venv/v7-clm，尚无包安装。dry-run在psutil处返回“No matching distribution”；895B日志SHAa122b728faf9ba85f84995911668b03381e56a1bb400a2aa4919e3746094506a。一次定点verbose索引读取确认pypi.org请求15s超时、PyTorch cu129的psutil路径403，不足以认定版本冲突。原Torch2.13.0+cu129/Transformers5.16.1与pip26.2.1元数据可见，psutil确未安装；无模型导入/执行。16保护文件保持。聚焦review `cdac0a8a72e5eebb0308868d825ce0e01e0d8f6dfc46a7944237d4772bda6651`，不重审已闭合下载/角色。
+
+根据[TUNA官方PyPI镜像说明](https://mirrors.tuna.tsinghua.edu.cn/help/pypi/)，使用HTTPS临时索引；同一新venv实际查询psutil返回0，用时1.705907s，未安装包、未使用proxy。不是放宽版本约束或从失败选择模型。16:46:32.779692Z启动 `qwen35-vllm-dependency-resolution-20261101`，controller141831；直接现有pip --dry-run，保留原Torch/Transformers约束及PyTorch cu129 extra-index，只改变公共PyPI索引，network retries0/timeout30。不重建venv、不重下vLLM、不自动安装或执行GPU。无新helper/生产代码/prompt变更，core463d59ae/176files保持。
+
+launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划不是cap/保证/完整安装和实验预算。实际依赖计划与展开占用返回后再决定下一部署步骤，不能强行安装真实冲突。结果在新根dependency-plan.json（成功时）、终态及optimization-controller.log；当前直接pip，没有新增resume-result。唯一监听14232经waiting预检创建，旧24600已handled.next_root本次。Goal始终PAUSED；大文件只服务器，无本地C/D原始数据转移，尚无有效prepared或通信收益。
