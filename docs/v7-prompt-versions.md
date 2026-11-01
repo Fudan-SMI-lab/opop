@@ -4,7 +4,7 @@
 
 2026-11-01用户授权提示词改进，并要求独立branch/worktree、保留旧文件用于对比和回退。v7从v6提交`42d6d093`建立；本地`D:/Pyhon_projects/opop/v7`，服务器使用独立`/root/autodl-tmp/dev/opop-v7`。v6工作目录和历史提示词不修改。
 
-最新：香港14:08:49已启动一次通用评估器生命周期提示比较，controller `486177`，唯一普通监听 `43296`；Goal保持PAUSED。原signal准备的数值控制通过，但遗漏源程序计时期间存活的4MiB完整reference，因此不从该adapter启动优化。新版本及有限执行边界见下节；旧记录保留，不构成恢复旧路线的指令。
+最新：香港14:18:45，修正生命周期的新评估器已通过原GPU controls，signal纯函数项目的有限两轮普通优化已启动，controller `488077`，唯一普通监听 `51480`；Goal保持PAUSED。旧缺少4MiB reference的准备结果保留，未用于优化。下面保留提示比较、实际控制验证及新阶段的边界，不构成恢复旧路线的指令。
 
 ## 评估器生命周期版本：一次原始输入比较
 
@@ -19,6 +19,18 @@
 实际新核心为`4769c1a77cc20153eb0c87db1de2e0800dd063a6e7bbd81c8edd62ddf282da02`，166个核心文件。根目录`/root/autodl-tmp/dev/v7-work/evaluator-lifetime-selfcheck-20261101`，run为`evaluator`。通用实验脚本`v7_evaluator_prompt_snapshot.py`（SHA `3400cda7213e7eadc99aebf6e6a092999ffa02b416c81173c910094206a2c867`）仅一次调用现有`ProjectAgents.replay_snapshot`：复用原始evaluator快照`generation-d2be031b5297`的四份输入13,136B，声明只替换完整评估器提示正文，保留正常validator修复。未向角色提供失败adapter、终态审查或本案例答案。实际新快照、工具消费与提交语义待真实完成事件审查，不能把启动参数当作已经消费的证据。
 
 该比较不执行控制器GPU、优化或接受，不是原任务第三轮；旧结果也不是重复采样的提示词因果AB。启动可用20,966,957,056B，64MiB仅角色产物规划，不是API限制或8GiB预留门槛；未清理。完成后先审最终代码及源生命周期，只有语义有效才另行声明原始controls验证；不手改adapter、不自动第二次提示比较或修到通过。旧监听6040已handled并指向新root，仅43296在实际waiting预检后建立，等待期间结束回合，不做模型轮询。
+
+### 实际生成、原控制验证与普通优化续接
+
+14:12:50生成结束。新快照`787f0031e390`的四份输入13,136B与原始快照逐字相同，模型/工具设置相同，完整wrapper只作声明的提示正文替换。25次实际工具调用、0次合同修复；adapter及understanding均一次写入零编辑。新adapter `a6ca5d98a8cad906f4a00cefedb387977eb3d0b7c8ad64811bdf5a055319ea39`（3,335B）真实在state持有x/scale/bias/reference，reset不释放它们，pipeline函数体AST与源相同，完整输出关系检查仍在计时外。新观察含output/reference两个全张量及三个标量，故每次比较2,097,155元素，不能混用旧adapter的1,048,580计数。
+
+角色932行read显示内容均逐行核对，无行前缀截断；除四份输入外，还读了旧v6安装框架的phase/evaluation/discovery及完整旧评估器提示。实际工具24导入最终adapter和源，检查全尺寸CPU输入/参考一致、两次连续调用与reset所有者；12.5ms仅合成指标输入。工具25使用旧v6的CPU compare/snapshot/corrupt；其“reset_checks”循环自身没有reset，所有者检查来自工具24，且前置执行目录的错误被隐藏而末命令exit0，保留此限制。CPU不是GPU质量或生命周期证明；没有审查者重跑fixture。未观察私有配置正文/GPU工作，文件系统非隔离。聚焦审查`141a07c5158219d4d9a7753c16bacfd63910576a22cad94acf048c8e619ed483`和原始历史只在服务器，历史单次生成不证明提示词因果效果。
+
+随后声明并执行一次固定新产物的原controls：`evaluator-lifetime-controls-20261101`，controller487701，14:16:33至14:16:37。实验脚本`v7_prepare_generated_evaluator.py`（SHA `ba94ce3e9f0cadd7cd987269a35aaba59d536f5375884b246f85940682d31d17`）仅复用现有ProjectWorkflow合同、版本物化及LocalExecutor控制机制，无Agent再生成、手改adapter、参考复制或失败重试；真实通过后才发布新prepared EMPTY。核心仍4769c1a7，无新生产逻辑或重复测试。
+
+实际reset两次及identity各2,097,155元素、最大误差0，错误输出/覆盖缺失负控制通过。新样本0.173421/0.209900/0.149715ms，中位0.173421ms；原3warmup、3统计repeat、2continuous及完整1e-5容差保持。计时结束分配12,615,680B与输入、持久reference和输出同时存活一致，运行峰29,394,944B、生命周期峰33,589,248B；这些是新有效prepared的指标，不是相对旧缺owner结果的优化收益。只读CPU mmap核对已有两份全张量，无额外源GPU比较。审查`9c4461c70a1c06098bfb408983c4f267e61e8406e2db51fa61c699b32ca6ef81`，新EMPTY `399513c7ef95cfbab953fbf369442477a0bdb09154e3376cea2823c0e2d2487c`。短批在监听预检前完成，未创建监听或排队事件。
+
+14:18:45已对该新prepared的同request/run执行现有CLI `--resume --rounds2`，根目录`/root/autodl-tmp/dev/v7-work/signal-optimization-20261101`、controller488077。candidate=v7，其余本次调用角色v6；已经冻结的evaluator来自上述v7生成，不再生成。普通C1发现、collector、selector、candidate、sampler及原质量/噪声规则自主运行，无旧候选或审查答案。需由新结果证明纯函数ABI、真实改写路径及第二轮反馈消费，不预称成功，不追加第三轮。启动可用20,948,238,336B，512MiB为两轮产物规划，非API/collector上限；未清理。实际waiting预检后仅监听51480，等待时结束回合，Goal持续PAUSED。
 
 现有四个角色的`*_prompt.md`保留为v6，默认配置仍使用这些文件。新candidate全文保存在`src/kernel_optimizer/project/prompts/candidate/v7.md`，只增加一段通用实际路径核对要求：依据真实模块属性、参数形状、状态转换判断守卫；CPU检查使用提交文件；区分复制helper、直接调用、真实绑定与GPU验证。没有任务路径、模型名或预期答案，没有新schema、模型设置或接受规则。
 
