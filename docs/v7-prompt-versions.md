@@ -284,3 +284,6 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 实际配额释放4,450,402,304B来自765份关闭worker绑定材料与121原canonical归并；XFS块共享18.46GB没有降低配额，不能计入释放。新模型/数据只下载一份，独立依赖环境复用旧Torch/Transformers文件。
 
 香港18:05:25启动 qwen35-original-entry-20261101，controller507450，core bb95052e8ad5e068063fc6475b072f8724b7c0c5ca71ccdd7e4f0abacf3a3778。等待现有公共资产进程完成后自动调用上游Qwen3.5-0.8B双卡训练项目的普通 --intake-only，未提供旧候选、评估器、分组或审查答案。此刻尚非GPU准备/优化。waiting预检后唯一普通监听51672；Goal保持PAUSED。后续先核对实际请求/完整状态与整轮存储，再原评估和预声明两臂各两轮通信证据对照。
+
+
+香港18:12:52更新：公共权重和数据已完成固定哈希核验；新环境首次导入因继承Miniconda的旧torchvision与Torch2.13不兼容而失败。原错误和首次控制器记录保留，未开始intake或GPU。新环境禁用无关system-site-packages，继续用明确的dev-venv .pth复用Torch/Transformers；accelerate/evaluate等新依赖导入通过，旧环境未改。已启动 qwen35-original-intake-20261101/controller508020，现有普通CLI --intake-only；core仍bb95052e…，唯一新监听50472，旧51672已queued并handled去重。可用23,371,083,776B（约21.77GiB）。v7通用改动提交0d58a5b7；Goal保持PAUSED，后续按真实事件推进。
