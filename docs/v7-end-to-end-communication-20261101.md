@@ -182,3 +182,11 @@ quality-grounding intake于15:33:22Z结束，返回needs_input，没有descripti
 官方GitHub API asset653094865确认同一发布物大小559420981B及原SHA9918be80…，返回302到release-assets.githubusercontent.com；单次Range0-0读取206、Content-Range为0-0/559420981，仅取1字节。依据此明确可达端点继续同一固定文件下载，没有更换版本、来源、约束或算法。签名地址仅存服务器计划，不展示query；旧0B partial移到旧根failed-wheel-zero-byte.partial保留。六份已核验源码复用，原失败不覆盖。
 
 16:15:12.063527Z启动 `qwen35-vllm-runtime-download-20261101`，controller140559；使用原helper和supervisor，生产core463d59ae/176files保持。只一次下载续接及原依赖dry-run，不自动安装/换版本/放宽约束或执行模型。launchfree19,497,689,088B，原6GiB阶段规划不变，11保护文件记录；完整安装与两臂容量仍待实际计划。唯一完成监听51172在waiting预检后建立，旧41652已handled.next_root当前。Goal保持PAUSED，所有大文件只私有服务器，完成后按新事实继续普通主线。
+
+## 保留下载前缀并使用系统传输客户端（2026-11-02 00:27香港）
+
+该续接于16:22:41.990221Z结束，Python response流读取在Miniconda `_ssl.c:2559` 报 `SSLError: [SYS] unknown error`，已有2,097,152B前缀，SHA84895ded716e2973f7883af03063c749af76fffe8c59ff6af3a6056a0f28288a。不是证书校验拒绝、依赖解析或模型数值失败；没有创建venv/依赖计划/执行GPU。11保护文件保持，错误日志3138B/SHA504d207a022504bd5d6746e04bb9d4e195a68b27168418c929584521ad787e2b。审查 `b0fb7101d685f1f37e99317e88a82e6de25d4c49a09eec16792a8983ddaa6e23` 关闭；不重复前批审查，不据此断言具体网络或Python根因。
+
+服务器已安装 `/usr/bin/curl` 7.81.0/OpenSSL3.0.2，与原Python流读取路径不同。新增通用实验helper `v7_resume_runtime_download.py`（SHA6c0648e5d7817eb26654b514bc45f852f1e9c09d1508c987f11518698f93ea47），只对同一官方asset653094865刷新签名地址，以原偏移执行HTTP range续传；校验已有前缀保持，完整大小与发布SHA通过后无覆盖发布。零传输重试，连接30s、总1800s、连续120s低于1024B/s终止并保留partial。完整文件通过后才调用原helper进行依赖dry-run；不安装、执行模型或更换版本/约束。只做AST语法核对，不冒充网络/GPU验证。官方安装文档仍指向固定发布wheel；没有改用nightly或不同CUDA包。
+
+16:27:04.406246Z启动 `qwen35-vllm-native-download-20261101`，controller141025，core463d59ae/176files不变；输出在 `resume/resume-result.json`，后续原解析产物在 `resume/runtime`。launchfree19,495,514,112B，沿用6GiB阶段规划，完整安装/实验容量尚未确定；13保护文件。唯一完成监听51372在waiting预检后建立，旧51172已handled.next_root本次。所有数据和签名地址留服务器，已有2MiB不从头丢弃重下；无本地大文件。Goal保持PAUSED，依赖部署只是普通入口前置工作，尚无prepared或通信资源收益。
