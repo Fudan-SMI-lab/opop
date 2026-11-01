@@ -266,3 +266,17 @@ launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划
 18:46:27.709995Z启动`qwen35-vllm-cuda-entry-intake-20261101`，controller150248，继续现有普通CLI原入口`--intake-only`。源码、命令、用户目标和提示词沿用；目标/命令参数逐字核对相同，只有输出根目录和实际部署环境不同。没有把上次proposal、缺库诊断或审查答案作为角色输入，没有手写adapter。先前needs_input保留；本次ready/needs_input/错误都正常保存，不自动改prompt或版本到通过。普通Agent将依据真实源码和环境重新判断入口，安装元数据成功不预示ABI、TP或GPU验收通过。
 
 新root保护59文件，启动数据盘剩余13,542,977,536B，128MiB仍只规划角色阶段；完整controls、编译和采集容量尚未成立。源码、模型、缓存和备份都在私有服务器，未向本地C/D传大文件。生产core463d59ae/176files、v6和已用MD保持。唯一完成监听47916经waiting预检建立，旧32324及安装短批已handled。Goal保持PAUSED；当前没有有效prepared或通信资源收益结论。
+
+## 原入口解析有效，进入普通准备（2026-11-02 02:55香港）
+
+本次intake于18:50:23.187468Z返回0、ready，生成请求249f3a101e4012fd596b3491417cb6925d11b1fcae64ec46c85b9f26a8e188d9。按普通`resolve_request`重新映射proposal得到相同请求，5个所选源文件与未修改上游逐字一致，59保护文件保持。审查7af762f9fdf193d67c01eb4e4b29c9528d270bfbff8dc0a36a221567775c102e关闭。生成19392f27e432/session ses_e6790bc7effewPsvmgghPgdv5R，5输入22,386B逐字匹配，27工具、1write/0edit/0repair；7次read共886显示行，无行前缀或read范围截断。head/grep/sed返回的是指定片段，不是整个安装库；全部命令及相关返回输出已审。private history09dcc0f9358ae358c40fdc0cb0430c97217a7dcd4093fbebc2216bf8975cfb11仅服务器。
+
+实际工具22在当前部署环境中导入原`generate.create_parser`并解析原参数成功，包含原LLM导入；没有借用orch的LD_LIBRARY_PATH。工具23只加载CPU配置和tokenizer，四个prompt token长度为5/7/5/5；工具24的torchrun帮助正常返回，没有启动进程组。未观察模型构造、生成、provider正文、旧proposal或审查答案命令；导入可能查询CUDA能力，FS非隔离，不作绝对无CUDA访问声明。工具9猜测目录失败的stderr被隐藏；若干grep/head为空或有限片段不证明安装库不存在对应能力。CPU解析时CUDA_HOME警告保留，ready并非GPU成功。
+
+冻结任务是max-rank的完整`LLM.generate`延迟run_ms，2warmup/5clean/2continuous；实际请求保留两个UUID、NCCL、communication=required和communication_kernel_sum_ms发现要求。质量0/0仅指完整离散token、顺序、长度、finish/stop语义，不能推广为浮点逐位保证。原生EOS由engine解析，配置和tokenizer的EOS ID不同，未人工挑选。源只调用一次generate，2/5是框架统计设置。Intake把seed/greedy的确定性写得过强：原生external_launcher文档有条件“当调度确定时”，abstract源码仍有TODO；不采信普遍确定性结论，实际两连续调用必须通过controls。保留原请求，不给evaluator输入审查纠正或手改语义。
+
+18:55:02.838965Z启动`qwen35-vllm-native-preparation-20261101`，controller151898，run仍为intake原定的`qwen35-vllm`。现有CLI直接读取上述resolved request，`--prepare-only`；不重做intake，不传旧adapter、feedback或候选。普通Workflow一次生成evaluator与understanding，原冻结字段/schema/compile校验，若需要则走已有语义readiness，再执行一次原双rank controls。未恢复循环重生成，失败不自动recheck或修改提示词到通过。900s worker和120s collective时限保持，未手写adapter、optimizer、group或collector；生产core463d59ae/176files与已有prompt不变。
+
+启动剩余13,535,817,728B，69保护文件。当前只为准备规划8GiB：所需离散输出上限为4×32×2步×2rank=512个token，即int64约4096B，另有长度/终止元数据；这不是生成观测的硬上限，须审实际产物。大头是首次vLLM/Triton/Inductor编译缓存、临时文件和角色波动，8GiB尚未由该模型实测校准，不能当保证或API配额；8GiB低空间警报也不是预留门槛。原权重和依赖复用，未预跑模型或修改engine参数。完整两臂采集预算仍待controls实际增长核算，当前没有启动C1或优化。
+
+唯一完成监听15312经waiting预检建立，旧47916已handled.next_root本次；不空闲轮询。所有数据、缓存、参考及备份留私有服务器，本地C不存大文件。本次无清理；若必要，沿既有授权在GPU结束后做保护明确的服务器无损存储维护。Goal保持PAUSED，尚无有效prepared或通信收益证明。
