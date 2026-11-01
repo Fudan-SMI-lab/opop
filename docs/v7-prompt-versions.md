@@ -112,3 +112,9 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 合同角色`fb95448c77a6`实际5输入21931B、19工具、0合同修复，invariants一次写入一次编辑。CPU输入fixture确认189条重复边、最小入度7、没有零入度节点，角色据此纠正原“两个情况均发生”的错误叙述，零入度行为仍保留为政策要求。它实际读了自身provider配置正文：1504B、SHA`8adbdd58…`，63行只在服务器验证，内容未打印；不能称为仅访问初始输入。缺少rg的exit127保留，随后使用grep。没有审查者重跑CPU/GPU。冻结评估器和新合同检查有效，聚焦记录`705fcf58e4cf188deeaa765b086e1ed94f2793be4e2555ac87cb5a440b292867`。
 
 **香港11:14:20已启动一次冻结变体普通发现**，controller `453289`，root `/root/autodl-tmp/dev/v7-work/graph-frozen-discovery-20261101`，复用上述新controls；现有发现wrapper不变，普通planner自主选择collector，不提供旧候选或审查答案。实际call IDs/签名返回后，才判断原生`transfer_bundle`能否保留代码和参数进入一次正式ABBA；不手工映射或直接套旧selection的功能调用ID。当前可用21,955,072,000B、128MiB规划非cap，无清理。Goal保持暂停，一个普通监听`52508`接续，等待期间不作模型轮询。
+
+香港11:17:02冻结变体发现完成：current `a74195cd…`，34调用/28组，原两个module ID及kind/target/phase保持，实际新签名为7168节点/143360边；同一冻结adapter及固定项目语义满足原生迁移条件。两worker通过，Torch15kernel，无Graph；planner只选python_runtime，受扰cProfile1.034611ms不能用于clean收益。实际planner12工具/6输入12865B、一次写入零编辑；385显示行中request一行只读前2000/2448字符。其错误的旧输出尺寸4096×64及“关联完整所以无overlap问题”说法未采信；实际请求、签名与控制为7168×64。原计划保持，审查不作为新角色输入。记录`4367ecccd0a99119912d3107f37c9563746a816fcf089910e137ad6a3bb92a09`。
+
+**香港11:20:29已启动一次跨规模原规则ABBA**，controller `454210`，root `/root/autodl-tmp/dev/v7-work/graph-frozen-validation-20261101`。新通用实验wrapper `v7_validate_transferred_bundle.py`（SHA`20612361c31ad4b15024731fe6315609dc5cd04d69f7127263b4db70cf69373f`）只调用现有fork、transfer_bundle、stage和一次validate_bundle(publish=False)。代码`832dda80…`、参数及选定模块ID保持；当前签名/包含关系由原生迁移函数包装，无手工映射、新候选、参数搜索或预筛。复用新规模controls，正式完整质量/噪声规则不变；普通反馈planner自主选择collector。源指针保护，尚无新规模接受结论，原独立入口不兼容结果仍保留。
+
+启动可用21,953,159,168B，128MiB增长规划非cap，无清理。现有核心和所有提示词未改；仅实验编排新增并经语法检查。Goal暂停，一个普通监听`42352`在waiting预检后接续，等待期间不作模型轮询。
