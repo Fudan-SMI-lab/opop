@@ -139,7 +139,8 @@ class ProjectSearch:
 
     def plan_collectors(self, discovery, *, evaluation=None, revisions=None):
         from kernel_optimizer.project.collectors import diagnostic_names
-        names = diagnostic_names(self.request.profiling)
+        from kernel_optimizer.project.evidence_view import collector_names
+        names = collector_names(self.config, diagnostic_names(self.request.profiling))
         inputs = {"request.json": json.dumps(self.request.portable(), indent=2),
                   "available-collectors.json": json.dumps(names),
                   "observations.json": json.dumps(discovery["communication"], indent=2),

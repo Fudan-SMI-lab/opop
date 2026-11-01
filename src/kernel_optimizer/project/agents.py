@@ -19,6 +19,8 @@ class ProjectAgents:
     def generate(self, role: str, inputs: dict[str, str | bytes], instructions: str,
                  outputs: tuple[str, ...], feedback: str | None = None,
                  validator: Callable[[Path], None] | None = None) -> tuple[Path, dict]:
+        from kernel_optimizer.project.evidence_view import role_inputs
+        inputs, feedback = role_inputs(self.runtime.cfg, role, inputs, feedback)
         ident = role + "-" + uuid4().hex[:12]
         sb = self.sandboxes.create(ident)
         for name, content in inputs.items():
