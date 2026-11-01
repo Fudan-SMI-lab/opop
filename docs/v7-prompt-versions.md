@@ -287,3 +287,7 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 
 
 香港18:12:52更新：公共权重和数据已完成固定哈希核验；新环境首次导入因继承Miniconda的旧torchvision与Torch2.13不兼容而失败。原错误和首次控制器记录保留，未开始intake或GPU。新环境禁用无关system-site-packages，继续用明确的dev-venv .pth复用Torch/Transformers；accelerate/evaluate等新依赖导入通过，旧环境未改。已启动 qwen35-original-intake-20261101/controller508020，现有普通CLI --intake-only；core仍bb95052e…，唯一新监听50472，旧51672已queued并handled去重。可用23,371,083,776B（约21.77GiB）。v7通用改动提交0d58a5b7；Goal保持PAUSED，后续按真实事件推进。
+
+香港18:32:49：原intake实际发现Parquet启动参数不受支持，却返回ready并要求绕过源码检查，已保留为入口失败而不进入准备。新增独立 `project-intake/v7_entry_check.md`，SHA `bac93bde8ef3d840e450f6807c8d269c83d2c49476dd4a2730a7275b88bcbf70`：完整旧正文+854字符通用入口证据核对，旧MD不覆盖，默认v6不变。模型/工具/输出schema/质量规则未改。公共数据无损转为源码支持的JSON，逐行验证全部文本/顺序/空行；不是手改生成adapter或绕过源码。
+
+同时普通prepare从隐式无限重生成改为一次调用产出一个原controls结果，失败持久保存并返回，只有显式resume才能使用原失败继续；CLI阻止失败进入优化。15项针对性及相关回归通过，无GPU证明。新core `7854d4758f63ce5287b8e7f03d0c4c80ee4e5106056f960c5dc0b22b9a9ea910`，已启动 qwen35-native-preparation-20261101/controller511745，普通intake→evaluator→controls，不提供旧算法/失败审查答案；Goal保持PAUSED，单监听真实事件续接。完整边界与预算见主线文档。

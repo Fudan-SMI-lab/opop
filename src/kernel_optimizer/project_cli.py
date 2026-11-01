@@ -115,6 +115,10 @@ def cmd_optimize_project(args):
             raise ValueError("frozen evaluator did not pass variant controls; see prepared.json")
     else:
         result = ProjectWorkflow(config, request, args.output).prepare(feedback=feedback)
+    if result["status"] != "prepared":
+        print(json.dumps({"status": result["status"], "output": str(args.output),
+                          "revision": result["revision"]}))
+        return 2
     if not args.prepare_only:
         from kernel_optimizer.project.search import ProjectSearch
         search = ProjectSearch(config, args.output)

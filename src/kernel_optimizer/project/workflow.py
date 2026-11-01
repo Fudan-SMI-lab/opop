@@ -1,4 +1,4 @@
-"""Project preparation: real generation, independent controls, then publication."""
+"""One evaluator generation and original controls per explicit preparation call."""
 from __future__ import annotations
 
 import hashlib
@@ -86,40 +86,39 @@ class ProjectWorkflow:
 
         with Runtime(self.config, log_dir=self.output) as runtime:
             agents = ProjectAgents(runtime, store)
-            while True:
-                sandbox, agent_receipt = agents.generate("project-evaluator", inputs, prompt,
-                    ("adapter.py", "understanding.json"), feedback, validator=validate_outputs)
-                understanding = json.loads((sandbox/"understanding.json").read_text())
-                if understanding["missing_information"]:
-                    write_json(self.output/"needs-input.json", understanding)
-                    raise ValueError(f"unresolved project semantics: {understanding['missing_information']}")
-                contract = make_contract(understanding)
-                attempt = self.output/"preparation"/uuid4().hex[:12]
-                source = attempt/"source"; source.mkdir(parents=True)
-                for name, content in sources.items():
-                    path = source/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(content)
-                adapter = source/"opop_adapter.py"
-                adapter.write_bytes((sandbox/"adapter.py").read_bytes())
-                (source/"opop_evaluate.py").write_text("from kernel_optimizer.project.evaluation import worker_entry as run\n")
-                revision = revisions.initialize(source, [*sources, "opop_adapter.py", "opop_evaluate.py"], contract,
-                    ExecutionPlan(id="undiscovered"), GroupRegistry(id="undiscovered", plan_id="undiscovered"), publish=False)
-                materialized = revisions.materialize(revision, attempt/"reference-source")
-                evaluation = LocalExecutor().run(ExecutionRequest(entry=materialized/"opop_evaluate.py", cwd=materialized,
-                    devices=request.devices, distributed_backend=request.distributed_backend, output=attempt/"controls",
-                    lease_dir=request.lease_dir, worker_timeout_s=request.worker_timeout_s,
-                    wait_for_devices=True,
-                    parameters={"adapter": str(materialized/"opop_adapter.py"), "request": request.portable(), "action": "controls"}))
-                valid = evaluation["status"] == "passed" and all(r["result"]["valid"] for r in evaluation["ranks"])
-                prepared = {"schema_version": "project-prepared.v2", "status": "prepared" if valid else "invalid_evaluator",
-                    "revision": revision.id, "contract_ref": revision.contract_ref, "agent": agent_receipt,
-                    "adapter_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest(), "evaluation": evaluation,
-                    "request_sha256": hashlib.sha256((self.output/"request.json").read_bytes()).hexdigest(),
-                    "controls_path": str(attempt/"controls"), "attempt": str(attempt)}
-                write_json(attempt/"prepared.json", prepared)
-                write_json(self.output/"prepared.json", prepared)
-                store.append("PROJECT_PREPARED" if valid else "PROJECT_EVALUATOR_REJECTED", prepared)
-                if valid:
-                    revisions.publish_initial(revision)
-                    return prepared
-                feedback = json.dumps(prepared, indent=2)
-                inputs["prior_adapter.py"] = adapter.read_bytes()
+            sandbox, agent_receipt = agents.generate("project-evaluator", inputs, prompt,
+                ("adapter.py", "understanding.json"), feedback, validator=validate_outputs)
+            understanding = json.loads((sandbox/"understanding.json").read_text())
+            if understanding["missing_information"]:
+                write_json(self.output/"needs-input.json", understanding)
+                raise ValueError(f"unresolved project semantics: {understanding['missing_information']}")
+            contract = make_contract(understanding)
+            attempt = self.output/"preparation"/uuid4().hex[:12]
+            source = attempt/"source"; source.mkdir(parents=True)
+            for name, content in sources.items():
+                path = source/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(content)
+            adapter = source/"opop_adapter.py"
+            adapter.write_bytes((sandbox/"adapter.py").read_bytes())
+            (source/"opop_evaluate.py").write_text("from kernel_optimizer.project.evaluation import worker_entry as run\n")
+            revision = revisions.initialize(source, [*sources, "opop_adapter.py", "opop_evaluate.py"], contract,
+                ExecutionPlan(id="undiscovered"), GroupRegistry(id="undiscovered", plan_id="undiscovered"), publish=False)
+            materialized = revisions.materialize(revision, attempt/"reference-source")
+            evaluation = LocalExecutor().run(ExecutionRequest(entry=materialized/"opop_evaluate.py", cwd=materialized,
+                devices=request.devices, distributed_backend=request.distributed_backend, output=attempt/"controls",
+                lease_dir=request.lease_dir, worker_timeout_s=request.worker_timeout_s,
+                wait_for_devices=True,
+                parameters={"adapter": str(materialized/"opop_adapter.py"), "request": request.portable(), "action": "controls"}))
+            valid = evaluation["status"] == "passed" and all(r["result"]["valid"] for r in evaluation["ranks"])
+            prepared = {"schema_version": "project-prepared.v2", "status": "prepared" if valid else "invalid_evaluator",
+                "revision": revision.id, "contract_ref": revision.contract_ref, "agent": agent_receipt,
+                "adapter_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest(), "evaluation": evaluation,
+                "request_sha256": hashlib.sha256((self.output/"request.json").read_bytes()).hexdigest(),
+                "controls_path": str(attempt/"controls"), "attempt": str(attempt)}
+            write_json(attempt/"prepared.json", prepared)
+            write_json(self.output/"prepared.json", prepared)
+            store.append("PROJECT_PREPARED" if valid else "PROJECT_EVALUATOR_REJECTED", prepared)
+            if valid:
+                revisions.publish_initial(revision)
+            # Keep a failed attempt as the result. An explicit resume can use its
+            # feedback; this call must not silently launch another generation.
+            return prepared
