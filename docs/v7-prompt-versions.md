@@ -175,3 +175,13 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 香港12:59:17启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-discovery-20261101`，controller475612，现有 `v7_discover_prepared_project.py`（SHA `3c448c6b7f4437eecdaa7b9ac72f22d3ea4023f469fd0ecb487687bce78c797a`）只fork新prepared EMPTY并调用一次普通ProjectSearch.discover。运行语义及完整controls支持这一步C1采集；叙述缺陷作为明确限制保留。普通planner自主选择collector，不输入旧候选/算法/审查答案，不新建selector/candidate/参数搜索。实际绑定证据返回后才判断固定代码的原生迁移兼容性和后续完整验收，不预先承诺迁移成功。
 
 启动可用21,870,604,288B（约20.37GiB），1GiB发现与自主collector增长规划：先前Qwen原发现raw＋normalized约501MB，新负载decode减少但prefill增加，留波动余量而非cap/保证/8GiB预留门槛。无清理或源controls重跑；waiting预检后仅创建普通监听16764，Goal持续PAUSED，结束回合等待真实事件。
+
+香港13:01:43发现完成，current `af4760b737d7bb9416b6d5de6bf7f4ebbcae8c68145c8989ca24b4d2e93acfb2`，16,431 calls／9,053 groups；源prepared EMPTY及files/bundles/contract不变。2个新worker通过，实际Torch34229 kernels、0 Graph，全部关联；这只是归属，不证明关键路径或无overlap。普通python_runtime独立受扰522.807195ms，不能与受扰Torch6117.210717ms或clean440.137015ms相减。planner选中的device_telemetry返回not_applicable（communication diagnostics disabled），没有新采样或Nsys，不能声称观察到GPU忙闲。
+
+普通planner `fa220e77a59a`，6输入14396B、11工具、一次plan写入零编辑、0合同修复；295显示读行中request一行仅2000/2197字符。六初始输入及目录/glob名称、git日志加ls（前命令stderr隐藏、复合exit0不能证明git成功）、JSONschema检查；没有观察provider正文/model/tensor/GPU探测，FS非隔离。计划误称16个cached decode（实际prefill后15个），完整关联意味着overlap已解决的推断不采信，原plan不改、不提供审查纠正。
+
+当前候选根模块call `323bcbe006b343648b346af9` 自然保留module/model/decode含义，旧31次输入[8,1]→新15次[2,1]，仍为真实DynamicCache。固定adapter/source/files/assets/quality/continuous/backend均满足原迁移要求；原bundle `trial-candidate-path-validation` 无requires/replaces，空参数，代码 `e72f1c7a…` 不变。没有ID改名或手工mapping。聚焦记录 `2309743171b9ec7d32a0da504fb6cf0dcbc6134a197d843bdd3c4c7e028f19df`；仅证明实际运行绑定兼容，继承旧合同叙述缺陷继续保留，尚非新负载优化接受。
+
+香港13:05:52启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-validation-20261101`，controller476720。现有 `v7_validate_transferred_bundle.py`（SHA `20612361c31ad4b15024731fe6315609dc5cd04d69f7127263b4db70cf69373f`）仅fork→原生transfer_bundle→stage→一次validate_bundle(publish=False)，新签名及affected closure由原接口包装，代码/参数/sites保持。四端点原ABBA、完整新任务质量/噪声，普通反馈planner自主采集；无selector/candidate/sampler/fixedscreen/源controls重跑/参考复制/发布。失败保留不修到通过，接受也须实际路径审查。
+
+启动可用21,545,648,128B（约20.07GiB），2GiB规划参考旧Qwen正式配对约963MB及本次C1约325MB增长，非cap/保证/8GiB预留门槛；无清理。waiting预检后唯一普通监听37796接续，Goal保持暂停，结束回合等待真实事件。
