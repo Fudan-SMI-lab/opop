@@ -242,3 +242,17 @@ launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划
 任务是一次完整同步LLM.generate的prefill、decode及实际通信延迟，模型/engine加载与打印在目标外；最多生成32个token，保留原生EOS停止，不要求每条强行32个。新离散任务明确比较每条完整返回token序列、顺序、长度和终止语义，两次连续调用全部exact；不是旧DDP浮点任务变更，也不是下游准确率声明。普通intake须依据源码判断生命周期、缓存/reset、ABI和可用保证；示例只有一次generate，框架统计重复必须明确来源。只交付普通源码/命令/目标，未提供旧请求、适配器、候选、失败幅度或审查答案；FS非隔离，实际工具访问待终态审查。
 
 启动数据盘13,648,666,624B、系统盘613,531,648B，42保护文件；128MiB为角色/元数据阶段规划，完整controls、编译和采集预算尚未成立。模型、wheel和环境复用；HF/vLLM/Triton/Inductor/XDG等缓存与tmp显式留服务器数据盘，不向本地C或D搬大文件。此阶段没有框架evaluator/controls/优化任务，不能据此绝对断言角色不会调用某类工具。显式intake=v7_quality_grounding，其它版本/模型/tools不变。唯一监听46428经waiting预检建立，旧23276和环境短批已handled。Goal保持PAUSED；目前没有有效prepared或通信资源收益证明。
+
+## 原入口的动态库阻塞与固定兼容计划（2026-11-02 02:40香港）
+
+原入口 intake 于18:31:31.773113Z返回2、`needs_input`，未生成resolved request或进入evaluator/controls。直接导入`LLM, EngineArgs`时，torchcodec 0.17.0的`libtorchcodec_image.so`需要CUDA13的`libnvrtc.so.13`及`libcudart.so.13`；当前固定Torch为2.13.0+cu129。惰性`import vllm`成功不能证明原入口可执行。审查993be96904d00384efd73309a3f4cd397c2fcacf5ee1ea43e7009452f1459310已关闭，42保护文件保持。
+
+实际角色generation9c4062094db4：5输入22,380B逐字匹配，50工具、1write/0edit/0repair，1,643显示读行、无行前缀截断；7处read范围截断及工具17的100项grep结果保留限制。全部命令及相关返回输出已审；审查器首次汇总展示被截断，随后分别读取27–50与工具17，未将截断展示当全文。原始history SHA75cfbb9f734c99e9a3d483f9b80e02d67ce58b72096ebfb8c9e80725a161a368仅服务器。
+
+角色通过`find /`发现另一orch-venv的CUDA13库，并在部分CPU解析子进程中临时设置其`LD_LIBRARY_PATH`；这属于实际外部帮助，不是当前部署环境。原命令导入仍失败。解析显示原生maxlen262144、maxseq128、Graph启用、Mamba状态FP32，但不能证明GPU、TP、reset或完整质量可用，也不能证明缺库是唯一运行阻塞。错误API导入、不存在的`to_vllm_config`、捕获异常后exit0及管道exit0均保留。未观察模型构造/生成/PG、provider正文、旧候选或审查答案命令；文件系统非隔离，不作绝对未访问断言。
+
+[官方torchcodec说明](https://raw.githubusercontent.com/pytorch/torchcodec/v0.17.0/README.md)要求CUDA构建与PyTorch匹配，兼容表列出0.16支持Torch≥2.11；[官方cu129索引](https://download.pytorch.org/whl/cu129/torchcodec/)提供0.16.0+cu129的cp312/x86_64构建，当前没有0.17。已安装vLLM实际METADATA要求torchcodec≥0.14。因此显式预声明一个新部署计划：只评估torchcodec0.16.0+cu129，保留Torch2.13.0+cu129、Transformers5.16.1及其他全部已安装版本。原111包计划、0.17安装和失败记录保留。这是有官方依据的CUDA匹配选择，不是根据性能结果扫描版本，亦未选择CPU构建或借用orch库作为部署修复。
+
+18:40:37.823322Z启动`qwen35-vllm-cuda-wheel-plan-20261101`，controller149947。通用实验helper `v7_plan_runtime_wheel_replacement.py` SHA6c3434b9b560d22e00a96a3ef6279cd2a8e4563b461af851c250c1e624f99cbe，只获取预声明的官方索引/精确wheel，核对CRC、全部RECORD、Name/Version和完整SHA，再约束其余所有已安装版本执行离线pip dry-run；检查反向依赖且计划只能包含这一项。仅在索引确实提供摘要时称为发布者摘要；本地SHA和包内RECORD不冒充独立签名。没有安装、原生导入探测、模型/GPU、Agent、源代码、提示词或质量变更；helper仅做AST语法检查。生产core463d59ae/176files不变。
+
+启动实际剩余13,580,496,896B，47保护文件，256MiB为单wheel/元数据阶段增长规划，不是完整GPU预算或配额门槛。所有数据只在私有服务器；本地C不写大文件，本地D仅小代码/文档/状态。等待真实结果核对文件、依赖和容量后，再决定明确的安装步骤；不自动替换版本或重跑intake。唯一完成监听32324经waiting预检建立，旧46428已handled.next_root本次。Goal保持PAUSED，当前仍无有效prepared或通信收益证据。
