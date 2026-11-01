@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 from urllib.parse import quote
 
 import requests
@@ -20,6 +21,28 @@ import requests
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def fetch(url: str, output: Path, download_env: dict | None, log: Path):
+    if download_env is None:
+        with output.open('xb') as stream:
+            with requests.get(url, stream=True, timeout=(15, 30)) as response:
+                response.raise_for_status()
+                for block in response.iter_content(1024 * 1024):
+                    stream.write(block)
+            stream.flush()
+            os.fsync(stream.fileno())
+    else:
+        with output.open('xb') as stream:
+            result = subprocess.run(['/usr/bin/curl', '--silent', '--show-error',
+                '--location', '--fail', '--retry', '0', '--connect-timeout', '15',
+                '--max-time', '60', '--proto', '=https', '--proto-redir', '=https', url],
+                env=download_env, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.PIPE)
+            stream.flush()
+            os.fsync(stream.fileno())
+        log.write_bytes(result.stderr)
+        if result.returncode:
+            raise RuntimeError(f'Public asset transport failed: curl exit {result.returncode}')
 
 
 def verify(data: bytes, entry: dict):
@@ -45,6 +68,8 @@ def main():
     parser.add_argument('--target', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--files', nargs='+', required=True)
+    parser.add_argument('--download-environment', type=Path,
+                        help='Server-only proxy keys, applied only to native curl public downloads.')
     args = parser.parse_args()
     if not re.fullmatch(r'[0-9a-f]{40}', args.revision):
         raise ValueError('Use an exact commit')
@@ -58,14 +83,22 @@ def main():
     record = {'started_at': now(), 'repo': args.repo, 'revision': args.revision,
               'artifacts': [], 'model_execution': False, 'status': 'started'}
     try:
+        download_env = None
+        if args.download_environment:
+            settings = json.loads(args.download_environment.read_bytes())
+            allowed = {'http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'no_proxy'}
+            if not settings.keys() <= allowed or not all(isinstance(v, str) for v in settings.values()):
+                raise ValueError('Only explicit proxy environment keys are supported')
+            download_env = {**os.environ, **settings}
+            record['download_environment_sha256'] = hashlib.sha256(args.download_environment.read_bytes()).hexdigest()
+            record['transport'] = 'native curl, system TLS verification, zero retries, public downloads only'
         base = 'https://huggingface.co/' + args.repo
         index_url = 'https://huggingface.co/api/models/' + args.repo + '/tree/' + args.revision + '?recursive=true'
-        response = requests.get(index_url, timeout=(15, 30))
-        response.raise_for_status()
-        index = response.content
-        (args.output / 'official-tree.json').write_bytes(index)
+        index_path = args.output / 'official-tree.json'
+        fetch(index_url, index_path, download_env, args.output / 'tree-download.log')
+        index = index_path.read_bytes()
         record['tree_sha256'] = hashlib.sha256(index).hexdigest()
-        entries = {x['path']: x for x in response.json() if x['type'] == 'file'}
+        entries = {x['path']: x for x in json.loads(index) if x['type'] == 'file'}
         # Validate the entire declared selection before changing any asset path.
         selected = [entries[n] for n in args.files]
         for entry in selected:
@@ -78,17 +111,7 @@ def main():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 partial = target.with_name(target.name + '.partial')
                 url = base + '/resolve/' + args.revision + '/' + quote(name)
-                with partial.open('xb') as stream:
-                    with requests.get(url, stream=True, timeout=(15, 30)) as response:
-                        response.raise_for_status()
-                        size = 0
-                        for block in response.iter_content(1024 * 1024):
-                            size += len(block)
-                            if size > entry['size']:
-                                raise ValueError('Response exceeds pinned size')
-                            stream.write(block)
-                        stream.flush()
-                        os.fsync(stream.fileno())
+                fetch(url, partial, download_env, args.output / (target.name + '.download.log'))
                 info = verify(partial.read_bytes(), entry)
                 os.link(partial, target)
                 partial.unlink()

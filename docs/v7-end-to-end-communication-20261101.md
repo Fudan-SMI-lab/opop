@@ -290,3 +290,15 @@ launchfree18,936,246,272B，21保护文件；6GiB解析缓存/临时增长规划
 冻结adapter f300a5864388f4936e1a25589895e204880d8a0026e7446e209011c640454384/9975B，understanding c037cbdc28ed3c2da318dd0c66e8cca9f7fc7ea9ed6f5997451331591452f60a/17299B，原request249f3a10不改。代码保留持久LLM、prompt及SamplingParams owner，原生generate完整调用、tqdm、prefix缓存和no-op reset；返回所有token及离散长度/终止字段。非整数stop字符串统一编码-2，仅当前无stop字符串任务可用，不能宣称通用终止语义覆盖。理解文档对调度确定性和跨rank相同仍说得过强；真实GPU输出、活模型定位和生命周期尚未证明。未手修代码、任务、质量或提示词。
 
 [官方固定模型版本文件树](https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17)确实提供390B图像及385B视频预处理配置，之前仅为训练入口选取的资产集合遗漏了它们。19:17:12.048814Z启动`qwen35-vllm-processor-assets-20261102`，controller160078，只补齐同一版本两份原始配置。通用实验helper `v7_complete_pinned_model_assets.py` SHA3bdc1b50ec55e11d3348b89ac80eca33e510b688b831a3b5cb338f9d4d870935，从固定commit的官方树核对size/Git blob SHA1（LFS则完整SHA256），记录本地SHA256并无覆盖发布；旧资产/manifest保持。没有模型导入、GPU、Agent、权重重复下载、源码/adapter修改或关闭原生多模态/Graph/通信。仅做helper语法检查，不冒充GPU证明。生产core不变，77保护文件，启动剩余13,526,749,184B；8MiB只是775B配置与网络元数据阶段规划，完整GPU campaign仍未校准。完成后审真实字节与保护，再单独判断一次冻结controls复验；不自动反复生成/重试。Goal保持PAUSED，所有原始数据留私有服务器。
+
+上述直连于19:17:27.346588Z因连接huggingface.co超时失败，未收到tree、未创建资产或partial；77保护文件和10份原模型文件的inode/mtime/size均保持。4642B失败日志SHAf3049834bb845cea77fcf0634a6ac2947ee09b38a16ea43e179261d4e691e7b3，原helper另存failedroot/initial-acquisition-helper.py及Git7d29141f；审查274c84444b4c700b90f0b053e3a73edda1799cad453cd7522416ab6896fff6be关闭。短批在预检前结束，没有创建监听或队列。
+
+[服务器官方网络说明](https://www.autodl.com/docs/network_turbo/)明确支持HuggingFace学术资源加速，因此19:20:27.753953Z启动`qwen35-vllm-provider-assets-20261102`，controller160238。同一helper新增显式server-only download-environment参数，仅将已有私有proxy键交给公开下载的nativecurl，系统证书验证保持、零重试、连接15秒/每请求60秒；不把代理传给模型、Agent或依赖解析，也不改全局环境/证书。新版helper SHA68c902ff95c3f76f8e008fe54b8957337aa43fbfc42aa813916daba6285dfd32，仅语法检查；同一commit/两文件/Git身份/质量不变，没有新GPU。82保护文件、启动剩余13,526,654,976B；原失败保留，继续只审真实新结果。
+
+## 原始配置补齐后的一次冻结 controls 复验（2026-11-02 03:22香港）
+
+公开资产批于19:20:31.667441Z返回0，两个配置共775B。图像配置SHA27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516、Git blob2ea84a437d448ff71b08df68fdd949d5cc4ebb64；视频配置SHA7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13、Git blob3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe。审查独立重算完整size/Git身份/SHA并确认JSON可解析，与固定官方tree一致；Git内容身份不冒充独立签名。82保护文件、10原模型文件size/inode/mtime保持，两controller日志0B，没有导入processor、模型或GPU。审查66fd1d3a10c8e24cf998ce257bcdb1129dd02bde0eb586ffddcfbc13ecb9384a关闭。短批在监听预检前结束，无监听/队列。
+
+基于已完成的资产补齐，明确声明一次现有CLI冻结评估器原controls复验：`qwen35-vllm-asset-controls-20261102`，controller160353，19:22:16.640489Z启动。原run不变，读取其request.json，`--resume --prepare-only --recheck-evaluator`；这只是普通CLI准备续接，Goal仍PAUSED。adapter f300a586、understanding c037cbdc、request249f3a10、原源码/模型权重/提示词/质量0/0/2warmup5clean2continuous/900s与120s时限保持，没有intake/evaluator/readiness/优化角色再生成。原invalid prepared510fb598另存新root/previous-prepared.json，原attempt全部结果与日志保留，95保护文件。没有把补齐资产称作GPU成功，不因失败自动再recheck。
+
+启动数据盘剩余13,526,556,672B，仍仅对本次首次原生engine/编译缓存规划8GiB；旧失败在InputProcessor早期，实际编译增长未验证，完整两臂profile预算仍未成立。没有清理或本地大文件传输。原代理仅公开下载使用，模型/Agent运行环境未继承代理或借用LD路径；所有缓存继续放私有服务器数据盘。真实waiting预检后只建立一个普通完成监听39256，旧事件均去重；运行时结束回合，不空闲模型轮询。尚无有效prepared或通信资源收益。
