@@ -33,6 +33,8 @@ def preparation(tmp_path, monkeypatch):
             calls.append(("generate", dict(inputs), feedback))
             sandbox = tmp_path / f"generated-{len(calls)}"
             sandbox.mkdir()
+            (sandbox / "inputs").mkdir()
+            (sandbox / "inputs/request.json").write_text(json.dumps(request.portable()))
             (sandbox / "adapter.py").write_text("# generated evaluator\n")
             understanding = dict(goal=request.goal, entrypoint=request.entry,
                 completion="Return complete output", state_protocol="Reset inputs outside the invocation",
@@ -83,6 +85,32 @@ def test_explicit_resume_consumes_saved_failure_without_overwriting_attempt(prep
     count = len(calls)
     assert flow.prepare(resume=True) == accepted
     assert len(calls) == count
+
+
+def test_explicit_recheck_reuses_failed_output_without_an_agent(preparation):
+    from pathlib import Path
+    flow, calls, outcome = preparation
+    rejected = flow.prepare()
+    original = (Path(rejected["attempt"]) / "prepared.json").read_bytes()
+    outcome["valid"] = True
+    accepted = flow.prepare(resume=True, recheck=True)
+    assert [c[0] for c in calls] == ["generate", "controls", "controls"]
+    assert accepted["status"] == "prepared"
+    assert accepted["adapter_sha256"] == rejected["adapter_sha256"]
+    assert accepted["attempt"] != rejected["attempt"]
+    assert (Path(rejected["attempt"]) / "prepared.json").read_bytes() == original
+    with pytest.raises(ValueError, match="failed preparation"):
+        flow.prepare(resume=True, recheck=True)
+
+
+def test_recheck_rejects_changed_generated_bytes(preparation):
+    flow, calls, _ = preparation
+    flow.prepare()
+    sandbox = next(flow.output.parent.glob('generated-*'))
+    (sandbox / 'adapter.py').write_text('# modified implementation\n')
+    with pytest.raises(ValueError, match="outputs changed"):
+        flow.prepare(resume=True, recheck=True)
+    assert [c[0] for c in calls] == ["generate", "controls"]
 
 
 @pytest.mark.parametrize("prepare_only", [False, True])

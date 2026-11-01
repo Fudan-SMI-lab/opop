@@ -101,6 +101,19 @@ def test_readiness_cannot_edit_frozen_inputs(blocked):
     assert not state["controls"]
 
 
+def test_controls_recheck_reuses_original_readiness_decision(blocked):
+    flow, state, _ = blocked
+    state.update(disposition="defined", control_valid=False)
+    rejected = flow.prepare(resume=True)
+    assert rejected["status"] == "invalid_evaluator"
+    decision = (flow.output / "readiness.json").read_bytes()
+    state["control_valid"] = True
+    accepted = flow.prepare(resume=True, recheck=True)
+    assert accepted["status"] == "prepared"
+    assert state["calls"] == ["project-readiness"] and len(state["controls"]) == 2
+    assert (flow.output / "readiness.json").read_bytes() == decision
+
+
 def test_readiness_cannot_supply_quality_or_omit_an_issue(blocked):
     payload = {"findings": [{"issue": 0, "disposition": "defined", "evidence": ["request"], "rationale": "Existing"}]}
     with pytest.raises(ValidationError):

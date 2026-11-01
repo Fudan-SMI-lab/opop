@@ -54,3 +54,13 @@ Goal 持续 PAUSED。实际完成或异常驱动下一步；运行中只有一�
 对已阻塞的普通准备，`--resume --prepare-only` 校验并复用原评估器及理解，不另行生成评估器；原 `needs-input.json` 不删除。19:25:02启动 `/root/autodl-tmp/dev/v7-work/qwen35-readiness-continuation-20261101`，controller95280，core `26e45f096ad03bb3ba3e2f6b757d382a21ca1c2bd2d500a65cdbb73e7c8a8810`（173files）。仍使用原run/request，adapter SHA `a860f7d07600abac12e416cf724aaac8ac5c57a6a26691942c77f9b94872763f`；没有给角色审查答案、重新生成、人工删缺项或放宽0/0。一次真实分类后按结果进入原控制验证或保留阻塞。运行中只一个普通监听（PID31988），Goal仍PAUSED。
 
 启动实际可用23,214,866,432B，沿16GiB原始controls规划，无清理或参考复制。真实GPU完整覆盖、状态/梯度/Adam字段和两rank关系仍待结果；通信证据收益仍未证明，未开始两臂优化。新的流程判定也不是隔离的提示词因果对照。
+
+## 实际控制失败与运行时接口修复（2026-11-01 19:36香港）
+
+语义续接19:27:22结束，原规则返回 `invalid_evaluator`。唯一readiness角色依据请求明确的0/0及notes判定“定义已明确”，保留上游没有位级保证的限制。7个实际输入92,772B、15个工具、一次写入零编辑已审；一次错误根目录读取保留，理解文件一行只显示2,000/3,474字符。没有新评估器生成。角色审查 SHA `e5e8e2aabc90ee8f7fb01d1ececa1c840f616d7740c8c81ca14904c90a3fdb2a`；无匹配词的grep不能证明整个安装库的语义。
+
+原controls实际启动两张卡，两个worker均完成模型加载/Trainer准备，然后在 `evaluation.py` 读取旧 `torch.backends.cudnn.allow_tf32` 属性时抛错。新版cuDNN分别配置conv/rnn时，旧总开关未必存在可读的单一值；这是框架策略观察接口失败，尚未执行训练调用、保存参考、得到完整质量或clean基线。两rank原记录与汇总一致，日志和NCCL barrier设备警告均保留，9个保护文件不变。终态审查 SHA `c2f00f0a51e85d559058613b04683a85e85c9889ea625c299abf23b5fa893614`。
+
+通用修复改为读取可用的新版全局/backend/算子精度设置与默认dtype，仅在属性不存在时使用旧API。不设置精度、不忽略支持接口的运行错误，原策略不变判定仍执行。依据为本机安装源码、CPU属性复现和[PyTorch官方CUDA语义说明](https://docs.pytorch.org/docs/main/notes/cuda.html#tensorfloat-32-tf32-on-ampere-and-later-devices)；CPU复现没有模型/张量/CUDA初始化，也不是失败进程每个flag的事后测量。25项针对性回归通过11.75s，包括实际CPU控制和数值通过但策略改动仍拒绝；首次测试命令写错文件名，零测试运行的日志保留。
+
+新增普通CLI显式 `--recheck-evaluator --resume --prepare-only`：只复验已有失败准备的精确冻结产物，不调用Agent生成，原失败attempt继续保留；已接受基线不能通过该入口重验。19:36:02启动 `qwen35-runtime-policy-controls-20261101`，controller97149，core `3d62d70128f9c2b8414d8f23679f2c53879aaaa8d45e8cd3a316916856eed3c6`（173files）。沿同一原request、adapter和缓存readiness，只执行一次原controls；没有修改生成代码、提示词或质量规则。失败不自动再复验。启动可用23,157,334,016B，16GiB规划不作保证，无清理/复制参考；唯一监听51308，Goal保持PAUSED。有效准备与完整源语义审查之前仍不进入通信对照，不宣称新增通信资源已有收益。

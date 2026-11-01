@@ -11,6 +11,27 @@ import time
 from typing import Any
 
 
+def math_policy_snapshot():
+    """Read the configured precision API without coercing or changing it.
+
+    A valid per-operator cuDNN policy may not have a single legacy allow_tf32
+    value. Reading that legacy property can itself raise on recent PyTorch.
+    Keep parent and operator settings so inherited policy changes remain visible.
+    """
+    import torch
+    try:
+        precision = {"api": "fp32_precision", "global": torch.backends.fp32_precision,
+            "matmul": torch.backends.cuda.matmul.fp32_precision,
+            "cudnn": torch.backends.cudnn.fp32_precision,
+            "cudnn_conv": torch.backends.cudnn.conv.fp32_precision,
+            "cudnn_rnn": torch.backends.cudnn.rnn.fp32_precision}
+    except AttributeError:
+        # Capability fallback only; a failing supported getter must not be hidden.
+        precision = {"api": "allow_tf32", "matmul": torch.backends.cuda.matmul.allow_tf32,
+                     "cudnn": torch.backends.cudnn.allow_tf32}
+    return {**precision, "default_dtype": str(torch.get_default_dtype())}
+
+
 def load_adapter(path: Path):
     spec = importlib.util.spec_from_file_location("opop_generated_adapter", path)
     module = importlib.util.module_from_spec(spec)
@@ -161,7 +182,7 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
     cuda = str(context["device"]).startswith("cuda")
     lifecycle_allocated_peak = torch.cuda.max_memory_allocated() if cuda else 0
     lifecycle_reserved_peak = torch.cuda.max_memory_reserved() if cuda else 0
-    policies = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32, torch.get_default_dtype())
+    policies = math_policy_snapshot()
     bindings = []
     setup = []
     for bundle in parameters.get("bundles", []):
@@ -388,7 +409,7 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
         coverage = {bundle["id"]: {"counts": dict(binding.counts), "fallbacks": dict(binding.fallbacks),
                                   "required": bundle["expected_calls"], **binding.path_telemetry()} for bundle, binding in bindings}
         covered = all(set(bundle["expected_calls"]) <= set(binding.counts) for bundle, binding in bindings)
-        unchanged = policies == (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32, torch.get_default_dtype())
+        unchanged = policies == math_policy_snapshot()
         valid = consensus(all(check["passed"] for check in checks) and covered and unchanged)
         samples = []
         if valid:
@@ -407,6 +428,7 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
                     _, metrics = invoke()
                     samples.append(metrics)
         return {"valid": valid, "checks": checks, "coverage": coverage, "math_policy_unchanged": unchanged,
+                "math_policy_initial": policies,
                 "setup": setup,
                 "samples": samples, **(summarize(samples) if samples else {"metrics": {}}),
                 **({"diagnostic_ablation": {"options": ablation, "scope":
@@ -469,6 +491,7 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
     if any(set(sample) != metric_names for sample in samples):
         raise ValueError("metric schema changes across repeated runs")
     return {"valid": controls_valid,
+            "math_policy_initial": policies,
             "controls": {"reset": reset_checks, "identity": identity_check, "identity_covered": identity_covered,
                          "wrong_output_rejected": not wrong_output["passed"], "missing_coverage_rejected": missing_coverage_rejected},
             "samples": samples, **summarize(samples),

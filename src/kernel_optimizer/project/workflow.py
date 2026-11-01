@@ -26,9 +26,11 @@ class ProjectWorkflow:
         if config.usage.mode == "disabled":
             self.config = config.model_copy(update={"usage": config.usage.model_copy(update={"mode": "observe_only"})})
 
-    def prepare(self, *, feedback: str | None = None, resume: bool = False) -> dict:
+    def prepare(self, *, feedback: str | None = None, resume: bool = False, recheck: bool = False) -> dict:
         request = self.request
         pending = None
+        if recheck and not resume:
+            raise ValueError("recheck requires an existing frozen preparation")
         if resume:
             store = RunStore.open(self.output)
             if ProjectRequest.model_validate_json((self.output/"request.json").read_bytes()) != request:
@@ -36,6 +38,8 @@ class ProjectWorkflow:
             previous = self.output/"prepared.json"
             if previous.exists():
                 prior = json.loads(previous.read_text())
+                if recheck and prior["status"] != "invalid_evaluator":
+                    raise ValueError("recheck requires a failed preparation, not an accepted baseline")
                 if prior["status"] == "prepared":
                     revisions = RevisionStore(store)
                     if not revisions.pointer.exists():
@@ -64,14 +68,17 @@ class ProjectWorkflow:
                 # A semantic blocker is not a failed evaluator implementation.
                 # Resume its exact output for one readiness decision, not another
                 # evaluator generation. Legacy runs have needs-input.json only.
-                if not previous.exists() and (self.output/"needs-input.json").exists():
+                if recheck or (not previous.exists() and (self.output/"needs-input.json").exists()):
                     sandbox = prior.parent
                     understanding = json.loads((sandbox/"understanding.json").read_text())
-                    if understanding != json.loads((self.output/"needs-input.json").read_text()):
+                    missing = self.output/"needs-input.json"
+                    if missing.exists() and understanding != json.loads(missing.read_text()):
                         raise ValueError("blocked evaluator understanding changed since preparation")
                     if json.loads((sandbox/"inputs/request.json").read_text()) != request.portable():
                         raise ValueError("blocked evaluator request differs from frozen request")
                     pending = (sandbox, generated[-1])
+            if recheck and (pending is None or not previous.exists() or not (self.output/"evaluator-output.json").exists()):
+                raise ValueError("recheck requires retained evaluator outputs and a failed preparation record")
         prompt = load_prompt(self.config, "project-evaluator")
         revisions = RevisionStore(store)
 
@@ -106,7 +113,7 @@ class ProjectWorkflow:
                 validate_outputs(sandbox)
                 store.append("PROJECT_EVALUATOR_REUSED", {"sandbox": str(sandbox),
                     "adapter_sha256": hashlib.sha256((sandbox/"adapter.py").read_bytes()).hexdigest(),
-                    "reason": "resolve retained semantic blocker without regenerating code"})
+                    "reason": "explicit original-controls recheck" if recheck else "resolve retained semantic blocker without regenerating code"})
             understanding = json.loads((sandbox/"understanding.json").read_text())
             adapter_bytes = (sandbox/"adapter.py").read_bytes()
             frozen_outputs = {"adapter.py": store.put_artifact(adapter_bytes),

@@ -21,6 +21,7 @@ def add_project_parser(parser):
     parser.add_argument("--prepare-only", action="store_true", help="generate and validate the project evaluator")
     parser.add_argument("--feedback", type=Path, help="actual failure evidence from a previous preparation")
     parser.add_argument("--resume", action="store_true", help="resume the identical frozen project request")
+    parser.add_argument("--recheck-evaluator", action="store_true", help="with --resume --prepare-only, run original controls on the exact retained failed evaluator without another generation")
     parser.add_argument("--reuse-evaluator", type=Path, help="revalidate a frozen evaluator for a goal/workload or device-placement variant, measuring a new baseline")
     parser.add_argument("--resume-trial", help="resume one saved generated trial without another generation request; implies --resume")
     parser.add_argument("--resume-generation", type=Path, help="continue an interrupted selection/candidate sandbox in its original provider session; implies --resume")
@@ -45,6 +46,10 @@ def add_project_parser(parser):
 
 
 def cmd_optimize_project(args):
+    recheck = getattr(args, "recheck_evaluator", False)
+    if recheck and (not args.resume or not args.prepare_only or not args.request or args.feedback
+                   or any(getattr(args, name, None) for name in ("reuse_evaluator", "branch_from", "promote_from", "replay_bundle", "resume_trial", "resume_generation", "intake_only", "discover_only"))):
+        raise ValueError("recheck-evaluator requires only --request --resume --prepare-only with the retained task")
     config = load_config(Path(args.config) if args.config else None, args.override)
     devices = getattr(args, "devices", None)
     if devices is not None and getattr(args, "project", None):
@@ -107,7 +112,10 @@ def cmd_optimize_project(args):
         if previous != request:
             raise ValueError("resume cannot change the frozen project request; for a new device placement, "
                              "use --reuse-evaluator OLD_OUTPUT --devices auto --output NEW_OUTPUT to refresh the baseline")
-        result = ProjectWorkflow(config, request, args.output).prepare(feedback=feedback, resume=True)
+        options = {"feedback": feedback, "resume": True}
+        if recheck:
+            options["recheck"] = True
+        result = ProjectWorkflow(config, request, args.output).prepare(**options)
     elif args.reuse_evaluator:
         from kernel_optimizer.project.variants import prepare_variant
         result = prepare_variant(args.reuse_evaluator, request, args.output, config=config)
