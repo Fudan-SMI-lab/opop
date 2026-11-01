@@ -121,7 +121,9 @@ def cmd_optimize_project(args):
         if args.resume:
             search.revisions.recover()
         discovery_path = args.output/"discovery.json"
-        if not args.resume_trial and not resume_generation and (not discovery_path.exists() or json.loads(discovery_path.read_text())["revision"] != search.revisions.current().id):
+        # Complete versions carry their frozen binding plans. Discovery here
+        # would run a collector Agent and move the comparison parent first.
+        if not promote and not args.resume_trial and not resume_generation and (not discovery_path.exists() or json.loads(discovery_path.read_text())["revision"] != search.revisions.current().id):
             search.discover()
         if not args.discover_only:
             if promote:
