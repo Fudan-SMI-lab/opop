@@ -185,3 +185,13 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 香港13:05:52启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-validation-20261101`，controller476720。现有 `v7_validate_transferred_bundle.py`（SHA `20612361c31ad4b15024731fe6315609dc5cd04d69f7127263b4db70cf69373f`）仅fork→原生transfer_bundle→stage→一次validate_bundle(publish=False)，新签名及affected closure由原接口包装，代码/参数/sites保持。四端点原ABBA、完整新任务质量/噪声，普通反馈planner自主采集；无selector/candidate/sampler/fixedscreen/源controls重跑/参考复制/发布。失败保留不修到通过，接受也须实际路径审查。
 
 启动可用21,545,648,128B（约20.07GiB），2GiB规划参考旧Qwen正式配对约963MB及本次C1约325MB增长，非cap/保证/8GiB预留门槛；无清理。waiting预检后唯一普通监听37796接续，Goal保持暂停，结束回合等待真实事件。
+
+香港13:11:58长提示词正式配对完成，`replay-09526dd1306e` 接受exploration `e1f279022ba2258da0172fbb78810d2f7c415fb2430dfdef88242fbefe38f33f`，source/branch current `af4760…` 及donor指针不变。12新jobs、20clean、8完整检查（每次4863524元素）全部通过，full logits/tokens/teacher最大误差0。B两对64.2290245/76.9705302，C84.5662976/85.2451653tokens/s；收益20.3372731/8.2746351大于原noise5.7764293/1.5196117。总体70.5997773→84.9057315tokens/s，提升20.2634549859%；所有样本和尾部保留，不与旧B8结果叠加。
+
+每C端点两次完整质量调用合计30个decode替换、0记录fallback/reference。新Torch和timeline均34136kernels、无Graph，profile32082个replacement kernels；decode KV cat(dim=-2)为0，rotate-half拼接1080/prefill KV拼接72。cProfile真实decode_step15次，支持固定代码实际执行。空diagnostics本身不是路径或普遍安全证明；profile4054.709732ms/timeline695.500006ms与binding_cost另次扰动周期不能扣成clean因果分解。运行峰值8459685888→8691298304B，增加约221MiB，没有显存收益或新增约束。
+
+普通反馈planner `cf0d2abfc611`：8输入20029B逐字匹配，12工具、0合同修复，plan一次写入零编辑；436显示读行，request第66行只暴露2000/2197字符，其余返回行核对。八初始输入、两目录read及schema检查；未观察provider正文/模型tensor/GPU命令，非隔离FS不作绝对保证。自主四collector保持。其“全部来自decode”归因使用prepare诊断而非formal paired B，不采信；parent34229观测也不是candidate34136。原plan不改，不喂审查纠正。首次审查reader模板替换造成IndentationError，原文件/error已保留，仅修读取器，无实验重跑。聚焦审查SHA `4db8f09336976b9f1d21367b2a3ed7a0d8099dca2c85d25939bd733538f61dcb`，原始私有history仍只在服务器。
+
+香港13:18:10启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-independent-20261101`，controller479806。现有 `v7_validate_complete_version.py` 仅一次promote_version(publish=False)，exact接受代码e72f1c7a/空参数对同一新合同prepared EMPTY5f3cad74，四fresh原ABBA端点；无Agent/参数/collector/native/源controls重跑/参考复制/发布。旧合同completion/state_protocol/notes尺寸叙述限制原样保留，本次验收明确的实际B2/P768/new16任务，不宣称叙述已完整适配或普遍泛化。
+
+启动可用21,005,799,424B（约19.56GiB），128MiB四worker规划、既有19.48MBcontrols只读共享，非APIcap/保证/8GiB预留门槛；无清理。waiting预检后唯一普通监听48716，Goal持续PAUSED，结束回合等待真实事件。
