@@ -174,3 +174,11 @@ quality-grounding intake于15:33:22Z结束，返回needs_input，没有descripti
 2026-11-01T16:09:11.358754Z（香港11月2日00:09:11）启动 `qwen35-vllm-runtime-20261101`，controller140299。通用实验helper `v7_resolve_upstream_runtime.py` SHA `efc3d946eb53587a92931284bd9e3fb9b19a510e0c1e4702e45890fb86e55e64` 仅获取七份固定公开发布物（总559452058B），核对完整SHA/大小，在独立venv中执行一次pip依赖解析dry-run；不安装包、不执行模型、不改源/提示词/生产核心。旧core463d59ae/176files保持，8份保护文件在协议记录。完整下载保留单份，未完成partial持久保留；不会遇错自动更换版本、放宽约束或重复下载。
 
 启动实际数据盘可用19,497,799,680B，系统盘613,531,648B，GPU无进程。该阶段规划6GiB，覆盖发布包、依赖解析缓存及临时增长，非cap/保证/8GiB门槛；完整安装和后续实验容量尚未确定。全部下载/cache/tmp在服务器数据盘，无本地C/D原始数据转移。唯一完成监听41652在真实waiting预检后创建，旧13200根已handled.next_root本次；运行结束后先核对实际依赖计划和占用，再执行有依据的普通入口工作。当前无有效prepared或通信收益结论，Goal始终PAUSED。
+
+## 固定发布物的网络中断与续传（2026-11-02 00:15香港）
+
+该控制器于16:12:15.329689Z失败：六份源码共31077B已完整核验，GitHub下载主域名在返回wheel响应前超时120s，留下0B partial。没有创建venv、执行依赖解析、安装或GPU工作；8份保护文件保持。实际数据盘仍可用19,497,693,184B，系统盘613,531,648B，GPU空闲。聚焦审查 `27bbf409e59596dd8d02c0f20d09740f6cce4f0abc2f03532aa31f439b791452`，原4566B错误日志SHA858a9ae5d841636f86e3890a64839d9c0e10a3119f22845e15daf1aa5c2a331d保留。这不是依赖冲突或模型失败，不重审先前Agent。
+
+官方GitHub API asset653094865确认同一发布物大小559420981B及原SHA9918be80…，返回302到release-assets.githubusercontent.com；单次Range0-0读取206、Content-Range为0-0/559420981，仅取1字节。依据此明确可达端点继续同一固定文件下载，没有更换版本、来源、约束或算法。签名地址仅存服务器计划，不展示query；旧0B partial移到旧根failed-wheel-zero-byte.partial保留。六份已核验源码复用，原失败不覆盖。
+
+16:15:12.063527Z启动 `qwen35-vllm-runtime-download-20261101`，controller140559；使用原helper和supervisor，生产core463d59ae/176files保持。只一次下载续接及原依赖dry-run，不自动安装/换版本/放宽约束或执行模型。launchfree19,497,689,088B，原6GiB阶段规划不变，11保护文件记录；完整安装与两臂容量仍待实际计划。唯一完成监听51172在waiting预检后建立，旧41652已handled.next_root当前。Goal保持PAUSED，所有大文件只私有服务器，完成后按新事实继续普通主线。
