@@ -110,3 +110,13 @@ Goal 持续 PAUSED。实际完成或异常驱动下一步；运行中只有一�
 新增显式维护工具 `scripts/maintenance/v7_cold_reference_archive.py`，SHA `353383fbc7ece4da17c0a5d605ac375a4d865cc246628cdf5105fe65d821167a`；不是生产优化器/collector，也没有tensor反序列化。按原ZIP member字节边界对齐4MiB块，保留所有头/数据/尾字节，用完整内容SHA共享和zlib1压缩。每个源SHA对照已有原记录；独立从持久chunk重建完整SHA通过后，才释放那个准确路径的原文件。相邻 `.cold.json` 和server manifest保存恢复入口；旧读者使用前须完整恢复，没有伪造.pt或更改v6读取规则。未知共享inode/开放映射/活跃GPU拒绝；每文件写入前检查实际暂存容量，原件在验证前失败时保留，部分archive不盲清理/重跑。恢复从完整chunk验证后原子且不覆盖发布，保留mode/owner/mtime。5项针对性服务器测试通过0.14s，涵盖逐字恢复与异ZIP头共享、损坏拒绝、中断可恢复、ENOSPC保护、未知hardlink和错误预期SHA。没有GPU或模型测试。
 
 执行root `/root/autodl-tmp/dev/storage-audit-20261101/closed-reference-cold`，controller120056，启动2026-11-01T14:31:05.260173Z；实际free4,832,563,200B，系统盘614,711,296B，GPU空闲。plan SHA `0a77778a13cd152285e41484a889895dbff47f1f83faff047f44ebbb17b76a53`，36份相关small metadata和当前原关键文件保护。核心保持 `5cb0794bc8a09fefc56bd02ac226a492c559532e5636d8e085e47529d59bc999`/174files；没有框架或提示新改动。仅一个completion-only监听33784已在真实waiting预检后创建，Goal保持PAUSED。实际完成后只审本次恢复/保护/df结果，核算完整campaign再选择普通准备续接，不因有空间就无界重跑GPU或把维护完成当项目完成。
+
+## 容量恢复后的一次普通完整controls复验（2026-11-01 22:43香港）
+
+上述冷存档于22:40:08完成：15份原始参考30,485,844,337B，持久保存为3679块、2,775,525,325B。原件退下前均已从实际持久块完整重建并核对原SHA。实际df释放27,694,325,760B（约25.79GiB），完成可用32,526,852,096B（约30.29GiB）；8份共享原件inode/size/mtime/nlink不变，36份保护文件SHA不变，controller log0B。终态聚焦核对全部15回执、相邻marker、manifest与chunk存在性，不重读30GB archive或模型。review SHA `c7058b36d64475e9ddd7a53a6fe4393469bd7d47dab7a1a9e03d3e31bccc212f`，journal `7cbd197e07aec5d52e67b08ab76e77fc2941375a19495a8cf58958935c47efc5`。恢复说明留维护root/RESTORE.md；不得删除chunk或盲重跑维护。所有备份仍在服务器，没有本地C盘或其他本地raw传输。
+
+明确声明并启动一次现有CLI冻结评估器完整controls复验：`qwen35-lossless-controls-20261101`，controller120607，launch2026-11-01T14:43:16.005387Z，原run仍为 `qwen35-native-preparation-20261101/qwen35-training`，同request/output `--resume --prepare-only --recheck-evaluator`。core仍5cb0794b/174files。理由是上一批ENOSPC发生在参考持久化，当前通用lossless写前压缩及实际容量已改变；不是自动反复调用Agent。Exactadapter a860f7d0、understanding a32f88e4、request9615288b、cachedreadiness2e7c32df原样复用，0/0及完整params/grads/Adam/scheduler/两连续步/replica关系不改。无新intake/evaluator/readiness/candidate/selector/collector/参数/prompt/源参考复制。旧失败完整保留，本次失败不会自动再recheck或生成到通过。
+
+启动free32,526,839,808B。准备按不依赖跨运行共享规划16GiB，依据已观察完整两步raw约12.04GB、旧压缩约9.53GB，加临时及变化余量；随后两臂共四普通rounds的profile/normalized/角色产物另规划12GiB，总28GiB。这是未校准的新模型campaign估计，不是保证、API/collectorcap或8GiB预留门槛。controls结束后必须用实际增长再校准，当前没有启动两臂。后续全部worker共享完整只读controls而非逐轮复制。只有真实有效且source-faithful准备才进入既定structured/raw各两普通rounds；未通过时保留真实限制，不把存储或CPU测试当通信收益。
+
+本次10关键文件保护，完整协议在新root。旧维护watch33784已handled.next_root当前；新唯一completion-only watcher47100在真实waiting预检后创建。Goal保持PAUSED，不做空闲模型轮询。新reference只用reference_store.load_reference读取完整无损CAS；新结果聚焦审原GPUcontrols和实际容量，不重审旧批/旧12GB参考/模型健康。
