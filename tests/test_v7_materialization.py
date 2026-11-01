@@ -6,7 +6,9 @@ import pytest
 
 from kernel_optimizer.agents.sandbox import Sandbox
 from kernel_optimizer.project.agents import ProjectAgents
-from kernel_optimizer.store.materialization import materialize, store_blob, link_immutable_blob
+from kernel_optimizer.store.materialization import (
+    materialize, store_blob, link_immutable_blob, encode_blob, decode_blob, read_blob,
+)
 from kernel_optimizer.store.run_store import RunStore
 
 
@@ -97,3 +99,30 @@ def test_cas_publish_failure_does_not_leave_a_partial_object(tmp_path, monkeypat
         store_blob(tmp_path / "cache", b"full reference")
     assert error.value.errno == errno.ENOSPC
     assert not list((tmp_path / "cache").iterdir())
+
+
+def test_lossless_blob_keeps_raw_identity_and_existing_legacy_blob(tmp_path):
+    import hashlib
+    raw = bytes(range(256)) * 4096
+    compressed = store_blob(tmp_path / "compressed", raw, compress=True)
+    legacy = store_blob(tmp_path / "legacy", raw)
+    assert compressed.name == legacy.name == hashlib.sha256(raw).hexdigest()
+    assert compressed.stat().st_size < len(raw)
+    assert read_blob(compressed) == read_blob(legacy) == raw
+    inode = legacy.stat().st_ino
+    assert store_blob(legacy.parent, raw, compress=True) == legacy
+    assert legacy.stat().st_ino == inode
+    assert legacy.read_bytes() == raw
+
+
+def test_lossless_blob_rejects_truncation_extra_payload_and_wrong_hash(tmp_path):
+    raw = b"full numerical reference" * 1000
+    encoded = encode_blob(raw)
+    with pytest.raises(ValueError):
+        decode_blob(encoded[:-2])
+    with pytest.raises(ValueError):
+        decode_blob(encoded + b"extra")
+    wrong = tmp_path / ("0" * 64)
+    wrong.write_bytes(encoded)
+    with pytest.raises(ValueError, match="hash mismatch"):
+        read_blob(wrong)

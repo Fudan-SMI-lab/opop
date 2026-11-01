@@ -7,18 +7,50 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import zlib
 
 
-def store_blob(directory: Path, raw: bytes) -> Path:
+_COMPRESSED_MAGIC = b"opop.lossless-blob.v1\0"
+
+
+def encode_blob(raw: bytes) -> bytes:
+    """Optionally compress bytes; content identity always hashes decoded bytes."""
+    encoded = _COMPRESSED_MAGIC + len(raw).to_bytes(8, "big") + zlib.compress(raw)
+    return encoded if len(encoded) < len(raw) else raw
+
+
+def decode_blob(encoded: bytes) -> bytes:
+    if not encoded.startswith(_COMPRESSED_MAGIC):
+        return encoded
+    offset = len(_COMPRESSED_MAGIC)
+    if len(encoded) < offset + 8:
+        raise ValueError("truncated lossless blob header")
+    length = int.from_bytes(encoded[offset:offset + 8], "big")
+    decoder = zlib.decompressobj()
+    raw = decoder.decompress(encoded[offset + 8:]) + decoder.flush()
+    if not decoder.eof or decoder.unused_data or len(raw) != length:
+        raise ValueError("invalid lossless blob payload")
+    return raw
+
+
+def read_blob(path: Path) -> bytes:
+    raw = decode_blob(path.read_bytes())
+    if hashlib.sha256(raw).hexdigest() != path.name:
+        raise ValueError("content-addressed blob hash mismatch")
+    return raw
+
+
+def store_blob(directory: Path, raw: bytes, *, compress: bool = False) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / hashlib.sha256(raw).hexdigest()
     if path.exists():
         return path
+    encoded = encode_blob(raw) if compress else raw
     fd, name = tempfile.mkstemp(prefix=".blob-", dir=directory)
     temporary = Path(name)
     try:
         with os.fdopen(fd, "wb") as stream:
-            stream.write(raw)
+            stream.write(encoded)
         # Publish once, without replacing an inode another writer may already
         # be linking. A stale exists() check is normal for concurrent writers.
         # The temporary lives on the same filesystem; readers see only a fully

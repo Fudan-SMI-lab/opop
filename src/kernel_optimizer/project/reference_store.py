@@ -31,7 +31,7 @@ def save_reference(value, path):
         if isinstance(item, torch.Tensor):
             stream = io.BytesIO()
             torch.save(item, stream)
-            blob = store_blob(Path(cache), stream.getvalue())
+            blob = store_blob(Path(cache), stream.getvalue(), compress=True)
             destination = objects / blob.name
             if not destination.exists():
                 link_immutable_blob(blob, destination)
@@ -56,6 +56,7 @@ def save_reference(value, path):
 
 def load_reference(path):
     import torch
+    from kernel_optimizer.store.materialization import read_blob
     path = Path(path)
     value = torch.load(path, map_location="cpu", weights_only=True)
     if not isinstance(value, dict) or value.get("format") != FORMAT or set(value) != {"format", "tree"}:
@@ -65,7 +66,8 @@ def load_reference(path):
         if kind == "tensor":
             if len(data) != 64 or any(c not in "0123456789abcdef" for c in data):
                 raise ValueError("invalid tensor reference")
-            return torch.load(path.parent / "tensor-objects" / data, map_location="cpu", weights_only=True)
+            raw = read_blob(path.parent / "tensor-objects" / data)
+            return torch.load(io.BytesIO(raw), map_location="cpu", weights_only=True)
         if kind == "dict":return {decode(k): decode(v) for k, v in data}
         if kind == "list":return [decode(v) for v in data]
         if kind == "tuple":return tuple(decode(v) for v in data)

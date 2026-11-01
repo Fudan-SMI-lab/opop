@@ -81,3 +81,26 @@ def test_concurrent_rank_publication_keeps_full_values_and_one_inode(tmp_path, m
     assert canonical.stat().st_ino == alias.stat().st_ino
     assert canonical.stat().st_nlink == 2
     assert len(list(cache.iterdir())) == len(list(alias.parent.iterdir())) == 1
+
+
+def test_compressed_full_reference_preserves_special_bits_views_and_raw_reading(tmp_path, monkeypatch):
+    import io
+    from kernel_optimizer.store.materialization import store_blob, link_immutable_blob
+    cache = tmp_path / 'cache'
+    monkeypatch.setenv('KERNEL_OPT_REFERENCE_CACHE', str(cache))
+    bits = torch.tensor([0, -2147483648, 2139095040, -8388608, 2143289345], dtype=torch.int32)
+    value = bits.repeat(1000).view(torch.float32).reshape(1000, 5).t()
+    path = tmp_path / 'new.pt'
+    save_reference({'full': value, 'loss': 3.0}, path)
+    actual = load_reference(path)['full']
+    assert actual.shape == value.shape and actual.stride() == value.stride()
+    assert torch.equal(actual.contiguous().view(torch.int32), value.contiguous().view(torch.int32))
+    assert sum(p.stat().st_size for p in cache.iterdir()) < value.numel() * 4
+    # An existing v1 tensor manifest with uncompressed CAS storage still reads.
+    stream = io.BytesIO(); torch.save(value, stream)
+    blob = store_blob(tmp_path / 'old-cache', stream.getvalue())
+    link_immutable_blob(blob, tmp_path / 'tensor-objects' / blob.name)
+    torch.save({'format': 'opop.tensor-reference.v1', 'tree': ('tensor', blob.name)}, tmp_path / 'old.pt')
+    old = load_reference(tmp_path / 'old.pt')
+    assert old.stride() == value.stride()
+    assert torch.equal(old.contiguous().view(torch.int32), value.contiguous().view(torch.int32))
