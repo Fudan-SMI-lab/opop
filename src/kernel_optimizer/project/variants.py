@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict, Field
+from kernel_optimizer.models.contract_common import Name
 from kernel_optimizer.models.objective import AggregationSpec, ObjectiveSpec, RequiredMetric
 from kernel_optimizer.models.project import ExecutionPlan, GroupRegistry, ProjectContract
 from kernel_optimizer.project.measurement import valid_run
@@ -10,6 +12,14 @@ from kernel_optimizer.project.request import ProjectRequest
 from kernel_optimizer.project.transactions import RevisionStore
 from kernel_optimizer.runtime.execution import ExecutionRequest, LocalExecutor, write_json
 from kernel_optimizer.store.run_store import RunStore
+
+
+class ContractNarrative(BaseModel):
+    """Only workload-dependent prose may be adapted; executable policies stay frozen."""
+    model_config = ConfigDict(extra="forbid")
+    completion: Name
+    state_protocol: Name
+    invariants: tuple[Name, ...] = Field(min_length=1)
 
 
 def prepare_variant(parent_output: Path, request: ProjectRequest, output: Path, *, config=None):
@@ -41,15 +51,11 @@ def prepare_variant(parent_output: Path, request: ProjectRequest, output: Path, 
     store = RunStore.create(output.parent, output.name, {"kind": "project_variant", "parent_output": str(parent_output), "request": request.portable()})
     adaptation = None
     if changed_contract:
-        from pydantic import BaseModel, ConfigDict, Field
         from kernel_optimizer.project.agents import ProjectAgents
         from kernel_optimizer.wiring import Runtime
-        class Invariants(BaseModel):
-            model_config = ConfigDict(extra="forbid")
-            invariants: list[str] = Field(min_length=1)
         inputs = {"original-contract.json": contract.model_dump_json(indent=2),
                   "request.json": json.dumps(request.portable(), indent=2),
-                  "invariants.schema.json": json.dumps(Invariants.model_json_schema(), indent=2),
+                  "invariants.schema.json": json.dumps(ContractNarrative.model_json_schema(), indent=2),
                   "adapter.py": original_store.get_artifact(next(f.content_ref for f in original.files if f.path == "opop_adapter.py"))}
         log_dir = output / "contract-adaptation"
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -62,9 +68,9 @@ def prepare_variant(parent_output: Path, request: ProjectRequest, output: Path, 
                 "The evaluator is frozen and will be executed unchanged; inspect adapter.py to explain its support. "
                 "Do not generate or edit adapter code, loosen accuracy, or invent measurements. "
                 "Use the new concrete workload values consistently; do not retain contradictory old batch/shape statements.",
-                ("invariants.json",), validator=lambda path: Invariants.model_validate_json((path/"invariants.json").read_bytes()))
-        invariants = Invariants.model_validate_json((generated / "invariants.json").read_bytes())
-        contract = contract.model_copy(update={"invariants": tuple(invariants.invariants)})
+                ("invariants.json",), validator=lambda path: ContractNarrative.model_validate_json((path/"invariants.json").read_bytes()))
+        narrative = ContractNarrative.model_validate_json((generated / "invariants.json").read_bytes())
+        contract = contract.model_copy(update=narrative.model_dump())
     objective = request.objective
     contract = contract.model_copy(update={"goal": request.goal, "workload": request.workload,
         "objective": ObjectiveSpec(name=objective["name"], unit=objective["unit"], direction=objective["direction"],

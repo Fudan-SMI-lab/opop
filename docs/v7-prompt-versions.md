@@ -195,3 +195,13 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 香港13:18:10启动 `/root/autodl-tmp/dev/v7-work/qwen-long-frozen-independent-20261101`，controller479806。现有 `v7_validate_complete_version.py` 仅一次promote_version(publish=False)，exact接受代码e72f1c7a/空参数对同一新合同prepared EMPTY5f3cad74，四fresh原ABBA端点；无Agent/参数/collector/native/源controls重跑/参考复制/发布。旧合同completion/state_protocol/notes尺寸叙述限制原样保留，本次验收明确的实际B2/P768/new16任务，不宣称叙述已完整适配或普遍泛化。
 
 启动可用21,005,799,424B（约19.56GiB），128MiB四worker规划、既有19.48MBcontrols只读共享，非APIcap/保证/8GiB预留门槛；无清理。waiting预检后唯一普通监听48716，Goal持续PAUSED，结束回合等待真实事件。
+
+香港13:19:16长提示词独立比较完成，`version-ec9c9b3299b5`接受exploration `ea9e333a988a407eca00cefcbcfec2652b6815cdc8870cecb774b1a29e154aed`，source af4760及独立EMPTY5f3cad保持。四新worker、20clean、8完整检查（每次4863524元素）最大误差0，原tokens/full logits/teacher通过；B75.5509503/75.2176539、C80.8477666/87.4407128，收益5.2968163/12.2230589超过noise0.1616869/0.2880339。75.3843021→84.1442397tokens/s，独立提升11.6203737125%，不叠加正式20.2635%。每C端点30替换、0记录fallback/reference；所有尾部保留。原formal新轨迹仅hash复用，无独立新capture/Agent/collector/源参考。聚焦审查 `43e14a3c7abb1a2c0c1f78e1004eaf4ff9064967797a929cc661667f230984d1`，首次reader通过；此路线关闭。
+
+下一项转向已观察到的通用框架缺陷，而非继续压缩Qwen：`prepare_variant`原输出schema只允许invariants，且只写回该字段，无法更新completion/state_protocol中的旧尺寸。v7新增内部`ContractNarrative`输出类型，要求这三个非空叙述字段一起提交和保存；禁止额外quality等字段，源/评估器/结构化质量/测量规则保持冻结。既有`invariants.json`文件名及inline提示词正文保留，AST比较确认提示词文本未变；**实际输入schema已扩展，不能称角色输入整体不变**。v6及已使用MD未修改，旧代码由Git和服务器单文件备份保留；旧实验合同和结论不回填。request notes仍原样保留为历史输入，不能提前宣称一切叙述矛盾已消除。
+
+4项针对性服务器测试通过（0.76s）：完整叙述实际持久化并保留冻结policy/adapter、旧partial输出在controls前拒绝、不接受quality或空state、无变化合同不调用角色。mock controls只检验编排，不是GPU证明。本地先因PYTHONPATH未设置无法收集，修正调用后2项通过、2项因缺optuna无法运行，未安装依赖。新生产核心 `b86b27408852376b66c75fb109f18ec93cfa6a946ede56e00bf4fa494d952e5d`，原3836证据保留且不能称同核心；变化仅variants.py，非新优化实现/接受规则/模型/提示词文字。
+
+香港13:27:35启动 `/root/autodl-tmp/dev/v7-work/resnet-online-frozen-variant-20261101`，controller480975。现有prepare_variant对源码已声明online batch1做一次普通准备，检验修复后真实合同输出，同时建立不同于offline32的在线推理任务。冻结原adapter8d656e90/source/pretrained/FP32/noTF32/真实图像与完整logits/exactclasses、2warmup5clean2continuous；原images/pixels owners及输出跨closing sync保持。只goal/workload改变，原latency目标自带的95%吞吐冗余guard保留，以新任务fresh baseline衡量，不混旧分数。原source prepared98aa/current d54c不变。没有候选/selector/参数/旧BNfold或审查答案输入；新controls是新负载必要准备，不重跑旧Qwen GPU或复制参考。实际角色语义和质量返回后再审，不因schema通过便宣称成功；后续仅据自然绑定兼容判断固定接受版本迁移，无第三轮搜索。
+
+启动可用20,985,118,720B（约19.54GiB），128MiB准备规划非APIcap/保证/8GiB预留门槛，无清理；waiting预检后唯一普通监听49248。Goal保持PAUSED，完成/新异常事件再接续。
