@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from contextvars import ContextVar
 import hashlib
 import importlib.util
+import inspect
 from pathlib import Path
 
 from kernel_optimizer.project.discovery import _phase, tensor_description
@@ -124,7 +125,11 @@ class BindingSession:
                             continue
                     return replacement(*args, **kwargs)
                 return _original(*args, **kwargs)
-            self.restores.append((owner, attr, original))
+            namespace = getattr(owner, "__dict__", None)
+            descriptor = inspect.getattr_static(type(owner), attr, None)
+            introduced = (isinstance(namespace, dict) and attr not in namespace
+                          and not hasattr(descriptor, "__set__"))
+            self.restores.append((owner, attr, original, introduced))
             setattr(owner, attr, dispatch)
         if self.functionals:
             self._create_dispatch_mode()
@@ -239,9 +244,27 @@ class BindingSession:
             return self.adapter.run(self.state)
 
     def close(self):
-        for handle in self.handles:
-            handle.remove()
-        self.handles.clear()
-        for owner, attr, original in reversed(self.restores):
-            setattr(owner, attr, original)
-        self.restores.clear()
+        """Restore bindings in reverse order and release their owned references."""
+        try:
+            with ExitStack() as cleanup:
+                for owner, attr, original, introduced in self.restores:
+                    # Restoring an inherited bound method as an instance
+                    # attribute creates a new owner -> bound method -> owner
+                    # cycle. Remove only the attribute this binding introduced.
+                    if introduced:
+                        cleanup.callback(delattr, owner, attr)
+                    else:
+                        cleanup.callback(setattr, owner, attr, original)
+                for handle in reversed(self.handles):
+                    cleanup.callback(handle.remove)
+        finally:
+            self.handles.clear()
+            self.restores.clear()
+            self.functionals.clear()
+            self._mode = None
+            self.references.clear()
+            self.modules.clear()
+            # models() may return an adapter-owned mapping; only drop our
+            # reference, never empty that mapping in place.
+            self.models = {}
+            self.adapter = self.state = None

@@ -166,6 +166,14 @@ def worker_entry(context: dict) -> dict:
 
 
 def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
+    # Bindings own patches, hooks and references into adapter state. Unwind
+    # every installed/partially installed bundle before leaving this entry;
+    # the outer worker destroys its process group only after entry returns.
+    with ExitStack() as resources:
+        return _evaluate_entry(context, resources, candidate_trace=candidate_trace)
+
+
+def _evaluate_entry(context: dict, resources: ExitStack, *, candidate_trace=None) -> dict:
     import torch
     parameters = context["parameters"]
     request = parameters["request"]
@@ -179,6 +187,15 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
         raise ValueError("direct adapter ablation requires an unmodified revision")
     adapter = load_adapter(Path(parameters["adapter"]))
     state = adapter.prepare(context, request)
+
+    def release_state():
+        # Tracebacks/import machinery can retain this frame after return.
+        # Drop the evaluator's reference after all binding callbacks unwind;
+        # do not mutate or guess how to shut down adapter-owned resources.
+        nonlocal state
+        state = None
+
+    resources.callback(release_state)
     cuda = str(context["device"]).startswith("cuda")
     lifecycle_allocated_peak = torch.cuda.max_memory_allocated() if cuda else 0
     lifecycle_reserved_peak = torch.cuda.max_memory_reserved() if cuda else 0
@@ -196,6 +213,7 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
         binding = BindingSession(adapter, state, specs, rank=context["rank"], world_size=context["world_size"],
                                  bundle_id=bundle["id"],
                                  backend=ablation.get("binding_backend", request.get("binding_backend", "legacy")))
+        resources.callback(binding.close)
         binding.tracking = False
         installed = binding.install(Path(bundle["file"]), bundle.get("parameters", {}),
                                     diagnostic_passthrough=bundle["id"] in passthrough,

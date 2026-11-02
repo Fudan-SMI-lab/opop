@@ -445,6 +445,10 @@ generation-ded979553813/session ses_e6621fe1fffe12vt5YFcwvnnCk的5输入22,384B�
 
 06:02:47.883232Z启动预声明第二臂 `qwen35-2b-communication-structured-20261102`，controller391182，run=root/structured。严格使用原campaign e34b925a...内的second argv，从SOURCE原EMPTY `c7dbc9583cce14323ce969b6d410138242483c8d1fcfcc53e8058279c76131b8`分支；没有把raw接受版cbd4e...或发现版792f...作为起点，没有移植候选/反馈。相同core ae77a0ba/178、selection v7_cost_evidence、candidate v7_bound_check、模型/任务/完整质量/noise/真实通信；typed config完整比较只差communication_evidence。继续2普通rounds，不加轮，不在两臂间修prompt/候选/框架，不另起intake/evaluator/controls。当前接受结果的独立整版比较仍需两臂终态后另行预声明一次，本批未启动。
 
+启动前GPU空闲，266保护文件，数据盘实际余5,389,799,424B、系统盘约588.8MB。raw含审查实际增长1,007,656,960B。保留第二臂2GiB及条件独立512MiB预测后余2,705,444,864B；新profile/候选cache仍可变化，非cap、保证或8GiB门槛。未清理、未把原始数据或备份转本地，全部资产/历史/参考/归档留私有服务器。低空间已承认，运行时只设一个completion-only监听，旧54292事件handled.next_root本次；Goal继续PAUSED。非随机顺序、共享缓存、非隔离访问仍限制两臂因果解释。
+
+唯一监听53772已启动：一次普通precheck确认controller391182仍运行，随后仅等待真实完成，未设重复磁盘告警或模型空闲轮询。新wake为ASCII，原始数据不随wake传输；事件后审查本次新结果。Goal未恢复、未重建、未标记complete。
+
 ### 2026-11-02 STRUCTURED 两轮闭合与一次独立整版验收批
 
 STRUCTURED 于09:15:52.319762Z结束，controller391182/rc0，42个任务84个rank全部退出0，原始rank/receipt/request/adapter/core/UUID核对一致、worker回收；266保护文件及13模型文件size/inode/mtime保持，不重复读取4.55GB权重。8个正式端点保留80个rank计时样本、32次完整150元素质量检查，最大误差均0，math_policy_unchanged为true，原先按同次调用取rank最大值再取样本中位数/MAD的配对决定重算一致，所有尾部保留。审查`terminal-optimization-review.json` SHA5f766b591e387358773fe161650374aa8e05159cbd3a4e8bf0fdbd171a77ff10关闭；measurement/native/integrity/occupancy/role报告分别为670e7ad3.../3d4c9af1.../53dfdf98.../f0d10f91.../8b0c6e96...，原始记录仅服务器。
@@ -465,6 +469,30 @@ STRUCTURED 于09:15:52.319762Z结束，controller391182/rc0，42个任务84个ra
 
 本次STRUCTURED含审查实际增长1,455,112,192B。独立批启动数据盘余3,934,597,120B、系统盘588,787,712B，保留512MiB估计，非cap/保证/8GiB reserve gate；无需清理或本地备份。286保护文件、13模型stat；私有配置仅服务器从原typed config保存并回读核对，两条件仍只差communication_evidence，不输出正文。唯一completion-only监听在waiting预检后设置，旧53772事件handled.next_root本次；Goal一直PAUSED，运行后结束回合，真实完成才续接。
 
-启动前GPU空闲，266保护文件，数据盘实际余5,389,799,424B、系统盘约588.8MB。raw含审查实际增长1,007,656,960B。保留第二臂2GiB及条件独立512MiB预测后余2,705,444,864B；新profile/候选cache仍可变化，非cap、保证或8GiB门槛。未清理、未把原始数据或备份转本地，全部资产/历史/参考/归档留私有服务器。低空间已承认，运行时只设一个completion-only监听，旧54292事件handled.next_root本次；Goal继续PAUSED。非随机顺序、共享缓存、非隔离访问仍限制两臂因果解释。
+### 2026-11-02 独立整版验收：RAW 通过，STRUCTURED 性能拒绝
 
-唯一监听53772已启动：一次普通precheck确认controller391182仍运行，随后仅等待真实完成，未设重复磁盘告警或模型空闲轮询。新wake为ASCII，原始数据不随wake传输；事件后审查本次新结果。Goal未恢复、未重建、未标记complete。
+`qwen35-2b-independent-versions-20261102` controller478338于09:46:20.850052Z结束，rc0。原预声明RAW→STRUCTURED各一次AB/BA完整执行，8个evaluate任务16个rank全部退出0、回收；原始rank/receipt/aggregate、请求、adapter、候选字节、core ae77a0ba/178和UUID逐项一致。没有新增Agent、collector、discovery、搜索、controls、源GPU参考或指针发布。286保护文件及13模型size/inode/mtime保持，不重复读取4.55GB权重。聚焦审查`terminal-independent-review.json` SHA357c6259de983f9ab0b1f27ceda43e5ae0b12dad18b3f417c52e9fd58b82f436；measurement报告e59ea0d32fa25e7eab3338486402eeb19d4fae85577bccfdbf367e15edf1fa68。campaign新增`independent-outcome.json` SHA4248a675279f0be9c1ebd7caf1ecc214d6f879a4d7a6fadae82ba55871041700，之前两臂正式接受/拒绝记录不改。
+
+RAW整版trial `version-1e344a1b6b32`独立接受：B143.217989/147.906889ms，C125.349451/125.137103ms，聚合145.562439→125.243277ms，降低13.95906948%。两对收益17.868538/22.769786ms超过噪声2.550698/1.436116ms。result SHAeaea606032a31e9d1c98bac72c621aa66cd779804f1b5b00fbbafe512a2efbb9，独立staged revision108b76cc3d8cc4d7f9e9e84d868ad87910359e9f8511466ca6c047064b21c0c4；publish=False，原接受code1885777b...和源current cbd4e979...未改。这支持当前固定离散任务上的独立整版性能收益，不等于原配对26.86%的稳定重现、通信量降低或普遍语义保证。
+
+STRUCTURED整版trial `version-9a72deb05391`完整质量通过但性能拒绝：B143.598717/142.203189ms，C161.20678/127.239418ms，聚合142.900953→144.223099ms，增加0.92521846%。两对收益-17.608063/14.963771ms，对应噪声5.02904/2.46768ms；第一对变慢，原规则`paired_gain_not_above_noise`拒绝。首候选端点五个样本约157–170ms，第二端点约125–129ms，全部保留，不丢弃慢窗口、不合并重算或补跑。result SHAcc331ca81132d2b0fa03e8dd844ec4c17efb26ad991d68e620bef3baa3946aaa，独立staged revision1aa98d14cbcbc15eb3441dec119670dd18259902b4c3bf4944f1864167a549ea；原正式接受35c7a9fa...、current3117c505...和codeb9024de5...仍完整保留。独立拒绝不能覆盖原正式接受，也不能把原正式接受当本批通过。
+
+32次完整150元素比较max0、80个rank clean样本及所有尾部保留，math_policy_unchanged均true；逐同次调用max-rank、再median/MAD的原计算核对一致。RAW每rank质量路径一次eager_first_snapshot、一次graph_captured；STRUCTURED为graph_captured_replay、graph_replay，没有记录的质量回退。独立批没有新增timed路径标记或kernel采集，不能由质量路径推断每个稳定计时调用的路径；adapter原完整previous_key token关系仍在计时外检查。16份原生配置保持TP2/BF16/prefix/FULL_AND_PIECEWISE/seed；初始matmul ieee、conv/rnn TF32等策略及最终unchanged保持，非全noTF32。RAW/STRUCTURED峰值21,107,569,152/21,107,667,456B均高于父版21,099,465,216B，不称显存收益。1971次occupancy快照sampled_clear，不排除0.5秒间隙干扰。
+
+新批仅候选的4个端点、8份日志在完整结果后再次出现weakref._exitfunc→vLLM.shutdown→destroy_process_group的Invalid process group specified，父端点无对应栈。结果exit0且进程回收，不代表退出清理干净；没有依据把该退出错误解释为STRUCTURED首端点的耗时原因。此新异常支持下一项通用绑定生命周期检查；不重审已闭合候选、旧角色或原生capture，不手修vLLM或候选。独立批含审查增长2,408,448B，结束时数据盘余3,932,188,672B、系统盘588,787,712B，无清理、无本地原始数据备份。reader的event字段KeyError、错误路径/Windows glob及输出截断均只修读取并保留，不触发实验重跑。
+
+两个预声明两轮臂及本次独立验收均已闭合，没有第三轮或再次验收。尚无证据证明结构化通信证据交付优于RAW；固定顺序、共享编译缓存、非隔离访问、有限任务和不同测量窗口限制继续有效。本节只是新的整版结果，不把整个主线或Goal标记完成。
+
+### 通用绑定生命周期修复与 CPU 验证
+
+根据本批候选独有的退出异常，定点检查发现普通evaluation创建BindingSession后没有在返回/异常路径调用close；既有close也保留state、models、references及functional dispatch引用。将继承的bound method用setattr恢复到实例还会新增owner→bound method→owner循环。新增`tests/test_v7_binding_lifecycle.py`用CPU假模型、禁用GC复现正常返回、部分安装失败、执行失败和继承/实例方法恢复，旧实现6项失败。没有运行审查者模型、修改生产adapter或提供候选算法。
+
+`evaluation.py`为每次普通评估建立ExitStack，每个BindingSession构造后、安装与覆盖校验前注册close；按相反安装顺序退出，最后显式释放评估器自身state引用，早于外层worker销毁默认进程组。`binding.py`恢复原有实例属性，删除由绑定新增的继承方法实例覆盖；即使某个hook移除失败仍尝试其余恢复，随后释放绑定拥有的closure、mode、模型和状态引用。adapter可能拥有models映射，因此仅丢弃框架引用，不原地清空该映射。没有调用猜测的原生shutdown API或加入gc.collect，未改变计时、完整质量、noise、接受规则、候选/optimizer/collector/任务分支或任何提示词。
+
+首版修复20项通过、1项失败，仍有评估器引用因被保留的import/函数栈帧延后释放。CPU fixture引用检查后增加显式state释放；同时发现并修正清空借用models字典的问题，新增对应验证，没有放宽原测试要求。原6失败日志SHA0e2f612bc95c34761193cb41fe3598e2d7577d7b4cfbefbbb9c3e4f452304062，首修失败日志30d88eb5f83425f2ae0909aed4a0dbc7b9ae6367e55dcbe5cf054f081621a3fc；原文件和首修失败版本按已记录SHA核对后保存在服务器，失败不覆盖。
+
+最终6个相关测试文件共22项通过，26.11秒，日志SHA25fa548845a259aee0b26235fd293f96edfe6c61d1cedc253d7bc58397beb517；包括functional/scoped binding、binding cost、measurement lifetime、candidate diagnostics及新生命周期用例。针对实际进程组顺序另加一项双进程CPU Gloo验证，一次通过、5.38秒，日志SHA152ad4da0b5d931908baf1a3773bda8d0de654cf42a6fd250bb891e1b576ee0a：禁用GC时adapter拥有的子组在评估返回前释放，默认组随后仍能barrier，最终销毁默认组，两rank均未初始化CUDA。它证明当前通用CPU所有权和Gloo释放顺序，不能声称vLLM/CUDA原生退出异常已全部修复；应用自己的循环引用、未完成原生工作及任意shutdown异常仍未普遍验证。不重跑已闭合GPU案例来修到通过。
+
+最终binding.py SHAd6ebe5ad32c5c430a207aaf28d22b2a500805a48dadc4159963a7ea96a2e29b2，evaluation.py SHA5f2fd496ad25afbba19e086431af59592758c57f4cb40a1d157edc3dccfec54e，测试文件SHAa56bd7a4cfb4263bcbc0b48fea49a57da6a0ab1f02b2f863f802c2a544a178ee。新server core e676c699d71a3cb5ae58e73f1662176c65f8e7b558a2ceccf315ad7d3dad96e1/178，独立GPU结果仍属于旧ae77a0ba，不能混称新core GPU验收通过。服务器`binding-lifecycle-20261102/verification.json` SHAb8dff403e78c71885cfc5bbf21b69eb9c86899a0d5644666003966ae02d691b7记录完整依据和限制。286保护记录、13模型stat保持，GPU空闲，数据盘余3,931,312,128B、系统盘588,787,712B；无模型重下载/权重重hash/清理/大文件转本地。v6、已用提示词及四个既存CRLF dirty prompt文件均未纳入本次修改。
+
+本次真实事件及有依据的有界通用修复完成后没有后台任务，故不创建空监听或伪造下一次事件；旧31928完成事件去重处理，next_root指向上述生命周期验证记录。没有新增GPU批、参数搜索或发布，也没有要求人工恢复或再次批准。Goal始终PAUSED，未恢复、重建或complete。将前一节误落到文末的STRUCTURED启动容量/监听两段移回所属启动记录，原文字保留。
