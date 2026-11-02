@@ -12,6 +12,22 @@ from pathlib import Path
 from kernel_optimizer.project.discovery import _phase, tensor_description
 
 
+# Stable identifier of the synthetic top-level project scope. Functional sites
+# observed outside every module carry this parent, so it is a fixed digest: it
+# is computed once here instead of on every dispatch call.
+_PROJECT_SCOPE = hashlib.sha256(b"project.invoke|run").hexdigest()[:24]
+_EMPTY = ()
+
+
+def _resolve_operator(target: str):
+    """Resolve a declared functional target to its live torch operator object."""
+    import torch
+    operator = torch.ops
+    for part in target.split("."):
+        operator = getattr(operator, part)
+    return operator
+
+
 class BindingSession:
     def __init__(self, adapter, state, specs: list[dict], *, rank=0, world_size=1, bundle_id=None,
                  backend="legacy"):
@@ -52,11 +68,7 @@ class BindingSession:
             elif spec["kind"] == "project":
                 self.references[ident] = adapter.run
             else:
-                import torch
-                function = torch.ops
-                for part in spec["target"].split("."):
-                    function = getattr(function, part)
-                self.references[ident] = function
+                self.references[ident] = _resolve_operator(spec["target"])
 
     def install(self, file: Path, parameters: dict, *, diagnostic_passthrough=False,
                 passthrough_calls=None) -> list[str]:
@@ -113,15 +125,23 @@ class BindingSession:
                     raise ValueError("ambiguous replacements for one physical site and phase")
                 entry[3].append((spec, wrapped))
         for owner, attr, original, variants in physical.values():
-            def dispatch(*args, _variants=variants, _original=original, **kwargs):
-                for spec, replacement in _variants:
-                    if spec["phase"] != _phase.get():
+            # The guards run per call in the original order (phase first, then
+            # the module signature); the per-variant fields they test are
+            # resolved once here because every call would otherwise repeat the
+            # same dict lookups and kind comparison.
+            plan = tuple((spec["phase"], spec["id"], spec["kind"] == "module",
+                          spec["signatures"] if spec["kind"] == "module" else (), replacement)
+                         for spec, replacement in variants)
+            def dispatch(*args, _plan=plan, _original=original, **kwargs):
+                phase = _phase.get()
+                for variant_phase, ident, guarded, signatures, replacement in _plan:
+                    if variant_phase != phase:
                         continue
-                    if spec["kind"] == "module":
+                    if guarded:
                         signature = {"args": tensor_description(args), "kwargs": tensor_description(kwargs)}
-                        if signature not in spec["signatures"]:
+                        if signature not in signatures:
                             if self.tracking:
-                                self.fallbacks[spec["id"]] += 1
+                                self.fallbacks[ident] += 1
                             continue
                     return replacement(*args, **kwargs)
                 return _original(*args, **kwargs)
@@ -154,11 +174,30 @@ class BindingSession:
         # A generated model candidate can address thousands of shape-specific
         # sites. Searching every site on every aten call makes binding itself
         # dominate the project; index by operator, phase and module context.
-        indexed = {}
+        # Operators are keyed by their live torch.ops object rather than by the
+        # str(func) name: converting every intercepted operator to a string is
+        # measurable bookkeeping on unrelated calls, while the resolved objects
+        # are interned, so a single dictionary probe decides whether the
+        # operator can match any declared site at all.
+        operators, grouped = {}, {}
         for ident, replacement in self.functionals.items():
             spec = self.specs[ident]
-            key = (spec["target"], spec["phase"], spec.get("site_parent"))
-            indexed.setdefault(key, []).append((spec, replacement))
+            target = spec["target"]
+            operator = operators.get(target)
+            if operator is None:
+                operator = operators[target] = _resolve_operator(target)
+            phase_plans = grouped.setdefault(operator, {}).get(spec["phase"])
+            if phase_plans is None:
+                phase_plans = grouped[operator][spec["phase"]] = ({}, [])
+            parent = spec.get("site_parent")
+            if parent is None:
+                phase_plans[1].append((spec, replacement))
+            else:
+                phase_plans[0].setdefault(parent, []).append((spec, replacement))
+        plans = {operator: {phase: ({parent: tuple(entries) for parent, entries in parented.items()},
+                                    tuple(unscoped))
+                            for phase, (parented, unscoped) in phases.items()}
+                 for operator, phases in grouped.items()}
         parents = {self.specs[ident].get("site_parent") for ident in self.functionals}
         phases = {self.specs[ident]["phase"] for ident in self.functionals}
         available = {hashlib.sha256((root + ("."+path if path else "")+"|"+phase).encode()).hexdigest()[:24]
@@ -173,6 +212,7 @@ class BindingSession:
             functional_sites=len(self.functionals), scope_ids=sorted(p for p in parents if p))
         if any(spec.get("site_parent") for spec in self.specs.values() if spec["id"] in self.functionals):
             seen = set()
+            idents = {}
             for root, model in self.models.items():
                 for path, module in model.named_modules():
                     if id(module) in seen:
@@ -180,7 +220,14 @@ class BindingSession:
                     seen.add(id(module))
                     target = root + ("."+path if path else "")
                     def before(mod, args, target=target):
-                        ident = hashlib.sha256((target+"|"+_phase.get()).encode()).hexdigest()[:24]
+                        phase = _phase.get()
+                        key = (target, phase)
+                        ident = idents.get(key)
+                        if ident is None:
+                            # Same digest as discovery's module site ids; the set
+                            # of (module, phase) pairs is small and stable, so each
+                            # digest is computed once per pair instead of per call.
+                            ident = idents[key] = hashlib.sha256((target+"|"+phase).encode()).hexdigest()[:24]
                         binding.active_modules.set((*binding.active_modules.get(), ident))
                         if not binding.scope_enabled:
                             return
@@ -207,13 +254,28 @@ class BindingSession:
                     self.handles.append(module.register_forward_hook(after, always_call=True))
         class ReplacementMode(TorchDispatchMode):
             def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+                try:
+                    operator_plans = plans.get(func)
+                except TypeError:
+                    # An unhashable dispatch object cannot be a declared site.
+                    operator_plans = None
+                if operator_plans is None:
+                    return func(*args, **(kwargs or {}))
+                phase_plans = operator_plans.get(_phase.get())
+                if phase_plans is None:
+                    return func(*args, **(kwargs or {}))
+                parented, unscoped = phase_plans
+                if parented:
+                    stack = binding.active_modules.get()
+                    matches = parented.get(stack[-1] if stack else _PROJECT_SCOPE, _EMPTY)
+                    if unscoped:
+                        matches = unscoped if not matches else (*matches, *unscoped)
+                else:
+                    matches = unscoped
+                if not matches:
+                    return func(*args, **(kwargs or {}))
                 signature = None
-                target, phase = str(func), _phase.get()
-                stack = binding.active_modules.get()
-                parent = stack[-1] if stack else hashlib.sha256(b"project.invoke|run").hexdigest()[:24]
-                variants = indexed.get((target, phase, parent), ())
-                global_variants = indexed.get((target, phase, None), ())
-                for spec, replacement in (*variants, *global_variants):
+                for spec, replacement in matches:
                     if signature is None:
                         signature = {"args": tensor_description(args), "kwargs": tensor_description(kwargs or {})}
                     if signature in spec["signatures"]:

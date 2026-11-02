@@ -674,3 +674,29 @@ CPU检查结束后未停在报告阶段：18:27:44.121545Z/HK02:27:44启动唯�
 启动数据盘2271145984B、系统588787712B，两GPU空闲；1111保护记录包含原版/新版源码、旧开发产物/历史及模型stat。256MiB小代码/角色历史/原生结果预测，不是cap/保证/8GiB门槛，也不是新性能campaign预算。只复用持久化小源码副本，无模型/安装/大trace/reference复制和清理。旧43960事件通过followup-handled.next_root接到本批；只保留一个completion-only监听。完成后审查真实原生证据再决定主线集成，Goal一直PAUSED。
 
 启动确认：实际session `ses_e627b8695ffeBcGJrjl3o48AW4`、generation9bdf6f33de38，11输入106733B；模型配置沿用GLM-5.3，最终usage/结果待终态。监听前检查waiting/controller583093仍运行，只创建completion-only监听43644（ASCII wake11100B）；之后不作运行中反复审查或模型轮询。
+
+## 通用 BindingSession 原生验证与精确集成（2026-11-03 03:25 香港）
+
+`framework-binding-native-20261103/controller583093` 于 UTC 19:14:22.101137 完成，返回0，helper 状态 `native_validation_recorded_not_applied`。本轮只审阅这个新结果。两张4090空闲、四个新worker已回收；首次核对数据盘可用2,248,192,000B、系统盘609,497,088B。1111项受保护文件、13项模型size/inode/mtime及生产core保持不变；没有重读4.55GB权重、旧参考或关闭案例的历史。
+
+真实GLM5.3会话 `ses_e627b8695ffeBcGJrjl3o48AW4` / generation `9bdf6f33de38` 用时2781.451秒（46.36分钟），59条assistant消息、71个工具、11份输入106733B逐字节相符，0次契约修复。观察用量6,680,021，其中input161829、output30258、reasoning66430、cache.read6421504；这是provider快照估计，不是账单或全部新增token。生成入口83204B SHA `edb8c29728e111a41134ed3ae9ca53429a1251ca75c061555179bca77e94e9a3`，1次write、13次edit；validation.json一次write，另有两个CPU driver。全部命令、相关返回、2852行显示读取和写改链已核对，版本留在服务器 `generated-versions`。角色读取自身provider正文1504B（SHA `8adbdd58ab2165c422393fe885fce15bc685c1e835b4ed5ebd730acd6ab3a890`）、旧v6 git元数据及当前launch/protocol；不能声称仅使用初始输入或无外部帮助，敏感正文未输出。CPU期望值、组合fixture、weakref容器、JSON集合序列化错误均保留；一次CPU Gloo mirror失败、随后同码重试及四次mirror成功也保留，不能称一次成功。外层两次原生GPU执行没有重试。一次读取脚本汇总输出截断，遗漏命令另读；这些是reader限制，不是实验重跑。
+
+原版、修订版各一个新鲜双rank NCCL job，严格原版后修订版、相同入口/seed20261103/warmup2/repeats3/300秒worker/120秒collective。原版worker587649/587650，wall5.116836秒，core `e676c699d71a3cb5ae58e73f1662176c65f8e7b558a2ceccf315ad7d3dad96e1`；修订版587716/587717，wall4.815968秒，core `4861f7936b12ded36af9dfffee5f5248984e1425479d48ba33fada4b92df379c`；各178文件，全部exit0，UUID和raw-rank/receipt精确匹配、已回收。每rank实际13项测试、359条expected/observed断言全部相等，其中160条完整列表输出断言。覆盖实际CUDA当前输入变更、aten/custom operator身份、kwargs/phase/nearest-parent/signature/rank、不匹配回落、多binding组合、同步Python异常展开、owner恢复、释放及清理后的默认PG可用性。
+
+每rank eager无绑定all-reduce6次、绑定内5次，另有Graph前warmup2次及最终清理后1次。局部替换Graph真实capture一次、5次更新持久输入后replay，Python dispatch计数保持capture后的3，未把replay当作Python再执行。另一个Graph真实捕获普通NCCL并以5组当前输入重放，完整输出准确。**这个NCCL Graph测试没有激活BindingSession，因此不能声称验证了“绑定替换与collective共同capture”；eager绑定NCCL、绑定局部Graph、普通NCCL Graph是分别成立的证据。** 每rank Torch allocator峰值8192B，不是全GPU/NCCL内存。8个0.5秒occupancy样本均clear，仍有采样间隙。全部4份日志已读；NCCL barrier设备猜测警告保留，未见本次退出finalizer异常，不证明所有原生应用生命周期安全。原/修wall差异不是性能验收。
+
+实际入口是9个core+4个GPU测试=13；Agent validation.json把CPU driver额外rank1视图算为第10个core，14项说法不准确。部分coverage为声明汇总，结论依据实际逐项断言。`torch.cuda.graph` 内部会调用gc.collect/empty_cache，不能称全进程没有GC；binding弱引用释放检查发生在Graph测试之前，自身不调用它们。未验证任意动态phase、代理operator、跨线程上下文、异步CUDA故障或vLLM finalizer的所有组合。原代码、所有失败与报告过度表述均保留，不为得到通过改写测试结果。
+
+新审阅 `terminal-native-review.json` SHA `610a2a8144540912972fb36361e525b73bf49a0dff8435c66a5ae45db23c26dc`；测量审阅SHA `97cef8909f166494ece35280e43187f4de13ff09a10c31e6eae35dee54d9fba9`。基于先前固定CPU回归与本次有界原生兼容性证据，将**完全相同**的通用binding.py（18151B，SHA `18d82732d513ffbeee9f1de5838df95c58a86f8af49e8eee0c6b2219e556242f`）集成到v7；服务器先保存旧文件，再以独立临时文件atomic replace，未改共享硬链接原件。旧代码在 `framework-binding-integration-20261103/before/binding.py`。生成CPU回归测试原字节存为 `tests/test_v7_binding_dispatch_revision.py`（SHA `4ff42cb165bde17c43a9dc09b2286e3a864c9107914928844317c2a6ae140588`），原生fixture原字节存为 `scripts/experiments/fixtures/binding_native_validation.py`。生产core现为上述修订core4861f793…/178，与已执行版本精确一致；没有新的实现差异，不重复旧CPU/native实验。集成记录SHA `dd731fa49db8b4466253bef991e971ed0fe46c724a659a8a192d070aa0c06438`。该改动减少通用摘要/匹配重复计算，不缓存Tensor结果、不改worker、质量、噪声、模型、后端或接受规则。旧CPU性能结果仍只限合成fixture，未声称关闭案例获得GPU收益。
+
+## 已续接：真实Agent的项目导入环境修复
+
+本次及前次真实开发Agent默认导入旧v6；配置允许读到的事实是owned server的显式PYTHONPATH仍为旧checkout，`project_agent_config`仅校准Python/PATH，没有校准framework import。提供正确Python不能避免从新sandbox导入错误源码；先前内部测试甚至临时补过缺失module shim，实际外层v7测试才证明集成。这是已有具体工作流缺口，继续处理它以减少真实开发绕路，不新增独立审查角色。
+
+UTC 19:25:35.365195（香港03:25:35）已启动 `framework-project-environment-20261103/controller588255`，输出 `development`，协议SHA `ce387ac02cb0e938faeca4ff1022d6890781ef61f51ec5d8c09e4a6aa07657b5`。同GLM5.3、ProjectAgents/provider/tools/API observe-only，一次普通代码生成，产生runtime_config.py/新行为测试/change.json，然后在真实src/tests隔离副本执行固定原版、修订版测试。只允许生成project runtime模块改动；保持原配置不变、legacy调用/显式权限/GPU策略/provider/model/tools不变；新测试应包含foreign cwd与竞争PYTHONPATH的真实子进程、相对/继承/配置路径、依赖保留、幂等及配置不变。外部server无法由本地env字典重配的边界必须明确。当前没有自动生产应用。
+
+helper `v7_develop_project_import_environment.py` SHA `8596f005fa3a1125c3ba436f302e15e9ff5c0db7c8544d47f738c9ef9716735a`；独立通用开发MD SHA `6946d60269c5bbc0a174b9d081ebcca481ad846fe8bb986697b4ceb29223d62f`，不改任何已用角色MD。输入仅相关runtime/server/project/config源码、四项现有回归、公开导入错位事实；没有旧模型/任务/candidate/group/性能答案或provider正文。生成器保持既有语法/输出契约修复；外层每个测试进程600秒，任一执行失败即保留并停止，没有自动再生成修到通过、benchmark或GPU作业。固定旧测试为worker_environment/prompt_versions/candidate_check/generation_snapshot，修订版另加生成测试。helper仅做AST检查后启动，不能预先称测试通过。
+
+启动数据盘可用2,247,143,424B、GPU空闲，128MiB为小源码/测试/history预测，不是cap、保证或8GiB门槛，无新性能campaign预算。1258项保护及13模型stats登记；已集成binding的哈希变更是明确记录的唯一既有生产变更，旧binding备份新增保护。必要时服务器无损冷存仍已授权，本轮不清理。所有原始数据、历史与备份仍只在服务器。旧watch43644事件标记handled.next_root到本批。Goal持续PAUSED；不恢复Goal，不重开关闭的chat/generate实验。四个旧CRLF脏prompt不暂存、不回滚。
+
+Current real GLM session: `ses_e62468ef0ffe6kIf0oW2fa1qby`, generation `c65ecd2ad4d5`, 11 inputs / 133806B. Completion-only watcher54896 was armed after a waiting precheck confirmed controller588255 running; exactly one watcher, no intermediate role audit.
