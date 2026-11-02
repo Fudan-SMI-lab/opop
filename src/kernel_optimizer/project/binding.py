@@ -7,6 +7,7 @@ from contextvars import ContextVar
 import hashlib
 import importlib.util
 import inspect
+import threading
 from pathlib import Path
 
 from kernel_optimizer.project.discovery import _phase, tensor_description
@@ -59,6 +60,10 @@ class BindingSession:
         self.handles = []
         self.active_modules = ContextVar("candidate_module_context", default=())
         self._mode = None
+        # Whether this session's activate() has entered its dispatch mode in
+        # the current thread. Dispatch mode stacks are thread-local, so the
+        # marker is too; unrelated threads start without an entry.
+        self._mode_entered = threading.local()
         for ident, spec in self.specs.items():
             if spec["kind"] == "module":
                 root, _, path = spec["target"].partition(".")
@@ -294,8 +299,23 @@ class BindingSession:
         token = self._invoking.set(True)
         try:
             if self._mode is not None and not self.scope_enabled:
-                with self._mode:
+                if getattr(self._mode_entered, "value", False):
+                    # Re-entering this session's own activation scope (for
+                    # example invoke() inside an active scope) must not push
+                    # the same dispatch mode twice: every intercepted operation
+                    # applies its replacement once per stack entry, silently
+                    # doubling the computation and its coverage counts. The
+                    # inner scope reuses the outer entry; its exit therefore
+                    # leaves the outer active scope in place. Other threads
+                    # have their own dispatch stacks and enter the mode again.
                     yield
+                else:
+                    self._mode_entered.value = True
+                    try:
+                        with self._mode:
+                            yield
+                    finally:
+                        self._mode_entered.value = False
             else:
                 yield
         finally:
