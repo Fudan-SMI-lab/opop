@@ -552,3 +552,19 @@ tool28在mock前调用真实adapter.prepare/LLM/EngineCore，于gpu_worker.init_
 审查时盘余3914838016B，实际增长8957952B；新启动余3914768384B、系统588787712B，348保护记录/13模型stat。role按128MiB源/报告元数据预测，不是cap/保证/8GiB门槛；新GPU campaign未预算/声明。无清理、权重重下/重hash、本地raw备份；全部私有原数据留服务器，本地D仅小代码/docs/status。原45340事件handled.next_root新任务；一个completion-only监听由真实事件续接，不模型空闲轮询。Goal保持PAUSED。
 
 一次预检确认controller501085仍running后，仅启动普通completion-only监听41844，ASCII wake 11478B；未增加磁盘重复唤醒或模型轮询。四个既存CRLF dirty prompt未stage/revert，本轮只提交两个新实验文件及主线文档。
+
+### 源一致性报告被认证错误中断；保留原会话续接能力（2026-11-02 21:08香港）
+
+`qwen35-chat-source-fidelity-20261102` controller501085于12:48:16.491441Z返回1。首次终态检查数据盘余3,905,273,856B、系统盘588,787,712B，GPU空闲、controller退出；低空间不是终止原因。实际错误来自zhipuai/glm-5.3的open.bigmodel.cn接口：HTTP401、isRetryable=false、“身份验证失败”。服务器原私密凭据存在，来源文件与sandbox provider配置一致、未变化；未发起认证探针、重试、替换provider/model或修改凭据。不能进一步断言是过期、撤销或账户状态问题。原controller日志1423B SHA d92aa4f7dfc55f36b66cdb3c68190b6e75d6415a5e14842777f4dd284b6cda85和完整私有错误保留服务器。没有fidelity.json或fidelity-result.json，所以没有正式五维verdict，更不是源一致性通过。终态审查SHA ca470e8f3fc20677f915f8bfc4e7e4112bec5cbf7acc8e850c57f50b17875bf4关闭。
+
+generation05e04c8f9364/session ses_e63c3cedfffeBoS34AlkTh3q9p已完成67个工具调用；11初始输入78,487B逐字匹配，18次read显示2586行，request第133行显式截断为2000字符，8个范围读取为tools11/13/15/16/41/42/45/49。全部命令、相关输出和写改链已审。348保护文件、13模型stat、原source/prepared/current及生产core e676c699.../178均保持，未重hash4.55GB权重。history SHA9084744e31376ea7773dd1bfbd6b0db495feb8621ca6d4dbacfdd6f305466610、integrity review SHA2dbfc16d4d7f506cc25088a98f84426f7cdfbbe66115db84ab3a15a2f78e47af仅服务器。
+
+角色读取交付内容、安装vLLM入口/配置/chat渲染及engine completion/sampling复制/EOS-stop/外部launcher代码，以及当前模型config和目录；未观察到provider配置正文、旧候选/反馈、审查gap或模型/引擎构造、生成、进程组执行命令。import可能查询CUDA能力，FS非隔离，不称绝对无访问或unaided。角色在服务器TMP外部目录写了一份CPU检查程序并修改5次，超出“只写请求输出目录”的指令边界；原始六版可从history重建，最终SHA905b0a57a90ccf385b3610e3156ca7beb98629b36279bd0eb35a345fcea4714e已另存本次root。adapter和源未改。程序仿照LLM签名构造EngineArgs，不创建真实LLM；两次chat_template错误、offload参数拼写错误、StructuredOutputsConfig错误import均保留，管道exit0不能当检查成功。工具47/51/59/62的错误路径、stderr隐藏/空输出也保留，62实际exit2。
+
+部分CPU输出独立显示disable_log_stats原入口False而adapter True，同时列出mm_device_do_normalize None/True、enable_lora None/False、reasoning_parser_plugin空字符串/None；后几项的下游实际解析不能仅按中间值宣称语义差异。Agent随后追踪这些路径，但在写报告前认证中断。此部分证据不替代正式报告，也不推翻此前已确认的源入口偏差；chat基线仍不具备C1/search资格。没有向角色提供修值、手改adapter、重跑controls、重新生成prompt或进入GPU。审查合并输出曾截断，遗漏后聚焦补读；integrity reader首次因显式2000字符行尾标记断言失败，修的是读取匹配，实验文件未变。
+
+继续完成有依据的通用恢复工作：新增实验助手`scripts/experiments/v7_continue_interrupted_fidelity.py` SHA fb10bece49ca5562d9870b7e14a50a5e2dc200e68babfd0c450370b8edb2f4a7。仅在明确替换原私密凭据后，核对同一初始snapshot、冻结输入/源/MD、model/agent/core/tool配置、原会话最新非重试认证失败，再沿用原session和sandbox继续原report-only任务。只允许既有provider options.apiKey替换，拒绝路由/model/tools变化和未变化凭据；原private config写入服务器CAS后原子替换，拆开可能共享的hardlink。新输出目录和排他claim保留全部旧失败/历史，阻止并发或异常后的盲目二次提交。续接文字仅说明提供方中断，不含源差异、修值或新语义反馈；仍使用原schema/普通validator repair，不新建会话或改接受规则。它是实验续接入口，尚未纳入生产可信source gate，也不证明真实提供方续接已成功。
+
+新增17项CPU测试全部通过，1.11s，log SHA86c7588b99c99134ff2e9ebf628e526c75962366ad2b7b637a05047ce71acfb3；覆盖同session/已有history、冻结字节、model/endpoint/tools/source/input/draft/core变更拒绝、非认证错误拒绝、再次401不重试/不伪造结果、排他claim和hardlink原子替换。测试SHA99ba4c873fdb06ae0418395e47721906a1ab1a612d38cb963a622c1fc908c6da。实际服务器preflight在“凭据未变化”处拒绝，未启动Runtime/provider请求、未创建claim、未执行Agent/GPU。验证记录在`fidelity-auth-continuation-20261102/verification.json`；生产core、旧MD/v6和旧GPU实验不变，未重复既有测试。
+
+已告知用户在服务器原私密配置`/root/autodl-tmp/dev/v6-work/.opencode/opencode.jsonc`修复有效凭据，不在聊天发送密钥。这是实际外部认证依赖，不是新授权或Goal resume请求。当前没有运行任务，因此没有伪造completion监听、凭据轮询或无限401重试；41844事件已处理，下一项有依据工作为凭据恢复后的同session报告续接，预定新root `qwen35-chat-fidelity-auth-continuation-20261102`，尚未启动。`fidelity-auth-continuation-20261102/continuation.json` SHA f2d67aa6e184b2efa9ea75fd72f3e9f2b12608f2ecc54b8f5458a625129d2cf1明确记录waiting_for_external_authentication、项目未完成、Goal仍PAUSED。当前没有资产清理、模型健康测试、新GPU campaign或本地raw备份；所有私有历史、配置、源码检查文件及错误证据继续仅在服务器。
