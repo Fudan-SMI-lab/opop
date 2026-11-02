@@ -496,3 +496,19 @@ STRUCTURED整版trial `version-9a72deb05391`完整质量通过但性能拒绝：
 最终binding.py SHAd6ebe5ad32c5c430a207aaf28d22b2a500805a48dadc4159963a7ea96a2e29b2，evaluation.py SHA5f2fd496ad25afbba19e086431af59592758c57f4cb40a1d157edc3dccfec54e，测试文件SHAa56bd7a4cfb4263bcbc0b48fea49a57da6a0ab1f02b2f863f802c2a544a178ee。新server core e676c699d71a3cb5ae58e73f1662176c65f8e7b558a2ceccf315ad7d3dad96e1/178，独立GPU结果仍属于旧ae77a0ba，不能混称新core GPU验收通过。服务器`binding-lifecycle-20261102/verification.json` SHAb8dff403e78c71885cfc5bbf21b69eb9c86899a0d5644666003966ae02d691b7记录完整依据和限制。286保护记录、13模型stat保持，GPU空闲，数据盘余3,931,312,128B、系统盘588,787,712B；无模型重下载/权重重hash/清理/大文件转本地。v6、已用提示词及四个既存CRLF dirty prompt文件均未纳入本次修改。
 
 本次真实事件及有依据的有界通用修复完成后没有后台任务，故不创建空监听或伪造下一次事件；旧31928完成事件去重处理，next_root指向上述生命周期验证记录。没有新增GPU批、参数搜索或发布，也没有要求人工恢复或再次批准。Goal始终PAUSED，未恢复、重建或complete。将前一节误落到文末的STRUCTURED启动容量/监听两段移回所属启动记录，原文字保留。
+
+### 停止点纠正与原生 chat 入口续接（2026-11-02 19:39香港）
+
+用户问“做完了吗，为什么停止了”。主线尚未完成：RAW独立整版收益成立，但STRUCTURED没有通过独立性能接受条件，通用绑定释放也只有CPU/Gloo证据。此前把有界审查/修复结束作为停止点、没有安排已授权的下一项普通工作，是助手推进判断不当；不是Goal暂停禁止普通工作，也不是缺少用户批准。原停止记录保留，本节及服务器`binding-lifecycle-20261102/continuation.json`替代其停止安排。继续遵守Goal PAUSED，不重开旧generate两臂、不补轮、不移植候选、不要求人工恢复。
+
+下一项验证选择同一官方固定commit `5df63a7203cdb9328d824a27b682e77c7b9928be` 的原始`examples/basic/offline_inference/chat.py`。官方GitHub目录与文件API响应均留在服务器，3396B原文Git blob bca962597c6bad025f646e944093ce7ee2cdd39a、SHA9e04a0422cbb847f146a92e669c438c75318bb09f7448569feb3ceefcef884c1完整核对；不是独立签名或运行证明。只请求该固定原文件，没有按性能试选版本/输入。浏览工具对固定URL cache miss后，沿既有只用于公开下载的provider路由/native curl系统TLS取得原文件，零重试、没有权重下载/依赖安装/模型健康或源码修改。源审查`qwen35-chat-source-20261102/terminal-source-review.json` SHA42be12c30c766aea7fcce902fdb9d62744e1dd7f12ee8b560c76a854f5aad72f。
+
+新项目`/root/autodl-tmp/dev/projects/vllm-chat-upstream`保留原相对目录，chat.py与同commit已有README/LICENSE/pyproject/两requirements共6文件32,375B；旧generate项目不改。该官方入口先调用一次含四条角色消息的conversation，再调用原10份conversation批量chat；没有选择可选自定义template分支。新目标为持久engine上依序完成这两个原生chat调用的整体同步耗时，包含各次原生chat-template、tokenization、prefill、decode、完整输出及TP通信，模型加载/engine构造/打印在外。保留原对话文字/角色顺序/批量10/use_tqdm差异、模型原template、nativeEOS/Graph/通信/缓存默认；所有11份完整返回序列的token/order/length/finish/stop在两次连续完整调用中精确比较。它是另一个原入口/输入生命周期的普通验证，不是原四prompt generate的额外优化轮；源只演示一对调用，统计预热/重复须由普通Agent明确作为框架推导，不称上游保证。未手写adapter、指定分组/算法/collector、预tokenize移出计时或提供旧失败修法；历史架构/环境已知、FS非隔离，不能称盲测或unaided。
+
+11:39:36.962596Z/HK19:39:36启动唯一`qwen35-chat-original-intake-20261102`，controller494709，run=root/qwen35-chat，实际intake为sibling qwen35-chat.intake。protocol SHA382dfdaf1b64cf3d08375d4f1ca7230bf09ce0b9b3766c835586da747be1cc95，现有CLI原`--project/--command/--goal/--intake-only`，没有`--request/resume/repair/recheck`。命令为既有v7-vllm Python torchrun两rank，原chat.py，已有固定Qwen3.5-2B、TP2/external_launcher/BF16/seed20261101/temperature0/max32，其余原生参数不变。core e676c699.../178、原supervisor ca9d4947...，intake v7_quality_grounding/evaluator v7/candidate v7_bound_check及candidate_check/selection v7_cost_evidence，其他角色v6、相同模型/tools/API observe-only；本轮无生产代码或提示词变更，已通过测试不重复。
+
+只启动一次intake，不是evaluator/controls/GPU或优化。普通Agent自行判断源语义、任务ABI/生命周期/完整质量和缺失保证；ready/needs_input/error均保留，不自动改prompt/参数直到通过。实际工具和外部读取在终态后审查，不能仅因阶段意图就断言角色未运行模型或访问外部。306保护记录及13模型stat，未重hash4.55GB权重；旧候选/控制/源/失败保留，不作为角色输入。
+
+启动数据盘余3,931,213,824B、系统盘588,787,712B，GPU空闲。本次128MiB为role/source元数据估计，不是API cap或8GiB门槛；后续prepare暂按1GiB估计，chat batch10的编译/profile增量未知。原generate两臂4GiB+条件独立512MiB预算不能直接套用并声称适配当前余量，完整新campaign尚未声明或启动。先按真实intake定义核算必要准备，再按实际产物核算后续；必要的私有服务器无损冷存储已获授权，无新确认门槛。当前未清理，所有rawhistory/配置/资产/参考/备份留私有服务器，本地D仅小代码/docs/status，本地C无大数据，无公共共享盘。
+
+一次预检确认controller494709仍running后，仅启动普通completion-only监听48284；旧31928和此前全部事件保持handled，新增续接记录不篡改其已闭合结果。真实完成自动接续下一项有依据工作，不使用模型空闲轮询或重复中途审查。Goal持续PAUSED。
