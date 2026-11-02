@@ -360,3 +360,13 @@ structured审查`terminal-optimization-review.json` SHA65b3387abbf4ae88eb0d50509
 首次资产批在01:15:14.058757Z结束：config.json请求HTTP503/curl22，留下0B partial；前四文件83,683B完整身份已核验，尚未请求权重。153保护文件保持，失败日志49B/SHA1ca9dca7641da38da6a6c93f55e607ac0b93b5eb599d6251ef1c9900424144b1，review18a5907953492ab2b87b72eb6425d9d9e46b42ba3ed767683f91d00213a359a2关闭。首批结束早于监听预检，因此实际没有listener或queue。config已在元数据阶段按同一revision核验，现将0B partial保留到失败root，再将该2908B原文件hardlink到目标；没有再次请求config，也没有重下前四文件。
 
 01:17:44.068816Z启动`qwen35-2b-assets-continuation-20261102`，controller307351，159保护文件，实际可用11,077,713,920B。helper、固定清单、版本、系统TLS和零自动重试均不变；仅继续尚未请求的文件，已存在五文件由完整身份核验复用。不是候选或GPU实验重跑。原失败/partial/复用receipt均保留；本批若有新异常先看实际结果，不盲重启。核心和上述完整流程容量规划不变，Goal保持PAUSED。
+
+## 2B 固定资产完成，进入普通原入口解析（2026-11-02 09:26香港）
+
+上述资产续接于01:24:14.441530Z完成，controller307351，返回0。13个固定文件合计4,571,274,023B，前五文件复用、其余八文件新获取，全部下载后完整流式Git/LFS身份核验成功，无残余partial，10份日志为空。唯一权重4,548,221,488B的完整SHA为aa33250c4fc64891ddfaba3a314fd9542ea371843c387178b425fbcc5ed680b1，与官方LFS一致；审查核对完整回执和当前stat，没有再次读取4.55GB或加载模型。其余小文件SHA、13文件清单/总量、159保护文件保持及GPU空闲均核对。review008b1231e8ae5078b13d991d37871c24a3879e160f64c4ddaccae2f102371f7c关闭，result SHA0746a9892ebe52c3f0597e3f8f86235656e86326bfeb6541d3b7a43215e1a99a。资产成功不是原生ABI、GPU质量或通信收益证明，原503失败不覆盖。
+
+当前数据盘实际余6,506,385,408B，系统盘590,635,008B；资产续接及记录实际增长4,571,328,512B。原后续准备1GiB、两臂4GiB、接受后独立比较512MiB合计5,905,580,032B，规划后约600.8MB余量。仅本次intake按128MiB规划，已包含在准备额度内；这些是容量估计，不是cap、保证或8GiB门槛。较大模型首次编译和profile增长仍待真实准备结果核算，未清理、未重复安装，全部模型和运行环境持久复用，所有数据仍在私有服务器。
+
+01:26:58.830306Z启动`qwen35-2b-original-intake-20261102`，controller307735，run=root/qwen35-2b，实际intake产物在sibling qwen35-2b.intake。现有CLI `--project` 原vLLM上游项目、`--command` 原torchrun命令、`--intake-only`；只将源命令的模型路径改为固定2B目录，完整目标文字及其它参数不变。TP2/external_launcher/BF16/seed20261101/temperature0/max32、四个自然prompt、原生EOS/Graph/通信/defaults保留；目标仍是完整同步LLM.generate及两次连续调用的完整token/顺序/长度/终止语义精确比较，不是假定浮点位级保证。没有旧request/adapter/controls/candidate/feedback/分组或审查答案输入，也没有审查者模型健康测试。普通Agent仍须依据实际源语义判断ready或缺项，文件系统非隔离，返回后审实际外部读取。
+
+core仍bbb044858e2dbcc16583b5fa0d9dc89f5e2400cba1e11a1b1c86556f4506f4aa/177files。intake v7_quality_grounding、evaluator v7、candidate v7_bound_check及candidate_check保持；显式设置selection v7_cost_evidence供后续普通selection使用，本批没有selector，不能称新提示词已改善决策。163保护文件。本批只做一次intake，不启动evaluator/controls/search，失败或needs_input保留，不改提示词直到通过。只有真实有效准备及可持续容量才进入下一预声明有限对照；0.8B两臂继续关闭。waiting预检后唯一普通完成监听，旧31080事件handled.next_root本次。Goal保持PAUSED。
