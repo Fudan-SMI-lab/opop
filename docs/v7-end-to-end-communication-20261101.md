@@ -356,3 +356,7 @@ structured审查`terminal-optimization-review.json` SHA65b3387abbf4ae88eb0d50509
 01:14:26.352808Z启动`qwen35-2b-assets-20261102`，controller307198，唯一任务是按上述清单获取全部13原文件。新generic helper `v7_acquire_public_model_assets.py` SHA8dd98312e3bfee859b85abbd6a533f06d614ddb0ca67eb00272ce3ed3c2f1aee按8MiB块核验完整Git/LFS身份与长度，fsync后无覆盖发布；已存在文件完整核验，任何partial不自动覆盖，失败保留。系统curl原TLS验证，单文件connect30s/total1800s/低速1024Bps120s、零重试，无替代版本。5项CPU全字节流式身份/损坏/路径边界测试通过0.28s；不代表网络、模型或GPU成功。153保护文件，生产core未变，无安装或Agent调用。
 
 新预算按真实清单4.571GB资产，另1GiB准备与首次编译、4GiB两臂采集/角色/候选变化、仅接受后512MiB独立比较，总10,476,854,055B；启动可用11,077,910,528B，规划后约601MB余量。依据是前次准备142MB、两臂含审查约1.124GB/1.181GB，增加余量；较大模型的实际编译和profile增长仍未知，不是保证、API cap或8GiB预留门槛。当前只运行资产获取；原生准备及优化启动前分别按实际占用更新，不能因估计而缩减任务、质量或完整输出。资产/环境持久复用，未启动清理，更没有本地备份。waiting预检后仅保留一个普通完成监听；Goal仍PAUSED。
+
+首次资产批在01:15:14.058757Z结束：config.json请求HTTP503/curl22，留下0B partial；前四文件83,683B完整身份已核验，尚未请求权重。153保护文件保持，失败日志49B/SHA1ca9dca7641da38da6a6c93f55e607ac0b93b5eb599d6251ef1c9900424144b1，review18a5907953492ab2b87b72eb6425d9d9e46b42ba3ed767683f91d00213a359a2关闭。首批结束早于监听预检，因此实际没有listener或queue。config已在元数据阶段按同一revision核验，现将0B partial保留到失败root，再将该2908B原文件hardlink到目标；没有再次请求config，也没有重下前四文件。
+
+01:17:44.068816Z启动`qwen35-2b-assets-continuation-20261102`，controller307351，159保护文件，实际可用11,077,713,920B。helper、固定清单、版本、系统TLS和零自动重试均不变；仅继续尚未请求的文件，已存在五文件由完整身份核验复用。不是候选或GPU实验重跑。原失败/partial/复用receipt均保留；本批若有新异常先看实际结果，不盲重启。核心和上述完整流程容量规划不变，Goal保持PAUSED。
