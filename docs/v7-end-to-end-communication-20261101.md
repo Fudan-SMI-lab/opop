@@ -386,3 +386,11 @@ generation-ded979553813/session ses_e6621fe1fffe12vt5YFcwvnnCk的5输入22,384B�
 01:51:10.173466Z启动唯一`qwen35-2b-intake-contract-20261102`，controller310412，run=root/qwen35-2b，实际sibling qwen35-2b.intake。普通CLI原`--project/--command/--goal/--intake-only`逐字保留，增加指向原intake的显式合同续接参数。交付明确包含旧提案和真实验证错误，不能说新角色完全无反馈；没有提供指定替代后端、候选、分组、算法、旧0.8B反馈或质量放宽。提示词版本不变，不再为本案改提示直到通过。本批只一次intake续接，ready/needs_input/error均保存，不自动再续接，不运行evaluator、controls、GPU或优化。
 
 启动180保护文件，数据盘余6,496,239,616B，系统盘约590.6MB。128MiB角色规划仍计入既有1GiB准备额度；准备/两臂/仅接受后独立比较共5,905,580,032B估计，余量约590.7MB，不是保证、cap或8GiB门槛。较大模型的引擎/编译/profile增长未知，GPU前继续按实际核算；未清理、未复制模型和参考，所有大数据留私有服务器。旧0.8B四个候选拒绝结果保持关闭，尚无通信资源收益证明。Goal持续PAUSED；旧22948事件指向本次，运行时只设一个普通完成监听。
+
+合同续接短批于01:53:23.006568Z结束，早于监听预检，实际没有新listener或queue。结果ready，request SHA1206ac22d96392ade651df06c347789592d6c08ebc98a20a514c9fcc4dc13a30/13,505B。Agent自行选择框架后端nccl，workload原生external_launcher保持；逐字段核对只有新source_root、distributed_backend和解释notes变化，goal/objective/workload/quality/assets/devices/统计和时限等字段全部原样。原选定源文件逐字相同，正常resolve_request重建一致。180保护文件、13模型stat保持，GPU空闲。审查e2eaa9267cbf3cf632a0eaebc847e30ff7a5177aa5ddede227fbe5adde92b738关闭，不将合同通过当GPU准备通过。
+
+新generation-d548fa7008ab/session ses_e660be27fffe5gAnl3LDrpaIpG共7输入40,496B全部匹配，15工具/9次read/1,022显示行/无前缀或范围截断，1write17,803B/0edit/0追加合同修复。明确消费原提案及机器反馈，并读取原generate/README、当前资产目录、安装库后端定义，CPU查询Torch注册名后用jsonschema校验。grep12请求parallel.py但实际返回两个配置文件的10条匹配，不冒称全文；注册名列表本身也不是GPU执行证明。本新会话未观察provider正文、旧0.8B候选/反馈、模型构造/生成或进程组执行命令，文件系统非隔离且旧提案携带上轮证据，不能称完全无帮助。旧提案的parser占位路径、条件确定性、显存推断和EOS混淆等限制仍保留；没有把这些审查答案另行喂给evaluator。history a2d1f26cfb91c72a810a3d3508173642de85f41072e752a2806bb6530237e170仅服务器。
+
+01:57:21.340177Z启动唯一`qwen35-2b-native-preparation-20261102`，controller311309；run仍为`qwen35-2b-intake-contract-20261102/qwen35-2b`。现有CLI仅`--request`上述原样新请求、`--output SAMErun --prepare-only`，普通单次evaluator生成、原schema/compile及原controls；仅缺定义时走既有readiness。没有新intake、旧adapter/controls复用、手写代码、collector计划、优化候选或参数搜索，也没有源模型预跑。失败/needs_input/invalid_evaluator原样保留，不自动再生成或recheck。core仍ae77a0ba/178，原worker900s/collective120s、完整离散质量、Graph/通信/defaults均不变。
+
+188保护文件，启动数据盘余6,488,928,256B。准备1GiB估计依据旧0.8B首次准备142MB并加余量，完整生成ID预计仅512个int64加prompt/终止元数据；实际新观察结构必须审查，不以这个估计限制载荷。主要未知仍是2B引擎/编译缓存，后续两臂4GiB与接受后512MiB估计暂未启动；剩余总规划5,905,580,032B后约583.3MB，不是保证或硬门槛。准备真正有效后按实际增长重新核算再进入C1。所有大数据仍仅私有服务器，无清理、本地备份或原模型重下；Goal保持PAUSED，运行期间仅一个普通完成监听。
