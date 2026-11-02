@@ -512,3 +512,21 @@ STRUCTURED整版trial `version-9a72deb05391`完整质量通过但性能拒绝：
 启动数据盘余3,931,213,824B、系统盘588,787,712B，GPU空闲。本次128MiB为role/source元数据估计，不是API cap或8GiB门槛；后续prepare暂按1GiB估计，chat batch10的编译/profile增量未知。原generate两臂4GiB+条件独立512MiB预算不能直接套用并声称适配当前余量，完整新campaign尚未声明或启动。先按真实intake定义核算必要准备，再按实际产物核算后续；必要的私有服务器无损冷存储已获授权，无新确认门槛。当前未清理，所有rawhistory/配置/资产/参考/备份留私有服务器，本地D仅小代码/docs/status，本地C无大数据，无公共共享盘。
 
 一次预检确认controller494709仍running后，仅启动普通completion-only监听48284；旧31928和此前全部事件保持handled，新增续接记录不篡改其已闭合结果。真实完成自动接续下一项有依据工作，不使用模型空闲轮询或重复中途审查。Goal持续PAUSED。
+
+### chat intake 终态与原请求准备（2026-11-02 19:55香港）
+
+`qwen35-chat-original-intake-20261102` controller494709于11:45:25.019978Z返回0/ready，未建立框架evaluator或controls。实际GPU空闲、controller已退出；306保护文件及13模型stat保持，没有重hash4.55GB权重。新请求15,879B SHA90f8e3a276bc643fa8f76fc8b039d0277928112c1cb8ae8cbe7bccfc8fb3850c，result SHA45de694c7a9906daace91084f1a48b157196a3d0adebb951fe5e4b81c8107eff，源副本5个选中文件与原项目逐字一致。原goal全文保持，正常resolve_request重新构造与保存请求完全相同；intake写入经原Pydantic模型规范化后与proposal一致。聚焦审查`terminal-intake-review.json` SHA5621a09ce4df67b94719d894035b5e6dbecb30e8166bf0e1d8c46be1489f747a关闭。
+
+generation-4a4a52e6e90b/session ses_e63f12464ffeCr4985bOjXdSDc，5个初始输入23,688B逐字匹配；22工具，8次read显示1069行，read无前缀截断、tool20为700–829/911行的显式范围，另tool10只返回config前2000B。intake.json一次write18,313B、0edit、0合同repair，写入字节核对最终文件，全部工具命令及相关返回输出已审。原始history SHA96305d9496308fa31ca6c6569520233757eed07d0c98e6316aba13ba164a871f仅服务器。角色读取五输入、原chat.py/README、当前模型目录及config/tokenizer template、安装vLLM签名/配置/入口；实际原create_parser按命令参数解析成功。没有观察到provider正文、旧候选/反馈/审查答案、模型构造/chat生成/进程组初始化命令；import可能查询设备能力，FS非隔离不能绝对断言未访问或称unaided。工具12错误engine.py/executor路径隐藏stderr并pipeline返回0、14暴露不存在engine.py、17 generation_config.json不存在但pipeline返回0，CUDA_HOME警告均保留。CPU解析和schema OK不等于原生GPU支持/质量通过。
+
+新请求完整保留单会话→batch10、use_tqdm False/True、原消息及11份完整生成ID/顺序/长度/finish-stop和prompt IDs、两个连续整对调用的离散0/0；目标e2e_time_ms/max-rank/ranks_then_samples，2warmup/5repeat/2continuous/900s。框架进程组nccl与应用external_launcher分开，binding legacy、invocation lifetime。实际Agent选择communication=auto、required_observations=[]，没有另外诊断指标；这不是通信采集已经通过，也不手改为旧请求的required配置。后续普通C1需据实际可得证据判断。
+
+保留并明确限制：notes有一段把原goal/workload要求保留的engine/cache/通信/Graph默认配置称为非冻结实现选择，该段不能授权改这些配置。原goal和结构化workload仍完整规定原生默认，当前只进入一次原基线准备；实际生成adapter及原生配置不符合则不能凭ready/prepared标签进入优化，不向角色注入审查者修法或手改请求。EOS括号只引用config248044，不是engine有效EOS证明；invocation文字把第二次返回说成11份，而结构化calls正确为1+10、总11份。缺generation_config不能单独证明全部sampling fallback；实际只读到get_default_sampling_params委托get_diff_sampling_param，chat范围只覆盖分派到_run_chat而非完整内部实现。BF16容量、跨rank调度与复现均非本次CPU证明。离散比较来自已声明任务，不是浮点容差或上游普遍确定性保证。
+
+原始大段proposal/request输出出现截断，随后仅按遗漏相关工具分两段读取；首次reader参数未穿过SSH桥而IndexError、首次最终核对把原JSON直接与Pydantic规范化结果比较而断言失败，均修审查读取后完成原schema规范化精确比较。没有改产物或重跑实验。controller日志18,652B SHA930b161dd334828fe4b8306204e92cb74c615ecd0025e22c6b87a5652b434dec可解析为ready JSON，控制器自身日志0B。本批含审查增长7,409,664B，无清理/备份转本地。
+
+11:55:20.105234Z/HK19:55:20启动唯一`qwen35-chat-native-preparation-20261102`，controller496683，protocol SHAfd3cdd2faac0b2e2091e58f962c8b353a577ec438fba35660611bc3ecc074954。run仍原intake根下qwen35-chat，现有CLI `--request qwen35-chat.intake/resolved-request.json --output SAMErun --prepare-only`。没有新intake、resume、recheck、旧adapter/controls复制、分组、算法、候选反馈或审查语义答案；普通Workflow一次evaluator生成/原schema-compile，缺定义时才readiness，定义充分才一次原controls。needs_input/invalid_evaluator/异常保留，不自动重复生成或复验直到通过。相同core e676c699.../178、prompt/model/tools/完整质量/noise/900s和原120s collective时限；本轮无生产代码/MD提示词修改，不重复旧测试。
+
+启动数据盘余3,923,795,968B、系统盘588,787,712B，321保护记录/13模型stat。本次准备规划1GiB，依据旧2B generate实际83.44MB及7.89MB再加余量；新chat batch10编译/渲染/profile变化仍未知。预期完整生成ID上限11×32×2步×2rank=1408个int64、11,264B，另有全prompt IDs/长度/终止字段；不是观测载荷上限，不许抽样。准备规划后余2,850,054,144B，原4GiB两臂+条件512MiB独立预算不适配，完整新campaign仍未声明/启动，按真实准备与C1体积再核算。必要服务器无损冷存储已有授权，无额外人工门槛；本次未清理，全部raw/cache/tmp/参考/备份留服务器，无本地C大文件或公共共享盘。
+
+旧48284完成事件handled.next_root本次；一次waiting预检确认controller496683仍运行后，仅启动普通completion-only监听45340。低空间已承认不重复告警，不模型空闲轮询或反复中审。后续终态审查新增角色、adapter原两chat路径/实际配置/完整controls/reference/math policy/真实缓存增长；新原基线即便通过也不能证明旧候选路径的原生finalizer问题已全部修复。Goal持续PAUSED。
