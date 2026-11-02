@@ -33,14 +33,26 @@ def validate(directory):
 
 
 def check_execution(value, source, expected_core):
-    if value.get("status") != "passed" or value.get("python") != sys.executable or value.get("framework_source") != expected_core:
+    # The prompt permits Python provenance without specifying its JSON shape.
+    # Accept a literal executable or a descriptor; both must identify this Python.
+    if not isinstance(value, dict):
         return False
-    if not value.get("checks") or not isinstance(value.get("limitations"), list):
+    python = value.get("python")
+    executable = python.get("executable") if isinstance(python, dict) else python
+    if value.get("status") != "passed" or executable != sys.executable or value.get("framework_source") != expected_core:
+        return False
+    checks = value.get("checks")
+    if not isinstance(checks, list) or not checks or not all(
+        isinstance(check, dict) and check.get("passed") is True for check in checks
+    ) or not isinstance(value.get("limitations"), list):
+        return False
+    modules = value.get("modules")
+    if not isinstance(modules, dict):
         return False
     for module in MODULES:
         path = source/"src"/Path(*module.split(".")).with_suffix(".py")
-        actual = value.get("modules", {}).get(module, {})
-        if actual.get("path") != str(path.resolve()) or actual.get("sha256") != digest(path):
+        actual = modules.get(module, {})
+        if not isinstance(actual, dict) or actual.get("path") != str(path.resolve()) or actual.get("sha256") != digest(path):
             return False
     return True
 
