@@ -1,4 +1,6 @@
 import copy
+from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +22,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "framework_source", lambda: {"fixture": "same-source"})
     monkeypatch.setattr("kernel_optimizer.project.generation_snapshot.framework_source", module.framework_source)
     config = AppConfig()
+    config.agents.default_model = "fixture/test"
     config.opencode.launch_cwd = str(tmp_path)
     config.opencode.sandbox_extra_config = {"provider": {"fixture": {
         "options": {"apiKey": "old-test-value", "baseURL": "https://fixture.invalid/v1"},
@@ -186,3 +189,51 @@ def test_atomic_credential_replacement_does_not_modify_shared_inode(tmp_path):
     assert module.read(original) == {"value": "old"}
     assert module.read(link) == {"value": "new"}
     assert original.stat().st_ino != link.stat().st_ino
+
+
+def auth_receipt(setup):
+    options = setup.config.opencode.sandbox_extra_config["provider"]["fixture"]["options"]
+    value = {"schema_version": "provider-authentication-check.v1",
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "model": setup.config.agents.default_model,
+        "base_url_sha256": hashlib.sha256(options["baseURL"].encode()).hexdigest(),
+        "credential_sha256": hashlib.sha256(options["apiKey"].encode()).hexdigest(),
+        "http_status": 200, "completion_received": True}
+    path = setup.assessment / "auth-check.json"
+    write_json(path, value)
+    return path
+
+
+def test_explicit_successful_auth_check_allows_same_key_without_config_write(setup, monkeypatch):
+    setup.config.opencode.sandbox_extra_config["provider"]["fixture"]["options"]["apiKey"] = "old-test-value"
+    check = auth_receipt(setup)
+    before = (setup.sb / "opencode.json").read_bytes()
+    inode = (setup.sb / "opencode.json").stat().st_ino
+    calls = fake_runtime(setup, monkeypatch)
+    assert module.continue_assessment(setup.assessment, setup.output, setup.config, check) == "unresolved"
+    assert len(calls) == 1 and calls[0][0] == "original-session"
+    assert (setup.sb / "opencode.json").read_bytes() == before
+    assert (setup.sb / "opencode.json").stat().st_ino == inode
+    protocol = module.read(setup.output / "continuation-protocol.json")
+    assert protocol["credential_providers"] == []
+    assert protocol["authentication_check"]["sha256"] == module.digest(check)
+
+
+@pytest.mark.parametrize("change", ["key", "model", "endpoint", "expired", "future", "failed", "no_completion"])
+def test_auth_receipt_cannot_bypass_deployment_or_result_checks(setup, change):
+    check = auth_receipt(setup)
+    value = module.read(check)
+    if change in {"key", "endpoint"}:
+        value["credential_sha256" if change == "key" else "base_url_sha256"] = "wrong"
+    elif change == "model":
+        value["model"] = "other/model"
+    elif change in {"expired", "future"}:
+        value["recorded_at"] = (datetime.now(timezone.utc) + timedelta(seconds=-901 if change == "expired" else 10)).isoformat()
+    elif change == "failed":
+        value["http_status"] = 401
+    elif change == "no_completion":
+        value["completion_received"] = False
+    write_json(check, value)
+    with pytest.raises(ValueError, match="Authentication check"):
+        module.continue_assessment(setup.assessment, setup.output, setup.config, check)
+    assert not setup.output.exists()

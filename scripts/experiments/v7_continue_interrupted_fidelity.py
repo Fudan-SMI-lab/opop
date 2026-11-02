@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -39,7 +40,7 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def credential_update(old, current):
+def credential_update(old, current, *, authentication_restored=False):
     """Allow only existing provider options.apiKey values to change, never routing/tools."""
     candidate = copy.deepcopy(old)
     candidate["provider"] = copy.deepcopy(current.get("provider", {}))
@@ -55,12 +56,36 @@ def credential_update(old, current):
             changes.append(provider)
     if stripped != old:
         raise ValueError("Provider, model, tools or other settings changed beyond credentials")
-    if not changes:
+    if not changes and not authentication_restored:
         raise ValueError("Credentials are unchanged; do not retry the failed authentication")
     return candidate, changes
 
 
-def preflight(assessment, config):
+def validate_authentication_check(path, config, current):
+    """An explicit recent successful check can establish recovery without key rotation.
+
+    This receipt is operator evidence, not an independent signature or a future
+    availability guarantee. It is hashed into the new continuation protocol.
+    """
+    value = read(path)
+    provider = config.agents.default_model.split("/", 1)[0]
+    options = current.get("provider", {}).get(provider, {}).get("options", {})
+    checked = datetime.fromisoformat(value["recorded_at"])
+    if checked.tzinfo is None:
+        raise ValueError("Authentication check timestamp needs a timezone")
+    age = (datetime.now(timezone.utc) - checked).total_seconds()
+    expected = {
+        "schema_version": "provider-authentication-check.v1",
+        "model": config.agents.default_model,
+        "base_url_sha256": hashlib.sha256(options.get("baseURL", "").rstrip("/").encode()).hexdigest(),
+        "credential_sha256": hashlib.sha256(options.get("apiKey", "").encode()).hexdigest(),
+        "http_status": 200, "completion_received": True,
+    }
+    if not options.get("apiKey") or not -5 <= age <= 900 or any(value.get(k) != v for k, v in expected.items()):
+        raise ValueError("Authentication check is stale, unsuccessful or for different deployment credentials")
+
+
+def preflight(assessment, config, auth_check=None):
     if (assessment / "fidelity-result.json").exists():
         raise ValueError("Assessment already has a result")
     snapshots = list((assessment / "generation-snapshots").glob("*.json"))
@@ -90,7 +115,10 @@ def preflight(assessment, config):
     old = read(sb / "opencode.json")
     if public_settings(old) != saved["tool_model_settings"]:
         raise ValueError("Original sandbox settings changed")
-    updated, providers = credential_update(old, _sandbox_extra_config(config))
+    current = _sandbox_extra_config(config)
+    if auth_check is not None:
+        validate_authentication_check(auth_check, config, current)
+    updated, providers = credential_update(old, current, authentication_restored=auth_check is not None)
     return saved, sb, protocol, updated, providers
 
 
@@ -122,8 +150,8 @@ def replace_private_config(path, value):
             os.unlink(temporary)
 
 
-def continue_assessment(assessment, output, config):
-    saved, sb, protocol, updated, providers = preflight(assessment, config)
+def continue_assessment(assessment, output, config, auth_check=None):
+    saved, sb, protocol, updated, providers = preflight(assessment, config, auth_check)
     if output.exists():
         raise FileExistsError("Use a fresh continuation output")
     # One claim prevents concurrent or accidental repeat submissions. Never clear it
@@ -138,11 +166,13 @@ def continue_assessment(assessment, output, config):
         "original_assessment": str(assessment), "session": saved["session"], "sandbox": str(sb),
         "original_snapshot": saved["id"], "framework_source": saved["framework_source"],
         "original_config_ref": old_config_ref, "credential_providers": providers,
+        "authentication_check": {"path": str(auth_check), "sha256": digest(auth_check)} if auth_check else None,
         "continuation_prompt_sha256": hashlib.sha256(CONTINUATION.encode()).hexdigest(),
-        "scope": "One same-session report continuation after credential replacement; no fresh generation, semantic feedback, GPU or acceptance change.",
+        "scope": "One same-session report continuation after credential replacement or explicitly verified authentication recovery; no fresh generation, semantic feedback, GPU or acceptance change.",
     })
     try:
-        replace_private_config(sb / "opencode.json", updated)
+        if providers:
+            replace_private_config(sb / "opencode.json", updated)
         with Runtime(config, log_dir=output) as runtime:
             with httpx.Client(base_url=runtime.client.base_url, timeout=15) as client:
                 response = client.get(f"/session/{saved['session']}/message", params={"directory": str(sb)})
@@ -179,11 +209,12 @@ def main():
     for name in ("assessment", "config", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--override", action="append", default=[])
+    parser.add_argument("--auth-check", type=Path)
     args = parser.parse_args()
     config = project_agent_config(load_config(args.config, args.override))
     if config.usage.mode == "disabled":
         config.usage.mode = "observe_only"
-    verdict = continue_assessment(args.assessment, args.output, config)
+    verdict = continue_assessment(args.assessment, args.output, config, args.auth_check)
     print(json.dumps({"status": "assessment_recorded", "verdict": verdict}))
 
 
