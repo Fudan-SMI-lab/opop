@@ -394,3 +394,19 @@ generation-ded979553813/session ses_e6621fe1fffe12vt5YFcwvnnCk的5输入22,384B�
 01:57:21.340177Z启动唯一`qwen35-2b-native-preparation-20261102`，controller311309；run仍为`qwen35-2b-intake-contract-20261102/qwen35-2b`。现有CLI仅`--request`上述原样新请求、`--output SAMErun --prepare-only`，普通单次evaluator生成、原schema/compile及原controls；仅缺定义时走既有readiness。没有新intake、旧adapter/controls复用、手写代码、collector计划、优化候选或参数搜索，也没有源模型预跑。失败/needs_input/invalid_evaluator原样保留，不自动再生成或recheck。core仍ae77a0ba/178，原worker900s/collective120s、完整离散质量、Graph/通信/defaults均不变。
 
 188保护文件，启动数据盘余6,488,928,256B。准备1GiB估计依据旧0.8B首次准备142MB并加余量，完整生成ID预计仅512个int64加prompt/终止元数据；实际新观察结构必须审查，不以这个估计限制载荷。主要未知仍是2B引擎/编译缓存，后续两臂4GiB与接受后512MiB估计暂未启动；剩余总规划5,905,580,032B后约583.3MB，不是保证或硬门槛。准备真正有效后按实际增长重新核算再进入C1。所有大数据仍仅私有服务器，无清理、本地备份或原模型重下；Goal保持PAUSED，运行期间仅一个普通完成监听。
+
+## 2B 原始 controls 拒绝观察计数，进入一次普通失败反馈续接（2026-11-02 10:17香港）
+
+原准备controller311309于02:09:01.963239Z返回2，attempt240ec9f1b938，prepared为invalid_evaluator，SHA21fc1d8cfdbe5f324a100169702570213632a52cdbfe008d500f838e404e1e2e。两真实worker313681/313682退出0且已回收，receipt passed只表示执行完成；每rank两个reset比较均在`output.invocation_count`被拒绝，之前比较150元素、max_abs_error=0。没有完成identity、错误输出/漏覆盖负控制、clean基线或优化；不能把返回0或已匹配token说成完整质量通过。125.726982649秒，原UUID/core/请求/adapter及raw-rank→receipt→aggregate逐字段一致，188保护文件及13模型stat保持。审查4a9d226bc45f6547567a8fe65c13a68dc6b73d4d08507926c4b7deab40d70d14关闭，不重审旧案例。
+
+真实生成adapter SHA2f448dc991ae244523c8c125e15831bec1ba9db5e2b2708abeed759c63c1fad6/7411B：prepare建立持久LLM、原sampling和prompt；run调用完整generate并累加invocation_count，observe把计数作为精确质量标量返回，reset则无操作。首两份参考计数1、2，后续继续增长与固定参考不相等；比较器拒绝符合当前契约，不是许可审查者删除比较字段。previous_key对完整token、长度和终止编码进行连续调用关系检查，但CPU假输出夹具只调用observe/metrics/reset，没有调用run或递增计数，因而漏掉真实生命周期问题。models的最佳努力内部遍历仍未由后续controls验证，非整数stop字符串折叠-2只适用于当前无自定义stop字符串任务，不能外推。
+
+两份2613B参考通过reference_store一次CPU完整加载核对：每rank两步、每步4×32 int64 token，长度全32、finish为length、stop为None；同rank两步除invocation_count外相等，同步次跨rank除rank标量外相等。7对象5093B，alias与canonical同inode。报告14af63773fc2ed4ab9a9dccd126450f3e9046ff97b7bb517d4f037866b8ec51c；这是本次小参考全核对，不是旧12GB重载或原生源独立GPU等价证明。早退结果没有初始/最终math_policy记录，不声称策略检查通过。
+
+角色session ses_e660637e8ffeWu0aWTP2sDLmpl，初始generation-e8255562442b为4输入23,976B；正常合同修复generation-0e3625a761e0为6文件47,799B，两者原artifact字节匹配。34工具、5次read显示466行，无前缀；工具32只读understanding第60行起的12行。adapter1write/0edit，understanding1write/1edit；唯一普通合同拒绝为在冻结quality字典增加adapter_checks，Agent将说明移到rationale后原quality逐字段相等，GPU在此后才运行。所有命令、相关输出与最终写入编辑重建已审，history d23e44b21e5aa5f1c9c21fbed8944e6a19d7ef1840cac022edb70dc9334173a7仅服务器。工具11别名非class、16/20把RequestOutput误当dataclass、17/19错误源码路径与隐藏stderr/pipeline退出0均保留；未观察角色模型构造/生成/PG、旧候选反馈或provider正文命令，工具24递归grep自身sandbox可能内部读取配置但无输出，FS非隔离不能说绝对未访问。审查输出两次截断后仅对缺失相关段落分批读取；一次本地reader复制命令转义SyntaxError及随后缺文件保留，只修读取，不重跑实验。
+
+本次原生引擎确已初始化并生成：TP2/external_launcher/V2runner/BF16、原.92显存默认、maxlen262144、8192 prefill、prefix cache/Mamba align/FULL_AND_PIECEWISE Graph保留。原生硬件检查因SM8.9/world2/P2P条件回退PYNCCL2.29.7，没有人为关闭通信；每rank模型加载约2.12GiB，compile22.21/22.43秒，未发生OOM或ENOSPC。302原日志行完整保留，相关配置/警告已审，进度行计数单列，18层/rank FP32 norm→BF16、CUDA弃用、video未来行为及NCCL barrier设备推测警告保留。本次日志未观察此前0.8B的退出finalizer栈；不能据此普遍断言生命周期无误。实际数据盘增长约83,443,712B，并非速度收益。
+
+02:17:43.465996Z启动唯一`qwen35-2b-preparation-feedback-20261102`，controller315764。现有项目CLI `--request RUN/request.json --output SAMErun --resume --prepare-only`；这里是项目准备失败续接，Goal没有恢复。既有ProjectWorkflow自行把原prepared失败记录和prior_adapter交给普通evaluator，不提供审查者计数器修法、删除字段指令、EOS答案或优化算法。预声明仅一次新evaluator和原controls，原请求1206ac22...、提示词/model/tools/core/完整质量/时限均不变；没有手改adapter、比较器过滤、提示词调参或C1候选搜索。原attempt全部保留，live prepared/evaluator-output的原字节另存本root previous-*；原evaluator-output SHAf147b4b1967b3f870a7f490f5493721645b0485d970c3908718a9145a5c2ac47。本次若仍失败不自动再续接，避免变成修到通过链。
+
+217保护文件，core仍ae77a0ba/178，本轮没有生产代码或MD提示词变更，因此不重复已通过测试。启动数据盘余6,405,439,488B；保留准备1GiB余量、后续两臂4GiB和仅接受后512MiB估计，总规划后约499.9MB，不是cap/保证/8GiB门槛。新model/环境/缓存持久复用，未清理或转存本地。有效prepared及实际容量后才进入有限普通通信对照，0.8B闭合失败不重开，当前仍无通信资源收益证明。旧54148事件handled.next_root本次；运行时仅一个普通完成监听，Goal保持PAUSED。
