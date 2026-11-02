@@ -17,6 +17,8 @@ def add_project_parser(parser):
     parser.add_argument("--devices", nargs="+", help="current-host nvidia-smi indices, UUIDs, auto, or cpu; auto preserves a saved request's device count")
     parser.add_argument("--project-ref", help="branch/tag when cloning a repository")
     parser.add_argument("--intake-only", action="store_true", help="resolve project input without running optimization")
+    parser.add_argument("--repair-intake-from", type=Path,
+                        help="with --project --intake-only and a new output, revise a retained proposal only after current contract validation rejects it; original intent/source stay fixed")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--prepare-only", action="store_true", help="generate and validate the project evaluator")
     parser.add_argument("--feedback", type=Path, help="actual failure evidence from a previous preparation")
@@ -46,6 +48,11 @@ def add_project_parser(parser):
 
 
 def cmd_optimize_project(args):
+    repair_intake = getattr(args, "repair_intake_from", None)
+    if repair_intake and (not args.project or not args.intake_only or any(
+            getattr(args, name, None) for name in ("resume", "prepare_only", "feedback", "recheck_evaluator",
+                "reuse_evaluator", "branch_from", "promote_from", "replay_bundle", "resume_trial", "resume_generation", "discover_only"))):
+        raise ValueError("repair-intake-from requires only --project --intake-only and a new output")
     recheck = getattr(args, "recheck_evaluator", False)
     if recheck and (not args.resume or not args.prepare_only or not args.request or args.feedback
                    or any(getattr(args, name, None) for name in ("reuse_evaluator", "branch_from", "promote_from", "replay_bundle", "resume_trial", "resume_generation", "intake_only", "discover_only"))):
@@ -58,8 +65,9 @@ def cmd_optimize_project(args):
         if not args.goal:
             raise ValueError("--project requires a natural-language --goal")
         from kernel_optimizer.project.intake import prepare_request
+        intake_options = {"repair_from": repair_intake} if repair_intake else {}
         resolved = prepare_request(config, project=args.project, goal=args.goal, command=args.command,
-            context=args.context, output=args.output, project_ref=args.project_ref)
+            context=args.context, output=args.output, project_ref=args.project_ref, **intake_options)
         if resolved["status"] != "ready" or args.intake_only:
             print(json.dumps(resolved))
             return 0 if resolved["status"] == "ready" else 2

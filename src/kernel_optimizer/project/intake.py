@@ -16,6 +16,9 @@ from kernel_optimizer.project.metric_diagnostics import DiagnosticMetric, DESCRI
 from kernel_optimizer.project.request import ProjectRequest
 from kernel_optimizer.project.runtime_config import project_agent_config
 from kernel_optimizer.runtime.execution import gpu_inventory, resolve_devices, write_json
+from kernel_optimizer.runtime.distributed_contract import (
+    DESCRIPTION as PROCESS_GROUP_DESCRIPTION, process_group_capabilities, validate_process_group_backend,
+)
 from kernel_optimizer.store.run_store import RunStore
 from kernel_optimizer.wiring import Runtime
 
@@ -80,7 +83,7 @@ class Description(BaseModel):
     repeats: int = Field(default=5, ge=3)
     assets: dict[str, str] = Field(default_factory=dict)
     device_count: int = Field(ge=0)
-    distributed_backend: str | None = None
+    distributed_backend: str | None = Field(default=None, description=PROCESS_GROUP_DESCRIPTION)
     communication: Literal["auto", "off", "required"] = "auto"
     required_observations: list[str] = Field(default_factory=list)
     diagnostic_metrics: dict[str, DiagnosticMetric] = Field(default_factory=dict, description=DESCRIPTION)
@@ -124,7 +127,8 @@ def deployment(config):
     return {"devices": devices, "inventory": inventory, "probe_error": probe_error,
             "tools": tools, "lease_dir": str(defaults.lease_dir.expanduser().resolve()),
             "profiling": defaults.profiling, "worker_timeout_s": defaults.worker_timeout_s,
-            "metric_collectors": metric_catalog(defaults.profiling)}
+            "metric_collectors": metric_catalog(defaults.profiling),
+            "process_group": process_group_capabilities()}
 
 
 def resolve_request(proposal, source, goal, environment):
@@ -145,6 +149,7 @@ def resolve_request(proposal, source, goal, environment):
         raise ValueError("declared workload needs more GPUs than the available deployment")
     if d.distributed_backend and d.device_count < 2:
         raise ValueError("this distributed executor requires at least two bound GPUs")
+    validate_process_group_backend(d.distributed_backend)
     if d.objective.source:
         from kernel_optimizer.project.collectors import configured
         source_spec = d.objective.source
@@ -167,16 +172,28 @@ def resolve_request(proposal, source, goal, environment):
 
 
 def prepare_request(config, *, project: str, goal: str, command: str | None, context: list[str],
-                    output: Path, project_ref: str | None = None):
+                    output: Path, project_ref: str | None = None, repair_from: Path | None = None):
     """Save a resolved request next to the ordinary run, not inside its lifecycle."""
     root = output.resolve().with_name(output.name + ".intake")
     intent = {"project": project, "goal": goal, "command": command, "context": context, "project_ref": project_ref}
+    retained = None
+    if repair_from is not None:
+        repair_from = repair_from.resolve()
+        if root.exists():
+            raise ValueError("intake contract repair requires a new output; retained intake is immutable")
+        if json.loads((repair_from/"intent.json").read_text()) != intent:
+            raise ValueError("intake contract repair must preserve the exact original intent")
+        retained = json.loads((repair_from/"result.json").read_text())
+        if retained["status"] != "ready" or not (repair_from/"resolved-request.json").is_file():
+            raise ValueError("intake contract repair requires a retained resolved proposal")
     if root.exists():
         store = RunStore.open(root)
         previous = json.loads((root/"intent.json").read_text())
         if (root/"resolved-request.json").exists():
             if previous != intent:
                 raise ValueError("resolved intake is frozen; use a new output for a different task")
+            cached = ProjectRequest.model_validate_json((root/"resolved-request.json").read_bytes())
+            validate_process_group_backend(cached.distributed_backend)
             return {"status": "ready", "request": str(root/"resolved-request.json"), "intake": str(root)}
         if any(previous[k] != intent[k] for k in ("project", "goal", "command", "project_ref")):
             raise ValueError("an unresolved intake may only add task context; other changes need a new output")
@@ -198,6 +215,24 @@ def prepare_request(config, *, project: str, goal: str, command: str | None, con
     else:
         raise ValueError("project must be a local directory or a Git repository URL")
     environment = deployment(config)
+    repair = None
+    if retained is not None:
+        previous_request = ProjectRequest.model_validate_json((repair_from/"resolved-request.json").read_bytes())
+        for item in json.loads((repair_from/"source-manifest.json").read_text())["files"]:
+            name = item["path"]
+            for path in (previous_request.source_root/name, source/name):
+                if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
+                    raise ValueError("intake contract repair cannot use changed source bytes")
+        try:
+            resolve_request(IntakeProposal.model_validate(retained["proposal"]), source, goal, environment)
+        except ValueError as error:
+            repair = {"source": str(repair_from), "error": f"{type(error).__name__}: {error}",
+                      "result_sha256": hashlib.sha256((repair_from/"result.json").read_bytes()).hexdigest(),
+                      "request_sha256": hashlib.sha256((repair_from/"resolved-request.json").read_bytes()).hexdigest()}
+        else:
+            raise ValueError("retained intake already satisfies the current contract; no repair is needed")
+        write_json(root/"contract-repair.json", repair)
+        store.append("PROJECT_INTAKE_CONTRACT_REPAIR", repair)
     inventory = repository_files(source)
     write_json(root/"repository.json", {"root": str(source), "files": inventory,
         "scope": "Repository navigation, not an allowlist or a preselected set of optimization targets."})
@@ -205,6 +240,8 @@ def prepare_request(config, *, project: str, goal: str, command: str | None, con
               "repository.json": (root/"repository.json").read_bytes(),
               "deployment.json": json.dumps(environment, indent=2),
               "intake.schema.json": json.dumps(IntakeProposal.model_json_schema(), indent=2)}
+    if repair is not None:
+        inputs["previous-intake.json"] = json.dumps(retained["proposal"], indent=2)
     config = project_agent_config(config)
     config.usage.mode = "observe_only"
     def validate(directory):
@@ -212,13 +249,22 @@ def prepare_request(config, *, project: str, goal: str, command: str | None, con
         resolve_request(proposed, source, goal, environment)
     from kernel_optimizer.project.prompt_versions import load_prompt
     prompt = load_prompt(config, "project-intake")
+    generation_options = {"validator": validate}
+    if repair is not None:
+        generation_options["feedback"] = (
+            "The retained proposal is in inputs/previous-intake.json. Preserve the original intent, "
+            "source and valid task definitions. The current framework contract rejected it before execution:\n"
+            + repair["error"]
+        )
     with Runtime(config, log_dir=root) as runtime:
         generated, receipt = ProjectAgents(runtime, store).generate("project-intake", inputs, prompt,
-            ("intake.json",), validator=validate)
+            ("intake.json",), **generation_options)
     proposal = IntakeProposal.model_validate_json((generated/"intake.json").read_bytes())
     request = resolve_request(proposal, source, goal, environment)
     result = {"status": proposal.status, "intake": str(root), "proposal": proposal.model_dump(mode="json"),
               "agent": receipt}
+    if repair is not None:
+        result["contract_repair_from"] = repair
     if request is not None:
         snapshot = root/"source"
         snapshot.mkdir(exist_ok=False)

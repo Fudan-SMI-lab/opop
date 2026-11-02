@@ -370,3 +370,19 @@ structured审查`terminal-optimization-review.json` SHA65b3387abbf4ae88eb0d50509
 01:26:58.830306Z启动`qwen35-2b-original-intake-20261102`，controller307735，run=root/qwen35-2b，实际intake产物在sibling qwen35-2b.intake。现有CLI `--project` 原vLLM上游项目、`--command` 原torchrun命令、`--intake-only`；只将源命令的模型路径改为固定2B目录，完整目标文字及其它参数不变。TP2/external_launcher/BF16/seed20261101/temperature0/max32、四个自然prompt、原生EOS/Graph/通信/defaults保留；目标仍是完整同步LLM.generate及两次连续调用的完整token/顺序/长度/终止语义精确比较，不是假定浮点位级保证。没有旧request/adapter/controls/candidate/feedback/分组或审查答案输入，也没有审查者模型健康测试。普通Agent仍须依据实际源语义判断ready或缺项，文件系统非隔离，返回后审实际外部读取。
 
 core仍bbb044858e2dbcc16583b5fa0d9dc89f5e2400cba1e11a1b1c86556f4506f4aa/177files。intake v7_quality_grounding、evaluator v7、candidate v7_bound_check及candidate_check保持；显式设置selection v7_cost_evidence供后续普通selection使用，本批没有selector，不能称新提示词已改善决策。163保护文件。本批只做一次intake，不启动evaluator/controls/search，失败或needs_input保留，不改提示词直到通过。只有真实有效准备及可持续容量才进入下一预声明有限对照；0.8B两臂继续关闭。waiting预检后唯一普通完成监听，旧31080事件handled.next_root本次。Goal保持PAUSED。
+
+## 2B 入口合同错误与通用校验续接（2026-11-02 09:51香港）
+
+原intake于01:34:24.076774Z结束，controller307735，返回0/ready，但请求不能进入GPU准备。新request SHA7a44c1edc872781793d0feadbc552448ea568ffc4777f49cb26bd78935820ae7将vLLM的engine executor `external_launcher`写入框架`distributed_backend`；worker在导入adapter之前将该字段直接交给`torch.distributed.init_process_group`。原字段只有自由字符串类型，普通resolve_request也未验证实际后端。一次有明确问题的CPU注册信息检查确认实际Torch2.13.0+cu129不支持该名字，前后CUDA与进程组均未初始化；没有启动已知无效的GPU任务，也没有手改成另一个后端。审查a27860ad47f08182deafd5c9e7400bc9e845b848cd4d3a0451955b6daa287b50关闭，原ready标签、提案、请求和错误证据全部保留。
+
+generation-ded979553813/session ses_e6621fe1fffe12vt5YFcwvnnCk的5输入22,384B逐字匹配，38工具、7次read共886显示行、无read前缀或范围截断；1write/0edit/0合同修复，最终15,946B提案重建一致。163保护文件及13模型文件stat保持，没有重复读取4.55GB权重。工具20实际读取自身1504B私有provider配置，服务器完整核对SHA8adbdd58ab2165c422393fe885fce15bc685c1e835b4ed5ebd730acd6ab3a890但不输出正文；不能称只用初始输入。其余已审相关命令涉及原源、安装库、资产小配置和目录信息，未观察模型构造/生成/进程组执行或旧候选/反馈命令，非隔离文件系统不支持绝对未访问断言。history SHA467e80de431b96df0b9c24b19a70b534038629a282515a4e236239cd3a8ae274仅服务器。
+
+原工具的missing rg、错误源码路径、非Git目录、禁用exec_module引起的AttributeError和被pipeline掩盖的退出状态均保留。成功parser检查实际用了模型占位路径`/x`，不是完整原命令运行；grep曾返回其它模型的100条截断匹配。提案还将条件确定性说得过强，并混淆config EOS 248044与tokenizer的`<|im_end|>`248046；后续必须保留原引擎解析，不由审查者指定EOS或给evaluator修复答案。权重磁盘体积也不是引擎显存/编译可用性证明。离散全token质量要求仍有效；这些限制不能用ready标签掩盖。
+
+通用修复新增`runtime/distributed_contract.py`，从当前PyTorch注册表和原`is_backend_available`获取能力，支持已注册插件及组合device:backend语法，不维护模型、引擎别名或硬编码替换表。deployment与请求schema明确“框架进程组传输”字段，普通resolve、缓存请求读取和prepare在Agent/worker之前校验；不会自动选择替代值。新增显式CLI `--repair-intake-from`只用于`--project --intake-only`和新输出，验证相同intent、原选定源字节及真实当前合同拒绝，保存来源哈希，再将旧提案与机器校验错误交给普通ProjectAgents；旧请求不覆盖。既有validator修复机制不变，未改MD、模型、工具、质量、noise或接受规则，没有新优化器/collector/case分支。
+
+39项执行合同、intake、准备边界、readiness、CLI及candidate-check CPU回归通过3.15秒。首轮38通过/1失败源于新测试夹具缺events.jsonl，日志75b39314e993149aff8fe6c47f17a0b2dd3acb6c12fd36f176ec1963916811b7保留，只补夹具后重测；不是GPU实验重跑。实际vLLM解释器也验证旧原提案被拒绝、CLI模式可解析，CUDA和进程组仍未初始化。记录`intake-execution-contract-20261102/verification.json` SHA3e4f261f8f914722041d326deeb21e1a21bcdaa7b70d7638ecba172a5c12d949；四份旧生产文件另存服务器before目录。新core ae77a0ba1f8f81c0fc9a2c553eb160d51f37c876a380f3c9ed7630f98d92787f/178files，不冒称旧bbb044同core。这是执行合同能力证明，不是原生模型、质量或收益证明。
+
+01:51:10.173466Z启动唯一`qwen35-2b-intake-contract-20261102`，controller310412，run=root/qwen35-2b，实际sibling qwen35-2b.intake。普通CLI原`--project/--command/--goal/--intake-only`逐字保留，增加指向原intake的显式合同续接参数。交付明确包含旧提案和真实验证错误，不能说新角色完全无反馈；没有提供指定替代后端、候选、分组、算法、旧0.8B反馈或质量放宽。提示词版本不变，不再为本案改提示直到通过。本批只一次intake续接，ready/needs_input/error均保存，不自动再续接，不运行evaluator、controls、GPU或优化。
+
+启动180保护文件，数据盘余6,496,239,616B，系统盘约590.6MB。128MiB角色规划仍计入既有1GiB准备额度；准备/两臂/仅接受后独立比较共5,905,580,032B估计，余量约590.7MB，不是保证、cap或8GiB门槛。较大模型的引擎/编译/profile增长未知，GPU前继续按实际核算；未清理、未复制模型和参考，所有大数据留私有服务器。旧0.8B四个候选拒绝结果保持关闭，尚无通信资源收益证明。Goal持续PAUSED；旧22948事件指向本次，运行时只设一个普通完成监听。

@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from kernel_optimizer.models.contract_common import Name
 from kernel_optimizer.project.metric_diagnostics import DiagnosticMetric
+from kernel_optimizer.runtime.distributed_contract import DESCRIPTION as PROCESS_GROUP_DESCRIPTION
 
 
 class ProjectUnderstanding(BaseModel):
@@ -33,7 +34,7 @@ class ProjectRequest(BaseModel):
     quality: dict[str, Any]
     assets: dict[str, str] = Field(default_factory=dict)
     devices: list[str]
-    distributed_backend: str | None = None
+    distributed_backend: str | None = Field(default=None, description=PROCESS_GROUP_DESCRIPTION)
     communication: Literal["auto", "off", "required"] = "auto"
     required_observations: list[str] = Field(default_factory=list)
     diagnostic_metrics: dict[str, DiagnosticMetric] = Field(default_factory=dict)

@@ -28,6 +28,8 @@ class ProjectWorkflow:
 
     def prepare(self, *, feedback: str | None = None, resume: bool = False, recheck: bool = False) -> dict:
         request = self.request
+        from kernel_optimizer.runtime.distributed_contract import validate_process_group_backend
+        validate_process_group_backend(request.distributed_backend)
         pending = None
         if recheck and not resume:
             raise ValueError("recheck requires an existing frozen preparation")
