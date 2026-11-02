@@ -22,7 +22,15 @@ def capability(search, parent, selection, trial_root):
              "request_sha256": hashlib.sha256((search.output / "request.json").read_bytes()).hexdigest(),
              "discovery_sha256": hashlib.sha256((search.output / "discovery.json").read_bytes()).hexdigest()}
     write_json(context, value)
-    return json.dumps({"command": [sys.executable, "-m", __name__, "--context", str(context.resolve()),
+    # The authoring process may inherit another checkout's PYTHONPATH and runs
+    # from its own sandbox. Bind the advertised command to the controller's
+    # imported source tree, just as LocalExecutor does for its workers. Keep
+    # cwd unchanged so --candidate . still refers to the saved author files.
+    source_root = str(Path(__file__).resolve().parents[2])
+    bootstrap = ("import runpy, sys; "
+                 f"sys.path.insert(0, {source_root!r}); "
+                 f"runpy.run_module({__name__!r}, run_name='__main__')")
+    return json.dumps({"command": [sys.executable, "-c", bootstrap, "--context", str(context.resolve()),
                                   "--candidate", "."],
                       "parameters": "Optional --parameters JSON object; provide every declared parameter explicitly.",
                       "purpose": "Run the saved candidate.py and proposal.json via original binding, full quality and leased devices. No publication, collector, parameter search or acceptance.",

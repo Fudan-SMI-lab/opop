@@ -295,3 +295,9 @@ Qwen独立批次香港09:35:19结束，`version-c191cb3ed009`按原规则接受e
 香港19:25:02：上述评估器以语义缺项停止，尚无GPU controls。新普通 `project-readiness` 角色使用独立保留版本 `prompts/project-readiness/v7.md`（SHA `fa43f4d82b490db048d1ede230bfc33b116973167c9737c27f177840780c8a73`），依据已有任务证据分类原缺项，不能修改任务、质量、代码或接受规则；无法解决就保留阻塞。相同证据只保存一次决策，不重复生成直到通过。旧角色MD和默认选择保留。20项针对性准备/CLI/intake测试通过，非GPU证明。
 
 已启动 qwen35-readiness-continuation-20261101/controller95280，普通CLI复用exact旧评估器和原理解，不重生成；只有实际分类全部有定义才执行原controls。新core `26e45f096ad03bb3ba3e2f6b757d382a21ca1c2bd2d500a65cdbb73e7c8a8810`，单监听31988，Goal仍PAUSED。原失败和实际intake读取旧请求/编排协议/provider配置的限制均记录在主线文档，不能称只读初始输入或GPU正确性已成立。
+
+### selection/v7_cost_evidence（2026-11-02）
+
+新增完整独立版本 `src/kernel_optimizer/project/prompts/selection/v7_cost_evidence.md`，SHA `e16a1c2d617e3ecaeb01f2267bff13b4ca1a70becb529aec7696155aa77d605c`。保留旧全文，新增2035字符通用证据与成本推理段落：证据来源、单位和窗口，实际绑定与图内外执行，新计算/派发/同步/存储开销，缺失关联及反证。没有模型、案例、路径、算法答案或硬性采集数量分支，没有改变质量或接受政策。旧selection_prompt.md SHA `9f13a583bf1e45707075e09e074ac42574d01c6f2260a64cdeff24ef34db572a`不变，默认selection仍v6。
+
+该版本依据已闭合0.8B通信对照中的通用推理缺口提出，但不回灌或重跑该案例；目前仅确认完整prefix和既有loader显式选择，尚未获得Agent效果或GPU收益证据。同期通用candidate-check入口修复通过24项CPU回归，最终core `bbb044858e2dbcc16583b5fa0d9dc89f5e2400cba1e11a1b1c86556f4506f4aa`/177files。两臂实测属于旧core8c857且全部拒绝。详细结果、限制及新公共模型容量规划见主线文档，Goal仍PAUSED。

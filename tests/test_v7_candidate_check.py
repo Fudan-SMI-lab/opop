@@ -1,7 +1,10 @@
 """Authoring checks must use saved code and the ordinary worker without accepting it."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -93,3 +96,30 @@ def test_syntax_failure_is_retained_before_gpu(harness):
     result=check(context,generated,{})
     assert result["status"] == "failed" and "SyntaxError" in result["error"]
     assert not calls
+
+
+def test_advertised_command_uses_controller_checkout_from_foreign_sandbox(tmp_path):
+    """Exercise the delivered argv, including a conflicting cwd and PYTHONPATH."""
+    output = tmp_path / "run with spaces"
+    output.mkdir()
+    for name in ("request.json", "discovery.json"):
+        (output / name).write_text("{}")
+    foreign = tmp_path / "old checkout"
+    package = foreign / "kernel_optimizer"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("raise RuntimeError('wrong checkout imported')\n")
+    advertised = json.loads(capability(SimpleNamespace(output=output),
+                                      SimpleNamespace(id="parent"), {}, output / "trial"))
+    command = advertised["command"]
+    # The old -m command resolves this foreign package instead of v7.
+    env = {**os.environ, "PYTHONPATH": str(foreign), "PYTHONNOUSERSITE": "1"}
+    failed = subprocess.run([sys.executable, "-m", "kernel_optimizer.project.candidate_check", "--help"],
+                            cwd=foreign, env=env, capture_output=True, text=True)
+    assert failed.returncode != 0 and "wrong checkout imported" in failed.stderr
+    actual = subprocess.run([*command, "--help"], cwd=foreign, env=env,
+                            capture_output=True, text=True)
+    assert actual.returncode == 0, actual.stderr
+    assert "--context" in actual.stdout and "--candidate" in actual.stdout
+    # There is no shell interpretation; saved-candidate cwd and argv survive.
+    assert command[-2:] == ["--candidate", "."]
+    assert not (output / "trial" / "candidate-checks").exists()
