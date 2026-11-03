@@ -86,6 +86,30 @@ class ProjectAgents:
                            Path(__file__).with_name("candidate_resource_contract.md").read_text())
             environment_note += (" Read inputs/candidate-resource-contract.md before creating or "
                                  "capturing resources your candidate must own across invocations.")
+        # The opt-in execution-policy contract reaches exactly the roles that
+        # can change public run-policy flags in installed candidate code: the
+        # staged candidate and the joint optimizer. It is an ordinary sandbox
+        # input, so the immutable generation snapshot captures it with the
+        # rest and replay uses exactly the captured inputs; default off adds
+        # no input and no prompt text. The per-task values live in the frozen
+        # request inputs those roles already receive.
+        explicit_policy = False
+        if role in {"candidate", "optimizer"} and not prepared_prompt:
+            policy_request = sb.root / "inputs/request.json"
+            if policy_request.is_file():
+                try:
+                    saved_request = json.loads(policy_request.read_bytes())
+                    explicit_policy = (isinstance(saved_request, dict) and
+                                       saved_request.get("execution_policy") is not None)
+                except (ValueError, UnicodeError):
+                    # Delivery detection is not request validation; existing
+                    # authoring/execution boundaries still validate requests.
+                    pass
+        if (role in {"candidate", "optimizer"} and not prepared_prompt
+                and (self.runtime.cfg.project_defaults.execution_policy_contract or explicit_policy)):
+            from kernel_optimizer.project import execution_policy
+            sb.write_input("inputs/execution-policy-contract.md", execution_policy.contract_text())
+            environment_note += execution_policy.NOTE_FOR_CANDIDATE_ROLES
         if not prepared_prompt:
             prompt += environment_note
         queue = ProviderQueue(self.runtime.cfg)

@@ -234,11 +234,35 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
     # every installed/partially installed bundle before leaving this entry;
     # the outer worker destroys its process group only after entry returns.
     from kernel_optimizer.project.resource_lifecycle import ResourceCleanupStack
+    from kernel_optimizer.project import execution_policy
+    import torch
     with ResourceCleanupStack() as resources:
-        return _evaluate_entry(context, resources, candidate_trace=candidate_trace)
+        scope = execution_policy.attach(context, context["parameters"]["request"],
+                                        resources, torch_module=torch)
+        try:
+            result = _evaluate_entry(context, resources, candidate_trace=candidate_trace, scope=scope)
+        finally:
+            if scope is not None:
+                scope.observe("before_cleanup")
+    if scope is not None:
+        # One validation consensus after ALL cleanup and outside every clean
+        # sample. No workload call, timing barrier or device synchronize added.
+        # Late policy drift on one rank cannot leave another rank valid.
+        policy_valid = scope.ok
+        if torch.distributed.is_initialized():
+            flag = torch.tensor(int(policy_valid), device=context["device"], dtype=torch.int32)
+            torch.distributed.all_reduce(flag, op=torch.distributed.ReduceOp.MIN)
+            policy_valid = bool(flag.item())
+        result["execution_policy"] = scope.summary()
+        result["execution_policy"]["final_rank_consensus_valid"] = policy_valid
+        if not policy_valid and not result.get("failure"):
+            result["failure"] = ("execution_policy_baseline_violated"
+                if not context["parameters"].get("bundles") else "execution_policy_violated")
+        result["valid"] = bool(result.get("valid", False)) and policy_valid
+    return result
 
 
-def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
+def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=None) -> dict:
     import torch
     parameters = context["parameters"]
     request = parameters["request"]
@@ -250,8 +274,22 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
         raise ValueError("diagnostic passthrough references an absent bundle")
     if ablation.get("direct") and parameters.get("bundles"):
         raise ValueError("direct adapter ablation requires an unmodified revision")
+    # Read the real worker's public algorithm-policy state BEFORE the adapter
+    # import, apply the frozen contract's explicit baselines (inherit never
+    # writes) and register the restore/persist cleanup first so it unwinds
+    # last, after every binding close. A request without the contract keeps
+    # the exact previous behaviour (scope is None).
+
+    def policy_boundary(stage):
+        # Pure reads of the four public booleans at a phase boundary; never
+        # inside a timed region, no device sync, no collective of its own.
+        if scope is not None:
+            scope.observe(stage)
+
     adapter = load_adapter(Path(parameters["adapter"]))
+    policy_boundary("adapter_import")
     state = adapter.prepare(context, request)
+    policy_boundary("adapter_prepare")
 
     def release_state():
         # Tracebacks/import machinery can retain this frame after return.
@@ -280,8 +318,9 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
                                  backend=ablation.get("binding_backend", request.get("binding_backend", "legacy")))
         resources.callback(binding.close)
         binding.tracking = False
+        passthrough_bundle = bundle["id"] in passthrough
         installed = binding.install(Path(bundle["file"]), bundle.get("parameters", {}),
-                                    diagnostic_passthrough=bundle["id"] in passthrough,
+                                    diagnostic_passthrough=passthrough_bundle,
                                     passthrough_calls=expected)
         bundle = {**bundle, "expected_calls": expected}
         if set(installed) != set(expected):
@@ -298,6 +337,12 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
             lifecycle_allocated_peak = max(lifecycle_allocated_peak, torch.cuda.max_memory_allocated())
             lifecycle_reserved_peak = max(lifecycle_reserved_peak, torch.cuda.max_memory_reserved())
         bindings.append((bundle, binding))
+        # Candidate code first became reachable inside install(); boundaries
+        # from here on are candidate-phase. A passthrough installation runs no
+        # candidate code, so those stay original-phase.
+        if scope is not None and not passthrough_bundle:
+            scope.enter_candidate_window()
+        policy_boundary(f"binding_install:{bundle['id']}")
     if sum(binding._mode is not None for _, binding in bindings) > 1:
         for _, binding in bindings:
             binding.use_legacy("multiple functional bundles require existing global dispatch precedence")
@@ -310,6 +355,14 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
     # support directory, belongs to this execution's own output; the same
     # output remains the destination when no reference is borrowed.
     failed_evidence_path = Path(context["output"]) / f"failed-observations-rank-{context['rank']}.pt"
+
+    adapter_reset = adapter.reset
+
+    def reset(state):
+        # Every original reset is a policy boundary: adapter-owned reset logic
+        # runs first, then the public booleans are sampled (outside timing).
+        adapter_reset(state)
+        policy_boundary("reset")
 
     def mode(name):
         if callable(getattr(adapter, "set_mode", None)):
@@ -374,6 +427,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
                             "framework.reserved_bytes": float(torch.cuda.memory_reserved()),
                             "framework.lifecycle_peak_allocated_bytes": float(lifecycle_allocated_peak),
                             "framework.lifecycle_peak_reserved_bytes": float(lifecycle_reserved_peak)})
+        policy_boundary("invoke")
         return result, metrics
 
     def summarize(samples):
@@ -407,7 +461,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
     invocation_lifetime = request.get("measurement_lifetime", "legacy") == "invocation"
 
     if action == "candidate_diagnostics":
-        adapter.reset(state)
+        reset(state)
         for _ in range(request["continuous_steps"]):
             invoke(track=True)
         return {"valid": True, "coverage": {
@@ -420,14 +474,14 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
     if action == "nccl_tuning":
         mode("profile")
         for _ in range(request["warmup"] + 1):
-            adapter.reset(state)
+            reset(state)
             invoke()
         return {"valid": True, "scope": "Tuning-log diagnostic only; no quality or performance acceptance"}
     if action == "telemetry_profile":
         from kernel_optimizer.project.telemetry import capture as telemetry_capture
         mode("profile")
         for _ in range(request["warmup"]):
-            adapter.reset(state); invoke()
+            reset(state); invoke()
         return telemetry_capture(adapter, state, operation, synchronize, context, request)
     if action == "nsys_profile":
         from kernel_optimizer.project.nsys import capture as nsys_capture
@@ -435,19 +489,19 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
         for _, binding in bindings:
             binding.tracking = False
         for _ in range(request["warmup"]):
-            adapter.reset(state); invoke()
+            reset(state); invoke()
         return nsys_capture(adapter, state, operation, synchronize)
     if action == "execution_timeline":
         from kernel_optimizer.project.timeline import capture
         mode("measure")
         for _ in range(request["warmup"]):
-            adapter.reset(state); invoke()
+            reset(state); invoke()
         return capture(adapter, state, operation, synchronize, context)
     if action == "python_runtime_profile":
         from kernel_optimizer.project.python_profile import capture
         mode("measure")
         for _ in range(request["warmup"]):
-            adapter.reset(state); invoke()
+            reset(state); invoke()
         return capture(adapter, state, operation, synchronize, context)
     if action == "profile":
         mode("profile")
@@ -456,7 +510,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
         for _, binding in bindings:
             binding.tracking = False
         for _ in range(request["warmup"]):
-            adapter.reset(state); invoke()
+            reset(state); invoke()
         try:
             for _, binding in bindings:
                 binding.diagnostic = True
@@ -489,7 +543,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
     if action in {"evaluate", "binding_ablation"}:
         from kernel_optimizer.project.reference_store import load_reference
         reference = load_reference(reference_path)
-        adapter.reset(state)
+        reset(state)
         checks = []
         failed_records = []
         for index in range(request["continuous_steps"]):
@@ -508,7 +562,11 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
                                    "required": bundle["expected_calls"], **binding.path_telemetry()} for bundle, binding in bindings}
         covered = all(set(bundle["expected_calls"]) <= set(binding.counts) for bundle, binding in bindings)
         unchanged = policies == math_policy_snapshot()
-        valid = consensus(all(check["passed"] for check in checks) and covered and unchanged)
+        # Policy violations join the SAME consensus boundary as the existing
+        # gates: every rank reaches this collective, so no rank leaves early
+        # for a policy mismatch while another enters the next one.
+        policy_ok = scope.ok if scope is not None else True
+        valid = consensus(all(check["passed"] for check in checks) and covered and unchanged and policy_ok)
         samples = []
         if valid:
             if invocation_lifetime:
@@ -517,16 +575,26 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
             for _, binding in bindings:
                 binding.tracking = False
             for _ in range(request["warmup"]):
-                adapter.reset(state); invoke()
+                reset(state); invoke()
             for _ in range(request["repeats"]):
-                adapter.reset(state)
+                reset(state)
                 if invocation_lifetime:
                     samples.append(measure_once())
                 else:
                     _, metrics = invoke()
                     samples.append(metrics)
-        evaluation_result = {"valid": valid, "checks": checks, "coverage": coverage, "math_policy_unchanged": unchanged,
+        # Timing invocations are boundaries too: a late, undeclared change
+        # still invalidates this rank's result instead of hiding behind the
+        # already-computed verdict. No new collective is introduced; every
+        # rank completes the same symmetric path and its own verdict reflects
+        # its own evidence.
+        policy_final = scope.ok if scope is not None else True
+        evaluation_result = {"valid": valid and policy_final, "checks": checks, "coverage": coverage,
+                             "math_policy_unchanged": unchanged,
                              "math_policy_initial": policies,
+                             **({"failure": "execution_policy_violated"}
+                                if scope is not None and valid and not policy_final else {}),
+                             **({"execution_policy": scope.summary()} if scope is not None else {}),
                              "setup": setup,
                              "samples": samples, **(summarize(samples) if samples else {"metrics": {}}),
                              **({"diagnostic_ablation": {"options": ablation, "scope":
@@ -540,14 +608,14 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
         return evaluation_result
     if action != "controls":
         raise ValueError(f"unsupported evaluator action: {action}")
-    adapter.reset(state)
+    reset(state)
     reference = []
     for _ in range(request["continuous_steps"]):
         result, _ = invoke()
         reference.append(snapshot(adapter.observe(state, result)))
     from kernel_optimizer.project.reference_store import save_reference
     save_reference(reference, reference_path)
-    adapter.reset(state)
+    reset(state)
     reset_checks = []
     reset_records = []
     for index in range(request["continuous_steps"]):
@@ -563,7 +631,8 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
                 check, reference[index], observed))
     observed = None
     if not consensus(all(check["passed"] for check in reset_checks)):
-        reset_failure = {"valid": False, "failure": "state_reset_or_reference_instability", "checks": reset_checks}
+        reset_failure = {"valid": False, "failure": "state_reset_or_reference_instability", "checks": reset_checks,
+                         **({"execution_policy": scope.summary()} if scope is not None else {})}
         if reset_records:
             reset_failure["failed_observation_evidence"] = persist_failed_observations(
                 reset_records, failed_evidence_destination(failed_evidence_path),
@@ -576,7 +645,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
         calls += 1
         return original(state)
     adapter.run = identity
-    adapter.reset(state)
+    reset(state)
     result, _ = invoke()
     observed = snapshot(adapter.observe(state, result))
     identity_check = compare(observed, reference[0], quality)
@@ -585,12 +654,17 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
     identity_covered = calls > 0
     adapter.run = original
     calls = 0
-    adapter.reset(state)
+    reset(state)
     result, _ = invoke()
     uncovered = adapter.observe(state, result)
     uncovered_quality = compare(uncovered, reference[0], quality)
     missing_coverage_rejected = calls == 0 and uncovered_quality["passed"]
-    controls_valid = consensus(identity_check["passed"] and identity_covered and not wrong_output["passed"] and missing_coverage_rejected)
+    controls_local_ok = (identity_check["passed"] and identity_covered
+                         and not wrong_output["passed"] and missing_coverage_rejected)
+    # The frozen policy conditions join the existing symmetric consensus: a
+    # baseline change at an original boundary fails the controls with the
+    # specific field/stage/rank detail retained in the summary and evidence.
+    controls_valid = consensus(controls_local_ok and (scope.ok if scope is not None else True))
     if not controls_valid:
         control_records = []
         if not identity_check["passed"]:
@@ -607,8 +681,11 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
             control_records.append(failed_observation_record(
                 context["rank"], "missing_coverage", "failed_control_comparison", 0,
                 uncovered_quality, reference[0], uncovered))
-        control_failure = {"valid": False, "failure": "identity_or_negative_control_failed_on_a_rank",
-                           "identity": identity_check, "wrong_output": wrong_output, "coverage": missing_coverage_rejected}
+        control_failure = {"valid": False,
+                           "failure": ("execution_policy_baseline_violated" if scope is not None and not scope.ok
+                                       else "identity_or_negative_control_failed_on_a_rank"),
+                           "identity": identity_check, "wrong_output": wrong_output, "coverage": missing_coverage_rejected,
+                           **({"execution_policy": scope.summary()} if scope is not None else {})}
         if control_records:
             control_failure["failed_observation_evidence"] = persist_failed_observations(
                 control_records, failed_evidence_destination(failed_evidence_path),
@@ -621,10 +698,10 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
         result = None
     mode("measure")
     for _ in range(request["warmup"]):
-        adapter.reset(state); invoke()
+        reset(state); invoke()
     samples = []
     for _ in range(request["repeats"]):
-        adapter.reset(state)
+        reset(state)
         if invocation_lifetime:
             metrics = measure_once()
         else:
@@ -633,9 +710,12 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
     metric_names = set(samples[0])
     if any(set(sample) != metric_names for sample in samples):
         raise ValueError("metric schema changes across repeated runs")
-    return {"valid": controls_valid,
+    # Late boundaries (warmup/timed repeats) fold into this rank's own verdict
+    # after every rank has completed the same symmetric path.
+    return {"valid": controls_valid and (scope is None or scope.ok),
             "math_policy_initial": policies,
             "controls": {"reset": reset_checks, "identity": identity_check, "identity_covered": identity_covered,
                          "wrong_output_rejected": not wrong_output["passed"], "missing_coverage_rejected": missing_coverage_rejected},
             "samples": samples, **summarize(samples),
+            **({"execution_policy": scope.summary()} if scope is not None else {}),
             "reference": str(reference_path), "models": list(adapter.models(state))}

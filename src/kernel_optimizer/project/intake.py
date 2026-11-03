@@ -12,6 +12,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from kernel_optimizer.project.agents import ProjectAgents
+from kernel_optimizer.project.execution_policy import (
+    INTAKE_INSTRUCTION, ExecutionPolicyContract, contract_text,
+)
 from kernel_optimizer.project.metric_diagnostics import DiagnosticMetric, DESCRIPTION, validate_sources
 from kernel_optimizer.project.request import ProjectRequest
 from kernel_optimizer.project.runtime_config import project_agent_config
@@ -90,6 +93,15 @@ class Description(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class PolicyDescription(Description):
+    """Description under the opt-in execution policy contract.
+
+    Adds only the typed execution_policy declaration; every other field keeps
+    the base contract above, so a disabled intake never sees this schema.
+    """
+    execution_policy: ExecutionPolicyContract | None = None
+
+
 class IntakeProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["ready", "needs_input"]
@@ -97,6 +109,15 @@ class IntakeProposal(BaseModel):
     evidence: dict[str, list[str]]
     assumptions: list[str]
     questions: list[str]
+
+
+class PolicyIntakeProposal(IntakeProposal):
+    """The proposal type validated when project_defaults.execution_policy_contract is on."""
+    description: PolicyDescription | None = None
+
+
+def intake_proposal_type(config):
+    return PolicyIntakeProposal if config.project_defaults.execution_policy_contract else IntakeProposal
 
 
 def repository_files(root):
@@ -128,17 +149,37 @@ def deployment(config):
             "tools": tools, "lease_dir": str(defaults.lease_dir.expanduser().resolve()),
             "profiling": defaults.profiling, "worker_timeout_s": defaults.worker_timeout_s,
             "metric_collectors": metric_catalog(defaults.profiling),
-            "process_group": process_group_capabilities()}
+            "process_group": process_group_capabilities(),
+            **({"execution_policy_contract": True} if defaults.execution_policy_contract else {})}
 
 
 def resolve_request(proposal, source, goal, environment):
     if proposal.status == "needs_input":
         if not proposal.questions:
             raise ValueError("needs_input must identify unresolved task semantics")
+        policy = getattr(proposal.description, "execution_policy", None) if proposal.description is not None else None
+        if policy is not None and policy.status == "unresolved":
+            missing = [q for q in policy.unresolved_questions if q not in proposal.questions]
+            if missing:
+                raise ValueError("unresolved execution_policy questions must also appear in the "
+                                 "proposal questions: " + "; ".join(missing))
         return None
     if proposal.description is None or proposal.questions:
         raise ValueError("ready requires a complete description and no unresolved questions")
     d = proposal.description
+    execution_policy_field = getattr(d, "execution_policy", None)
+    if environment.get("execution_policy_contract"):
+        # The original worker conditions are frozen here, before any authoring
+        # check or control runs, and never inferred from a passing adapter.
+        if execution_policy_field is None:
+            raise ValueError("ready requires description.execution_policy when the execution "
+                             "policy contract is enabled; use needs_input if the original "
+                             "worker conditions cannot be determined")
+        if execution_policy_field.status != "declared":
+            raise ValueError("an unresolved execution_policy requires a needs_input proposal "
+                             "carrying its questions, not a ready description")
+    elif execution_policy_field is not None:
+        raise ValueError("description.execution_policy requires project_defaults.execution_policy_contract")
     if d.entry.partition(":")[0] not in d.files:
         raise ValueError("entry must be included in the selected source files")
     for name in d.files:
@@ -164,6 +205,7 @@ def resolve_request(proposal, source, goal, environment):
         objective=d.objective.model_dump(exclude_none=True, exclude_unset=True),
         workload=d.workload, quality=d.quality.model_dump(exclude_none=True, exclude_unset=True), assets=d.assets,
         warmup=d.warmup, repeats=d.repeats, measurement_lifetime="invocation",
+        execution_policy=execution_policy_field if environment.get("execution_policy_contract") else None,
         devices=environment["devices"][:d.device_count], distributed_backend=d.distributed_backend,
         communication=d.communication, required_observations=d.required_observations, diagnostic_metrics=d.diagnostic_metrics,
         notes=[*d.notes, "One measured invocation: " + d.invocation],
@@ -224,7 +266,8 @@ def prepare_request(config, *, project: str, goal: str, command: str | None, con
                 if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
                     raise ValueError("intake contract repair cannot use changed source bytes")
         try:
-            resolve_request(IntakeProposal.model_validate(retained["proposal"]), source, goal, environment)
+            resolve_request(intake_proposal_type(config).model_validate(retained["proposal"]),
+                            source, goal, environment)
         except ValueError as error:
             repair = {"source": str(repair_from), "error": f"{type(error).__name__}: {error}",
                       "result_sha256": hashlib.sha256((repair_from/"result.json").read_bytes()).hexdigest(),
@@ -239,16 +282,23 @@ def prepare_request(config, *, project: str, goal: str, command: str | None, con
     inputs = {"intent.json": json.dumps(intent, indent=2),
               "repository.json": (root/"repository.json").read_bytes(),
               "deployment.json": json.dumps(environment, indent=2),
-              "intake.schema.json": json.dumps(IntakeProposal.model_json_schema(), indent=2)}
+              "intake.schema.json": json.dumps(intake_proposal_type(config).model_json_schema(), indent=2)}
+    if intake_proposal_type(config) is PolicyIntakeProposal:
+        # Additive inputs of the SAME intake generation; a disabled intake keeps
+        # the exact previous input set and prompt bytes.
+        inputs["execution-policy.schema.json"] = json.dumps(ExecutionPolicyContract.model_json_schema(), indent=2)
+        inputs["execution-policy-contract.md"] = contract_text()
     if repair is not None:
         inputs["previous-intake.json"] = json.dumps(retained["proposal"], indent=2)
     config = project_agent_config(config)
     config.usage.mode = "observe_only"
     def validate(directory):
-        proposed = IntakeProposal.model_validate_json((directory/"intake.json").read_bytes())
+        proposed = intake_proposal_type(config).model_validate_json((directory/"intake.json").read_bytes())
         resolve_request(proposed, source, goal, environment)
     from kernel_optimizer.project.prompt_versions import load_prompt
     prompt = load_prompt(config, "project-intake")
+    if intake_proposal_type(config) is PolicyIntakeProposal:
+        prompt += INTAKE_INSTRUCTION
     generation_options = {"validator": validate}
     if repair is not None:
         generation_options["feedback"] = (
@@ -259,7 +309,7 @@ def prepare_request(config, *, project: str, goal: str, command: str | None, con
     with Runtime(config, log_dir=root) as runtime:
         generated, receipt = ProjectAgents(runtime, store).generate("project-intake", inputs, prompt,
             ("intake.json",), **generation_options)
-    proposal = IntakeProposal.model_validate_json((generated/"intake.json").read_bytes())
+    proposal = intake_proposal_type(config).model_validate_json((generated/"intake.json").read_bytes())
     request = resolve_request(proposal, source, goal, environment)
     result = {"status": proposal.status, "intake": str(root), "proposal": proposal.model_dump(mode="json"),
               "agent": receipt}

@@ -809,6 +809,36 @@ class ProjectDefaults(StrictConfig):
     # value back to "staged" -- the default -- plus the preserved pre-change source hashes
     # restores the exact previous behaviour with no joint code path reachable.
     optimization_mode: Literal["staged", "joint"] = "staged"
+    # v7 opt-in same-session draft diagnostics for the joint optimizer. When
+    # true, an ordinary joint trial additionally delivers a public
+    # optimizer-diagnostics capability description and an additive contract as
+    # ordinary immutable inputs of the SAME optimizer session (no extra agent).
+    # The advertised command runs one original complete-quality evaluate
+    # endpoint on the session's CURRENT saved selection/candidate/proposal
+    # bytes and then, only if every expected rank completed, at most ONE
+    # agent-selected existing resource diagnostic in a fresh worker. It is
+    # authoring evidence only: never publication, current/discovery movement,
+    # collection planning, parameter search, automatic repair or acceptance,
+    # and the formal sampler/quality/paired acceptance path is unchanged.
+    # Default false keeps the exact previous joint inputs and prompt; a
+    # disabled run never sees the command or the contract, and replayed
+    # generation snapshots keep the inputs captured with them.
+    optimizer_diagnostics: bool = False
+    # v7 opt-in execution policy contract. When true, ordinary intake must
+    # structure a typed execution_policy for the four public PyTorch
+    # algorithm-policy booleans (cuDNN deterministic, cuDNN benchmark,
+    # deterministic algorithms, deterministic warn-only) from the source,
+    # launch command and goal, frozen into the ProjectRequest before any
+    # authoring, check or control runs. A request that carries the contract
+    # gets real worker-scope application, boundary observation and entry-state
+    # restoration in project.evaluation.worker_entry, and the additive
+    # contract document reaches the same ordinary intake/evaluator/candidate/
+    # joint-optimizer generations through their existing inputs and generation
+    # snapshots. Default false keeps the exact previous inputs, prompts,
+    # portable request bytes and behaviour; a request without the field is
+    # unchanged even when the flag is on, and replayed snapshots keep only the
+    # inputs captured with them.
+    execution_policy_contract: bool = False
 
 
 class AppConfig(StrictConfig):

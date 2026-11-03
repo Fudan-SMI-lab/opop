@@ -9,6 +9,7 @@ from uuid import uuid4
 from kernel_optimizer.config import AppConfig
 from kernel_optimizer.models.project import ExecutionPlan, GroupRegistry
 from kernel_optimizer.project import evaluator_check
+from kernel_optimizer.project import execution_policy
 from kernel_optimizer.project.agents import ProjectAgents
 from kernel_optimizer.project.prompt_versions import load_prompt
 from kernel_optimizer.project.request import ProjectRequest, ProjectUnderstanding
@@ -69,6 +70,16 @@ class ProjectWorkflow:
         if self.config.project_defaults.evaluator_check:
             inputs["evaluator-check-command.json"] = evaluator_check.capability(self.output)
             inputs["evaluator-check-contract.md"] = evaluator_check.contract_text()
+        # Opt-in execution policy contract: the additive contract document and
+        # the frozen per-task declaration are ordinary immutable inputs of the
+        # SAME evaluator generation, captured by the ordinary generation
+        # snapshot. Delivered only when the request itself carries the frozen
+        # contract, so an old request keeps its exact inputs even with the
+        # flag on, and a disabled run never sees this input or instruction.
+        if request.execution_policy is not None:
+            inputs["execution-policy-contract.md"] = execution_policy.contract_text()
+            inputs["execution-policy.json"] = json.dumps(
+                request.execution_policy.model_dump(mode="json"), indent=2)
         if resume:
             generated = [event.payload for event in store.iter_events() if event.type == "PROJECT_AGENT_FINISHED"
                          and event.payload.get("role") == "project-evaluator"]
@@ -93,6 +104,8 @@ class ProjectWorkflow:
         prompt = load_prompt(self.config, "project-evaluator")
         if self.config.project_defaults.evaluator_check:
             prompt += evaluator_check.AUTHORING_INSTRUCTION
+        if request.execution_policy is not None:
+            prompt += execution_policy.EVALUATOR_INSTRUCTION
         revisions = RevisionStore(store)
 
         # The contract and output validation are shared with the opt-in
