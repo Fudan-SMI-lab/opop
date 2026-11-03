@@ -3,6 +3,18 @@
 本计划取代“继续给已知案例压分”的推进方式。目标是从项目、入口命令和原始目标开始，由框架完成 C1 采集、C2 选择与实现、C3 原完整质量和性能验收。人工不提供候选实现、分组、通信方案、旧失败的具体修复答案或成功起始版本。历史辅助优化保留为历史证据，不计入普通入口成功率。
 
 ## 当前推进：可回滚的联合优化 Agent（2026-11-03 18:58 香港）
+**2026-11-04 00:46:32 香港：新原始 TP 准备失败，保留原结果，不进入 C1 或优化。** `pytorch-tensor-parallel-preparation-20261104` 的 controller756098 以rc2/invalid_evaluator结束。唯一原controls实际运行5.978224s，两个rank758093/758094均exit1并回收；在第一次reset、第一次训练调用之前，生成adapter把 `torch.cuda.set_rng_state(new_state, device)` 写成了 `(device, state["rng_cuda"])`，触发TypeError。observe中也有相同参数顺序错误，但该路径未执行。没有生成质量reference、训练样本、性能结果或候选，不是候选资源API的失败证据。原失败、adapter和请求不改，不追加自动纠错、再生成或重测；本轮预声明的后续C1/joint/独立比较以前置有效controls为条件，现在条件不成立。
+
+还确认一处独立的静态观测缺口：每步records只有iter/seed/input/output/loss/grads/params，AdamW原始step、exp_avg和exp_avg_sq只在窗口末尾记录，缺少每一步完整优化器状态；optimizer参数组标量配置也未观测。末尾raw step Tensor确实保留，不能说它全部丢失，但派生计数使用int(item())，不是不截断的精确整数校验。understanding关于完整逐步状态的文字不能替代实际代码。因此仅修正CUDA调用仍不足以证明满足冻结质量合同。没有执行任何修正来追求通过，也没有重开已关闭的SP或旧模型任务。
+
+本轮真实GLM intake `ses_e5dbfa9a2ffewzlY4lP1C2DJ2i` / `9e93a3d1b381`，6assistant/11tools/142.720s、5输入25360B；evaluator `ses_e5dbd7074ffePbA4DyCoZSjoPz` / `d5aeac0d6f26`，24assistant/28tools/750.437s、5输入26067B；均0合同repair、无feedback/child。总usage1219443包含cache1074176（input87793/output17371/reasoning40103），是provider估计而非账单或全新token。全部39命令、相关返回值、初写/编辑链及最终intake/adapter/understanding已核对；read工具共1188显示行，两条长goal行各只返回2000字符前缀，两个角色随后都用bash读取完整goal。初始reader把该前缀当完整行而断言失败，另一个reader误用model_dump而非实际portable序列化；均只修正reader，初版保留，未重跑实验或读取reference。
+
+Agent自身做了CPU单rank及两rank Gloo探针，后者把device换成CPU并绕过GPU数量guard，未覆盖CUDA RNG恢复；单rank视图原地修改错误两次、world_size=1的偶数检查失败一次均保留。两rank探针有实际断言，但torchrun管道末端grep的退出值不是独立worker退出证明，也不是完整逐步AdamW状态验证。三个shared-TMP探针文件及全部覆盖版本已在服务器保留；sandbox sys.path插入不能作为正常import证明，未观察到sys.modules修改。evaluator tool10读取自己的私有provider正文；审查未输出该正文。未观察到旧候选/历史正文消费或生产覆盖，文件系统并非封闭，不能声称只消费初始输入或绝对不存在其他访问。
+
+实际原始请求按正常resolve_request().portable()精确重建，源文件、goal、初始seed20261104/每步manual_seed(i)、2warmup/7clean/2continuous/300s/120s和事前1e-5/1e-4不变。实际worker的UUID、请求、adapter/entry/source/core与raw rank/receipt完全对应；两份native日志0B，异常保存在rank JSON及receipt。10549保护文件、13模型stat、隔离core5da225…/183与生产1b9bf…/178均未变，GPU空闲。终态审查 `4cea315082c637ecb0a9abe9eeef86bd98105fa1d3ac55e2c7e777a2df392fdc`；native `09801fb213cf942fe9a805defaa251bf97ce020279f25d3374f494d646515df5`；role `7ec9c46f4f95c6d76986f556a9d882d88569f76b4b526c8639cd4d0fa1e29a69`，均在服务器本轮root。最后data可用66396160B/system599990272B，没有清理、模型/源码重测或旧reference重载。
+
+**当前没有运行批次，不设置空闲监听。** watcher68256的真实完成事件已处理，next_root为空。资源API保留已通过的隔离CPU证据，其候选原生使用验证尚未完成；本次无候选执行，不能新增CUDA Graph/NCCL生命周期或收益结论。用户普通自动续接授权仍保留，Goal仍PAUSED；这次失败停止的是该TP实验分支，不是把整体项目标为完成。
+
 **2026-11-04 00:31:23 香港：候选资源接口已通过一次明确修正后的隔离回归，直接进入新的原始 TP 任务。** `framework-candidate-resources-20261103` 于00:11:39以rc2结束，实际原版50项中49通过、1失败，修订版从未执行。失败来自旧joint测试错误地要求SHA包含全部16种十六进制字符；此次合法哈希缺少字符7。原失败、生成物和原隔离副本全部保留，终态审查 `05a3b995367574180ba65dfe149fbe15d5a6221883f188363fd87403f6f56275`，没有把生成成功记作验证成功。
 
 审查后新建 `framework-candidate-resources-review-20261104`，一次性修正通用代码和测试：SHA改为与实际保存的request/discovery字节精确比较；资源队列的空检查与关闭状态在同一锁内转换；保留既有hook移除顺序，资源回调执行后再释放binding引用；evaluator使用通用清理栈保留所有组合绑定的清理错误及显式primary_failure；新测试正确要求既有安装校验抛ValueError，并补并发登记、状态存活、hook顺序及多绑定错误检查。最后一项需要新增修改evaluation的清理栈边界，未改训练/质量/计时/噪声/验收或worker。不是工作负载算法，也没有修改旧候选。第一次修正原版 **50通过/36.30s（wall37.533816s）**，第一次修订 **74通过/36.03s（wall36.977758s）**，各执行一次，无后续修到通过。日志SHA `7d3cafe1d15d675d08c2fbad60f1af90d9f9d58d3066993ab6da383666d50032` / `3ba2e1c24936376c20aea805f551455e4ccefca6922f31cc1e38df5e1b890900`，result `27def9d54f396c77a4da65d023e32d7e1ee044172749d85b542c01b08794e732`。
