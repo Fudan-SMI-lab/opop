@@ -7,13 +7,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from kernel_optimizer.config import AppConfig
-from kernel_optimizer.models.objective import AggregationSpec, ObjectiveSpec, RequiredMetric
-from kernel_optimizer.models.project import ExecutionPlan, GroupRegistry, ProjectContract
+from kernel_optimizer.models.project import ExecutionPlan, GroupRegistry
+from kernel_optimizer.project import evaluator_check
 from kernel_optimizer.project.agents import ProjectAgents
 from kernel_optimizer.project.prompt_versions import load_prompt
 from kernel_optimizer.project.request import ProjectRequest, ProjectUnderstanding
 from kernel_optimizer.project.transactions import RevisionStore
-from kernel_optimizer.runtime.execution import ExecutionRequest, LocalExecutor, write_json
+from kernel_optimizer.runtime.execution import LocalExecutor, write_json
 from kernel_optimizer.store.run_store import RunStore
 from kernel_optimizer.wiring import Runtime
 
@@ -60,6 +60,15 @@ class ProjectWorkflow:
         inputs = {"request.json": json.dumps(request.portable(), indent=2),
                   "understanding.schema.json": json.dumps(ProjectUnderstanding.model_json_schema(), indent=2)}
         inputs.update({"source/"+name: content for name, content in sources.items()})
+        # Opt-in evaluator authoring check: the public command and additive
+        # contract are ordinary immutable inputs of the SAME project-evaluator
+        # generation, not an extra agent or runtime step. Default
+        # off keeps the exact previous input set; a replayed generation
+        # snapshot keeps the inputs captured with it instead of silently
+        # gaining today's capability, and frozen evidence is never replaced.
+        if self.config.project_defaults.evaluator_check:
+            inputs["evaluator-check-command.json"] = evaluator_check.capability(self.output)
+            inputs["evaluator-check-contract.md"] = evaluator_check.contract_text()
         if resume:
             generated = [event.payload for event in store.iter_events() if event.type == "PROJECT_AGENT_FINISHED"
                          and event.payload.get("role") == "project-evaluator"]
@@ -82,28 +91,17 @@ class ProjectWorkflow:
             if recheck and (pending is None or not previous.exists() or not (self.output/"evaluator-output.json").exists()):
                 raise ValueError("recheck requires retained evaluator outputs and a failed preparation record")
         prompt = load_prompt(self.config, "project-evaluator")
+        if self.config.project_defaults.evaluator_check:
+            prompt += evaluator_check.AUTHORING_INSTRUCTION
         revisions = RevisionStore(store)
 
+        # The contract and output validation are shared with the opt-in
+        # evaluator authoring check so the two paths cannot diverge.
         def make_contract(understanding):
-            objective = ObjectiveSpec(name=request.objective["name"], unit=request.objective["unit"],
-                direction=request.objective["direction"], required_metrics=(RequiredMetric(name=request.objective["name"], unit=request.objective["unit"]),),
-                aggregation=AggregationSpec(kind="sum"), improvement_threshold=float(request.objective.get("improvement_threshold", 0)))
-            return ProjectContract(id="task", goal=request.goal, objective=objective,
-                workload=request.workload, quality=request.quality, completion=understanding["completion"],
-                invariants=tuple(understanding["invariants"]), state_protocol=understanding["state_protocol"],
-                frozen_files=("opop_adapter.py", "opop_evaluate.py"), world_size=len(request.devices) if request.distributed_backend else 1)
+            return evaluator_check.build_contract(request, understanding)
 
         def validate_outputs(directory):
-            understanding = ProjectUnderstanding.model_validate_json(
-                (directory/"understanding.json").read_bytes()).model_dump()
-            for field in ("objective", "workload", "quality"):
-                if understanding.get(field) != getattr(request, field):
-                    raise ValueError(f"Agent changed frozen {field}")
-            for field in ("completion", "state_protocol", "invariants", "missing_information"):
-                if field not in understanding:
-                    raise ValueError(f"understanding.json omitted {field}")
-            make_contract(understanding)
-            compile((directory/"adapter.py").read_bytes(), "adapter.py", "exec")
+            evaluator_check.validate_saved_outputs(request, directory)
 
         with Runtime(self.config, log_dir=self.output) as runtime:
             agents = ProjectAgents(runtime, store)
@@ -142,20 +140,13 @@ class ProjectWorkflow:
                     raise ValueError("readiness role changed the frozen request")
             contract = make_contract(understanding)
             attempt = self.output/"preparation"/uuid4().hex[:12]
-            source = attempt/"source"; source.mkdir(parents=True)
-            for name, content in sources.items():
-                path = source/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(content)
+            source = attempt/"source"
+            evaluator_check.stage_source_snapshot(sources, adapter_bytes, source)
             adapter = source/"opop_adapter.py"
-            adapter.write_bytes(adapter_bytes)
-            (source/"opop_evaluate.py").write_text("from kernel_optimizer.project.evaluation import worker_entry as run\n")
-            revision = revisions.initialize(source, [*sources, "opop_adapter.py", "opop_evaluate.py"], contract,
+            revision = revisions.initialize(source, evaluator_check.controls_files(sources), contract,
                 ExecutionPlan(id="undiscovered"), GroupRegistry(id="undiscovered", plan_id="undiscovered"), publish=False)
             materialized = revisions.materialize(revision, attempt/"reference-source")
-            evaluation = LocalExecutor().run(ExecutionRequest(entry=materialized/"opop_evaluate.py", cwd=materialized,
-                devices=request.devices, distributed_backend=request.distributed_backend, output=attempt/"controls",
-                lease_dir=request.lease_dir, worker_timeout_s=request.worker_timeout_s,
-                wait_for_devices=True,
-                parameters={"adapter": str(materialized/"opop_adapter.py"), "request": request.portable(), "action": "controls"}))
+            evaluation = LocalExecutor().run(evaluator_check.controls_execution(request, materialized, attempt/"controls"))
             valid = evaluation["status"] == "passed" and all(r["result"]["valid"] for r in evaluation["ranks"])
             prepared = {"schema_version": "project-prepared.v2", "status": "prepared" if valid else "invalid_evaluator",
                 "revision": revision.id, "contract_ref": revision.contract_ref, "agent": agent_receipt,

@@ -780,6 +780,17 @@ class ProjectDefaults(StrictConfig):
     profiling: dict[str, Any] = Field(default_factory=dict)
     prompt_versions: dict[Literal["project-intake", "project-evaluator", "project-readiness", "selection", "candidate", "optimizer"], str] = Field(default_factory=dict)
     candidate_check: bool = False
+    # v7 opt-in evaluator authoring check. When true, ordinary project-evaluator
+    # preparation additionally receives a public evaluator-check command and an
+    # additive contract as ordinary immutable inputs of the SAME agent session.
+    # The command runs one real original-controls endpoint through the actual
+    # LocalExecutor, the request's leased devices and
+    # project.evaluation.worker_entry, and its result is evidence for that
+    # session only: no publication, no regeneration loop, no collector, no new
+    # role and no change to the independent original controls that preparation
+    # still runs after generation. Default false keeps the exact previous input
+    # set and behaviour; a disabled run never sees the command or the contract.
+    evaluator_check: bool = False
     communication_evidence: Literal["structured", "raw"] = "structured"
     worker_timeout_s: float | None = 600.0
     # v7 joint optimization mode. "staged" (the default and the previous behaviour) keeps the
