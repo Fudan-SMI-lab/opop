@@ -3,6 +3,16 @@
 本计划取代“继续给已知案例压分”的推进方式。目标是从项目、入口命令和原始目标开始，由框架完成 C1 采集、C2 选择与实现、C3 原完整质量和性能验收。人工不提供候选实现、分组、通信方案、旧失败的具体修复答案或成功起始版本。历史辅助优化保留为历史证据，不计入普通入口成功率。
 
 ## 当前推进：可回滚的联合优化 Agent（2026-11-03 18:58 香港）
+**06:38:51 香港实际启动更新：** canonical revision controller **793118** 已执行固定测试命令，唯一完成监听 **70500**；launch数据可用50638848B、系统265482240B。等待本批真实完成事件后审查，没有中途读取测试进度或重复审计。下文“接下来首次执行”现已启动，结果尚未审查。
+
+**2026-11-04 香港：更正运行策略测试状态；修订功能此前实际未执行。** 第一批 `framework-execution-policy-review-20261104` 原版固定八文件 **65pass/17fail，17.41s，外层18.497160s**，修订测试未启动。全部17项失败来自既有 evaluator-check 测试：故意篡改测试直接写入共享CAS硬链接，使后续相同源文件引用内容从 `8c201614…` 变成 `62884578…`，冻结哈希检查正确拒绝。原始缓存、失败、日志/XML保留，未修夹具、恢复缓存或重跑原版。结果SHA `a87101dfc355d0ce1fc1c2de10bb16c1d2a319b964fb7e4d36079704384ee1ce`；原生审查 `1127eaeaf9e828397c815a7b3fa81cdd98cc010415cb056a8ce4f3c466e3a457`。17976保护项、13模型stat与旧core保持一致。该批三个真实CPU worker 792404/792411/792414退出0并回收；一个公开evaluator-check、两个既有生命周期测试。三份新reference各经reference_store完整加载一次，分别两步float32[4]的1..4、两份两步float32[2]的2..3；没有执行新策略API或双进程Gloo测试，不能当作新功能通过。
+
+随后 `framework-execution-policy-first-revision-20261104` controller792841在22:30:23.579791Z启动，**rc4、0tests、0.415433s**：找不到新测试文件。原因是我编排传输时用Windows反斜杠相对路径，Linux将其当作根目录下的字面文件名；九份文件虽存在且字节哈希正确，却未替换规范源码路径，实际导入仍为旧 **d05/187**。这属于本次编排错误，不是功能测试失败；第二批结果 `daf813c9ed52561735c79bc75e91a4dcfbb6ae1c8772ef0a5510306ec21e1171`、94B日志、错误落盘文件全部保留。原先“修订版已进入测试”的表述不能作为实际执行证据。
+
+现已在新root `/root/v7-system-work/framework-execution-policy-canonical-revision-20261104` **仅纠正路径映射**：从冻结原版复制5128543B小型src/tests/pyproject，九个既有审查文件字节完全不变；明确允许路径、完整目录清单及普通PYTHONPATH导入路径均核对。实际新core为 **e429819a360f6dae23f621feae0e78c4f3e77f2d216b9dfdaa9340e4bdcfe5aa/189**，config与execution_policy均实际导入新root；protocol **ffc3ced43cc78c060d2d51f82987faed9026e71e4bdef512ca0f713791422688**，20388保护项、13模型stat。接下来是该规范源码**首次**执行相同八文件加新测试，单次600s；不改代码/测试以消除失败，不重跑原版或旧工作负载。新输出自有空缓存不覆盖原损坏证据；同一未改测试可能再次导致缓存失败，届时照实保留。旧diagnostics snapshot夹具失败仍未修、未重测。
+
+此次准备时DATA可用50642944B、SYSTEM276307968B，两GPU空；预测4MiB DATA+64MiB SYSTEM包含一份小源码副本和固定CPU测试，不是上限、保证或API预算。没有新Agent、GPU任务或生产应用。生产1b9/178、旧d05/187、v6/usedMD和四个既有dirty CRLF提示文件不动；主线仍围绕完整任务资源协调收益，CPU证据不代替性能收益。Goal保持PAUSED，完成事件再审查新证据。
+
 
 **2026-11-04 06:21:36 香港：运行策略代码已进入独立副本的首次固定回归。** 新 root `/root/v7-system-work/framework-execution-policy-review-20261104`，controller **792393**，protocol **0eed654004b8cf6c0881db31f123673f231bb701c28fbbfd2c0bdb38442c74a1**。原版固定八个测试文件一次，修订版同八个加新测试一次，各600s；结果待完成事件审查，不能提前称通过。没有重启生成 Agent、原开发 helper 或已关闭工作负载。生产1b9/178、原隔离d05/187及四个既有dirty CRLF提示文件未修改。原隔离版此前无关的diagnostics snapshot测试失败仍未修复、未重测。
 
