@@ -151,6 +151,70 @@ def corrupt(value: Any) -> Any:
     return result
 
 
+FAILED_OBSERVATION_FORMAT = "opop.failed-observation-evidence.v1"
+
+
+def retained_observation(value: Any) -> dict:
+    """Lossless evidence copy of an already-produced observation.
+
+    An unsupported tree stays honestly described instead of being fabricated,
+    rounded or silently replaced by a later value; the comparison verdict never
+    depends on this copy.
+    """
+    try:
+        return {"retained": True, "observation": snapshot(value)}
+    except TypeError as exc:
+        return {"retained": False, "reason": f"complete observation not retained: {exc}"}
+
+
+def failed_observation_record(rank: int, phase: str, kind: str, step: int,
+                              comparison: dict, expected: Any, actual: Any) -> dict:
+    """Pair one failed comparison with its expected reference and actual observation."""
+    return {"rank": rank, "phase": phase, "kind": kind, "continuous_step": step,
+            "comparison": comparison, "expected_reference": retained_observation(expected),
+            "actual_observation": retained_observation(actual)}
+
+
+def failed_evidence_destination(base: Path) -> Path:
+    """Never overwrite an earlier reference or evidence artifact."""
+    candidate, ordinal = base, 0
+    while candidate.exists():
+        ordinal += 1
+        candidate = base.with_name(f"{base.stem}-{ordinal}{base.suffix}")
+    return candidate
+
+
+def persist_failed_observations(records: list, path: Path, *, rank: int, reference_path: Path) -> dict:
+    """Publish complete failed-comparison observations through the lossless store.
+
+    The summary carries explicit artifact provenance instead of tensor or text
+    bodies. A retention fault surfaces in the provenance instead of raising past
+    an already-failed comparison: persistence can never turn a failed comparison
+    into success, and failure, process completion, quality validity and
+    acceptance stay separate. A saved artifact is review evidence only, not a
+    new execution, a quality pass, performance acceptance or a causal diagnosis.
+    """
+    from kernel_optimizer.project.reference_store import save_reference
+    provenance = {"artifact": str(path), "saved": False, "rank": rank,
+                  "expected_reference": str(reference_path),
+                  "records": [{"phase": record["phase"], "kind": record["kind"],
+                               "continuous_step": record["continuous_step"],
+                               "actual_retained": record["actual_observation"]["retained"]}
+                              for record in records],
+                  "scope": "review evidence only: complete already-produced failed-comparison "
+                           "observations, not a new execution, quality pass, performance "
+                           "acceptance or causal diagnosis"}
+    try:
+        save_reference({"schema": FAILED_OBSERVATION_FORMAT, "records": records}, path)
+    except Exception as exc:
+        # Chosen error behavior: keep the failed verdict and report the retention
+        # fault instead of crashing the worker or masking the comparison failure.
+        provenance["persistence_error"] = f"{type(exc).__name__}: {exc}"
+        return provenance
+    provenance["saved"] = True
+    return provenance
+
+
 def worker_entry(context: dict) -> dict:
     if context["parameters"].get("action") != "candidate_diagnostics":
         return _worker_entry(context)
@@ -240,6 +304,11 @@ def _evaluate_entry(context: dict, resources: ExitStack, *, candidate_trace=None
         candidate_trace.phase = "run"
     quality = request["quality"]
     reference_path = Path(parameters.get("reference_dir", context["output"])) / f"reference-rank-{context['rank']}.pt"
+    # A borrowed expected reference keeps its directory an input. Newly
+    # produced failed-observation evidence, with its local tensor-objects
+    # support directory, belongs to this execution's own output; the same
+    # output remains the destination when no reference is borrowed.
+    failed_evidence_path = Path(context["output"]) / f"failed-observations-rank-{context['rank']}.pt"
 
     def mode(name):
         if callable(getattr(adapter, "set_mode", None)):
@@ -421,11 +490,21 @@ def _evaluate_entry(context: dict, resources: ExitStack, *, candidate_trace=None
         reference = load_reference(reference_path)
         adapter.reset(state)
         checks = []
+        failed_records = []
         for index in range(request["continuous_steps"]):
             result, _ = invoke(track=True)
-            checks.append({"continuous_step": index, **compare(adapter.observe(state, result), reference[index], quality)})
+            observed = adapter.observe(state, result)
+            check = compare(observed, reference[index], quality)
+            checks.append({"continuous_step": index, **check})
+            if not check["passed"]:
+                # Copy at observation time so a later invocation cannot turn
+                # this evidence into a later value; review evidence only.
+                failed_records.append(failed_observation_record(
+                    context["rank"], "evaluate", "failed_quality_comparison", index,
+                    check, reference[index], observed))
+        observed = None
         coverage = {bundle["id"]: {"counts": dict(binding.counts), "fallbacks": dict(binding.fallbacks),
-                                  "required": bundle["expected_calls"], **binding.path_telemetry()} for bundle, binding in bindings}
+                                   "required": bundle["expected_calls"], **binding.path_telemetry()} for bundle, binding in bindings}
         covered = all(set(bundle["expected_calls"]) <= set(binding.counts) for bundle, binding in bindings)
         unchanged = policies == math_policy_snapshot()
         valid = consensus(all(check["passed"] for check in checks) and covered and unchanged)
@@ -445,14 +524,19 @@ def _evaluate_entry(context: dict, resources: ExitStack, *, candidate_trace=None
                 else:
                     _, metrics = invoke()
                     samples.append(metrics)
-        return {"valid": valid, "checks": checks, "coverage": coverage, "math_policy_unchanged": unchanged,
-                "math_policy_initial": policies,
-                "setup": setup,
-                "samples": samples, **(summarize(samples) if samples else {"metrics": {}}),
-                **({"diagnostic_ablation": {"options": ablation, "scope":
-                    "Quality-checked diagnostic; no candidate acceptance. Passthrough omits candidate build and computation; measures site binding, not a deployable candidate."}}
-                   if action == "binding_ablation" else {}),
-                "bundle_hashes": context.get("revision", {}).get("bundle_hashes", {})}
+        evaluation_result = {"valid": valid, "checks": checks, "coverage": coverage, "math_policy_unchanged": unchanged,
+                             "math_policy_initial": policies,
+                             "setup": setup,
+                             "samples": samples, **(summarize(samples) if samples else {"metrics": {}}),
+                             **({"diagnostic_ablation": {"options": ablation, "scope":
+                                 "Quality-checked diagnostic; no candidate acceptance. Passthrough omits candidate build and computation; measures site binding, not a deployable candidate."}}
+                                if action == "binding_ablation" else {}),
+                             "bundle_hashes": context.get("revision", {}).get("bundle_hashes", {})}
+        if failed_records:
+            evaluation_result["failed_observation_evidence"] = persist_failed_observations(
+                failed_records, failed_evidence_destination(failed_evidence_path),
+                rank=context["rank"], reference_path=reference_path)
+        return evaluation_result
     if action != "controls":
         raise ValueError(f"unsupported evaluator action: {action}")
     adapter.reset(state)
@@ -464,11 +548,26 @@ def _evaluate_entry(context: dict, resources: ExitStack, *, candidate_trace=None
     save_reference(reference, reference_path)
     adapter.reset(state)
     reset_checks = []
+    reset_records = []
     for index in range(request["continuous_steps"]):
         result, _ = invoke()
-        reset_checks.append(compare(adapter.observe(state, result), reference[index], quality))
+        observed = adapter.observe(state, result)
+        check = compare(observed, reference[index], quality)
+        reset_checks.append(check)
+        if not check["passed"]:
+            # Copy at observation time so a later invocation cannot turn this
+            # evidence into a later value; review evidence only.
+            reset_records.append(failed_observation_record(
+                context["rank"], "reset", "failed_control_comparison", index,
+                check, reference[index], observed))
+    observed = None
     if not consensus(all(check["passed"] for check in reset_checks)):
-        return {"valid": False, "failure": "state_reset_or_reference_instability", "checks": reset_checks}
+        reset_failure = {"valid": False, "failure": "state_reset_or_reference_instability", "checks": reset_checks}
+        if reset_records:
+            reset_failure["failed_observation_evidence"] = persist_failed_observations(
+                reset_records, failed_evidence_destination(failed_evidence_path),
+                rank=context["rank"], reference_path=reference_path)
+        return reset_failure
     original = adapter.run
     calls = 0
     def identity(state):
@@ -480,18 +579,43 @@ def _evaluate_entry(context: dict, resources: ExitStack, *, candidate_trace=None
     result, _ = invoke()
     observed = snapshot(adapter.observe(state, result))
     identity_check = compare(observed, reference[0], quality)
-    wrong_output = compare(corrupt(observed), reference[0], quality)
+    wrong_observation = corrupt(observed)
+    wrong_output = compare(wrong_observation, reference[0], quality)
     identity_covered = calls > 0
     adapter.run = original
     calls = 0
     adapter.reset(state)
     result, _ = invoke()
-    uncovered_quality = compare(adapter.observe(state, result), reference[0], quality)
+    uncovered = adapter.observe(state, result)
+    uncovered_quality = compare(uncovered, reference[0], quality)
     missing_coverage_rejected = calls == 0 and uncovered_quality["passed"]
     controls_valid = consensus(identity_check["passed"] and identity_covered and not wrong_output["passed"] and missing_coverage_rejected)
     if not controls_valid:
-        return {"valid": False, "failure": "identity_or_negative_control_failed_on_a_rank",
-                "identity": identity_check, "wrong_output": wrong_output, "coverage": missing_coverage_rejected}
+        control_records = []
+        if not identity_check["passed"]:
+            control_records.append(failed_observation_record(
+                context["rank"], "identity", "failed_control_comparison", 0,
+                identity_check, reference[0], observed))
+        if wrong_output["passed"]:
+            # The negative control was expected to be rejected; keep what was
+            # actually compared, marked as a mismatch rather than a failed control.
+            control_records.append(failed_observation_record(
+                context["rank"], "negative_control", "expected_negative_control_mismatch", 0,
+                wrong_output, reference[0], wrong_observation))
+        if not uncovered_quality["passed"]:
+            control_records.append(failed_observation_record(
+                context["rank"], "missing_coverage", "failed_control_comparison", 0,
+                uncovered_quality, reference[0], uncovered))
+        control_failure = {"valid": False, "failure": "identity_or_negative_control_failed_on_a_rank",
+                           "identity": identity_check, "wrong_output": wrong_output, "coverage": missing_coverage_rejected}
+        if control_records:
+            control_failure["failed_observation_evidence"] = persist_failed_observations(
+                control_records, failed_evidence_destination(failed_evidence_path),
+                rank=context["rank"], reference_path=reference_path)
+        return control_failure
+    observed = None
+    wrong_observation = None
+    uncovered = None
     if invocation_lifetime:
         result = None
     mode("measure")
