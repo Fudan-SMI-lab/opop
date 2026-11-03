@@ -1,0 +1,35 @@
+你是框架实现 Agent。本任务实现一个可关闭的通用能力，让正在编写候选的同一个 joint optimizer 能直接观察当前草稿的真实资源行为，以改进调度与资源协同。交付可执行框架代码，不新增报告角色、工作负载优化算法、手工分组或collector。你自行从提供的真实源码推导实现和测试；evidence.json只给出已发生的通用边界，不包含旧候选或修复答案。
+
+优化原则：通信收益不要求字节数或collective次数下降。空闲计算/通信/CPU/内存资源可以交换成本以缩短瓶颈与关键路径；同步、提交、融合、重叠、复制和资源占用都可能参与。利用率用于定位，不要求所有资源满载。实际收益仍由完整任务的质量和原paired测量独立判定；诊断受扰耗时不能当作可回收收益或机制独立因果份额。
+
+当前 joint optimizer 在一个生成会话内选择范围并写 selection.json/candidate.py/proposal.json，公开 optimizer-check 只有quality与paired。正式评估之后 resource_feedback 才执行当前候选profile和另一个planner选出的collector；这些结果来不及影响已结束的作者会话。新增能力必须缩短这条反馈链，而非增添自动报告、全套collector、第二Agent或优化轮。
+
+输出必须是这些实际文件（路径从你的输出目录起算）：
+- src/kernel_optimizer/config.py
+- src/kernel_optimizer/project/joint_optimizer.py
+- src/kernel_optimizer/project/optimizer_diagnostics.py
+- src/kernel_optimizer/project/optimizer_diagnostics_contract.md
+- tests/test_v7_optimizer_diagnostics.py
+- change.json
+
+只允许修改这些文件。未改动部分保留，旧used role MD、binding/resource合同、v6、原optimizer-check质量/paired行为、正式sampler/quality/noise/coverage/acceptance、worker/collector实现都不修改。change.json含summary/reasoning/compatibility/tests/limitations/rollback六个非空字符串。你不能修改生产、输入、基线、其他checkout或已有结果。
+
+实现一个默认false的 project_defaults.optimizer_diagnostics。开启时，在正常joint_optimizer生成输入中添加公开能力描述和独立附加合同，交给同一个optimizer，无额外Agent。原v7_joint.md已被使用，不得改写；默认关闭时原输入和prompt不新增内容。新增输入走现有immutable generation snapshot，旧snapshot重放不能偷偷注入新合同。能力命令通过当前选定框架root的正常bootstrap执行，当前candidate cwd不变；不包含provider配置、密钥或历史。命令固定context内容哈希，context冻结原parent/request/discovery/eligible scopes+groups及诊断目录边界。
+
+公开CLI针对CURRENT保存的selection/candidate/proposal和精确参数，不复用旧草稿或最近一次检查。一个显式调用最多执行：一次完整evaluate质量前置，通过后一次Agent明确选择的现有资源诊断worker。两者串行、独立fresh worker、同一冻结精确candidate revision/参数/父版本/设备/原请求与借用controls。第一次质量失败、缺rank、进程失败或不完整receipt就保存结果并停止；不得运行诊断、自动修复或重试。每次调用有自己的不可变目录、完整初始草稿字节与hash。质量有效不等于诊断可用，更不等于接受；诊断失败/不可用可以与前置quality=true共存，不能把这种调用误报为全成功。
+
+诊断由调用Agent从真实现有能力目录自主选择，不由本任务指定工作负载或collector。复用已有Torch profile和现有collector，不实现新collector/trace/normalizer/猜测的依赖。目录如实说明哪些可在一个真实workload endpoint中获得、工具/硬件可用性需要实际验证、哪些现有collector本质需要多个endpoint或不是当前候选工作负载，因此不适用这次有界能力。一次调用只允许一个诊断选择，不运行collection-planner，不自动执行完整C1或fallback collector。执行边界必须在第二个诊断execute发生前拒绝它：已有插件或Nsys counter fallback不能暗中增加worker次数；拒绝后保留已有worker与错误，不覆盖或伪造成功。不能为了这个能力改源request、打开新counter选项、放宽quality或强制关闭实际请求功能；不支持的组合明确返回不支持。冻结请求已有工具/collector配置保持，禁止任意导入用户新增plugin来绕过目录和endpoint界限。
+
+实现可选择的现有诊断路径时，使用实际ProjectSearch/RevisionStore/materialization/LocalExecutor/evaluation入口和原租约。禁止调用会移动当前plan/registry/discovery的 discover()、会启动另一个planner的 resource_feedback()，或把新诊断写进普通latest-feedback/current。普通正式评估路径不改变。允许现有正常不可变stage，但永远accepted=false/published=false、当前指针不动；不运行参数搜索、paired验收、模型生成或自动恢复。前置evaluate照原完整quality/连续状态/计时/原reference执行，不能自制quality判定或减少warmup/repeats。
+
+必须保留完整端点ledger、顺序、actual requests/raw ranks/receipt/error/traceback/logs。明确校验预期rank集合、rank状态与exit、完整实际receipt、执行框架身份，以及当前草稿/冻结parent/request/discovery/controls与结果的关联，不能只信顶层status或all([])。保存同一批精确字节的before/after校验，包含发生失败时；不要声称hash等于FS隔离。公共stdout可加return-only result_path，持久结果与序列化FINISHED应一致，恰好一个START和一个FINISH（若复用已有quality check，其内部事件单独如实保留）。缺草稿、上下文篡改、陈旧parent、越权scope、未知collector、非法参数要留下可检查错误，且无意外worker启动。实际走到的端点和所有错误不能因后续解析失败丢失。
+
+结果返回完整原始证据路径及小而有用的索引，不把大型trace全部塞入摘要，不截掉真正样本/错误/unknown。Torch路径使用既有真实关联/normalization/跨rank处理并保留raw；其他路径保留现有collector完整返回/原文件/实际receipt。每个文件都给出实际路径与SHA、来源revision/code/request/core及扰动解释，不凭kernel名字/时间顺序猜逻辑collective、payload、owner或跨rank身份。Graph缺metadata保持unknown/unmatched，空events不证明正确路径或无错误；CPU提交界不等于GPU ready，重叠时长不等于关键路径收益。现有原parent证据只作为带原来源的已存索引，不再运行parent/profile/controls。当前诊断与旧parent受扰窗口不能直接相减充作性能收益。完整paired收益仍由已有独立路径得到。
+
+合同明确此能力用于下一次有具体信息需求的作者决策，既不要求必须调用，也不增加自动轮数/模型token/API额度。Agent可以根据观测自主调整调度，但不能改目标、质量、任务或reference。一次调用的两端点界限是可审查的执行范围，不是整个会话API cap。不要在产品合同暴露开发内部审查流程或虚构限制。
+
+测试要求：新增聚焦行为测试，不镜像实现。验证默认off/显式on及immutable输入、context pin、动态草稿冻结、完整rank/exit验证、质量失败只一个endpoint、诊断成功最多第二endpoint、第二诊断尝试在启动前拒绝、不可用工具/受限collector/异常都保留证据、没有planner/新Agent/发布/当前或普通discovery/latest-feedback改写、原quality与paired模式不变。至少一个真正的公开CLI CPU小fixture通过正常LocalExecutor执行真实完整quality和真实单endpoint现有诊断，读取真实文件证明顺序/来源和结果；不把受控Executor/collector双重替身当成该项原生执行。你自行推导微小CPU fixture，禁止把旧模型/候选/失败夹具复制进来。测试本身可以使用适当的controlled doubles覆盖拒绝/错误边界，必须明确它们并保留真实CLI用例。原controls只用于该测试新fixture前置，不是外层旧项目重跑。不要写需要GPU/模型/安装/网络的测试。
+
+本次生成期间：只读给定通用源码/安装库及自己的输出，允许纯CPU语法/静态API检查。禁止pytest/worker/PG/GPU/完整CLI或集成运行、nested Agent、包/仓库/源码副本、overlay/PYTHONPATH/sys.path/sys.modules绕行、私有provider/history读取、删除证据、下载/安装、生产或旧checkout改写。不要用mock整套运行的成功声称原生验证。不要复制到共享TMP修import；正常环境由controller提供。外层会在两个预先冻结的小src/tests checkout上依次执行原八文件一次、修订相同八文件加新测试一次（各600秒）；首个外层失败保存，不自动再生成/修复/重测。输入与两个checkout在应用允许输出前都核对不可变性。生成仅允许普通语法/输出合同repair，不允许外层执行失败后修到通过。
+
+最终只返回六个输出的路径。说明实际完成的实现、未执行的外层测试及真实限制，不能声称CUDA/NCCL/Graph或收益已证明。实际代码与外层结果经审查支持后，会把能力用于新的普通真实优化任务；不另造独立集成角色、不重开已关闭的候选或性能实验。
