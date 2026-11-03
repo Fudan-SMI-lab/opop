@@ -218,6 +218,11 @@ class ProjectSearch:
     def trial(self, *, allowed_scopes=("group", "joint", "region", "execution_plan"), feedback=None,
               leaf_groups_only=False, selection_strategy="agent", feedback_view="full"):
         try:
+            if self.config.project_defaults.optimization_mode == "joint":
+                from kernel_optimizer.project.joint_optimizer import joint_trial
+                return joint_trial(self, allowed_scopes=allowed_scopes, feedback=feedback,
+                    leaf_groups_only=leaf_groups_only, selection_strategy=selection_strategy,
+                    feedback_view=feedback_view)
             return self._trial(allowed_scopes=allowed_scopes, feedback=feedback,
                 leaf_groups_only=leaf_groups_only, selection_strategy=selection_strategy, feedback_view=feedback_view)
         except Exception as exc:
@@ -227,24 +232,8 @@ class ProjectSearch:
             self.store.append("PROJECT_TRIAL_FAILED", failure)
             raise
 
-    def _trial(self, *, allowed_scopes, feedback, leaf_groups_only=False, selection_strategy="agent", feedback_view="full"):
-        discovery = self.current_discovery()
-        parent = self.revisions.current()
-        contract = self.revisions.load(parent.contract_ref, ProjectContract)
-        call_lookup = {c["id"]: c for c in discovery["calls"]}
-        group_lookup = {g["id"]: g for g in discovery["groups"]}
-        from kernel_optimizer.project.experiment_policy import eligible_groups, check_selection, local_time_selection
-        from kernel_optimizer.project.experiment_policy import feedback_view as view_feedback
-        leaf_groups_only = leaf_groups_only or selection_strategy == "local_time"
-        eligible = eligible_groups(discovery, leaf_only=leaf_groups_only)
-        if not eligible:
-            raise ValueError("no eligible groups for this experiment policy")
-        if selection_strategy not in {"agent", "local_time"} or feedback_view not in {"full", "project"}:
-            raise ValueError("unknown experiment selection or feedback policy")
-        if selection_strategy == "local_time" and "group" not in allowed_scopes:
-            raise ValueError("local_time comparison requires group scope")
-        policy = {"allowed_scopes": allowed_scopes, "leaf_groups_only": leaf_groups_only,
-                  "selection_strategy": selection_strategy, "feedback_view": feedback_view}
+    def trial_inputs(self, *, discovery, parent, contract, policy, eligible, feedback):
+        """Ordinary evidence/source/contract/feedback inputs shared by staged and joint trials."""
         sources = {f.path: self.store.get_artifact(f.content_ref) for f in parent.files}
         from kernel_optimizer.project.observation_artifacts import artifacts, feedback_artifacts, ownership
         observation_files, observation_index = artifacts(discovery.get("extra_collectors"), "observations/current")
@@ -253,7 +242,7 @@ class ProjectSearch:
                   "project.json": json.dumps({"current_revision": parent.id, "contract": contract.model_dump(mode="json"),
                       "original_reference_revision": self.prepared["revision"],
                       "original_baseline": [{"rank": r["rank"], "metrics": r["result"]["metrics"],
-                                             "diagnostics": r["result"].get("diagnostics")} for r in self.prepared["evaluation"]["ranks"]],
+                                              "diagnostics": r["result"].get("diagnostics")} for r in self.prepared["evaluation"]["ranks"]],
                       "profiled_wall_ms": discovery.get("profiled_wall_ms"),
                       "measurement_policy": "Original baseline belongs to its immutable reference. Discovery uses intrusive hooks and is separate from clean timing and plain diagnostic objective samples. Profiled rank skew and kernel time can be heavily perturbed; they are not project J or wire time."}, indent=2),
                   "selection.schema.json": json.dumps(Selection.model_json_schema(), indent=2),
@@ -276,6 +265,28 @@ class ProjectSearch:
         common.update({"source/"+name: data for name, data in sources.items()})
         from kernel_optimizer.project.feedback import candidate_artifacts
         common.update(candidate_artifacts(feedback, self.store))
+        return common, feedback
+
+    def _trial(self, *, allowed_scopes, feedback, leaf_groups_only=False, selection_strategy="agent", feedback_view="full"):
+        discovery = self.current_discovery()
+        parent = self.revisions.current()
+        contract = self.revisions.load(parent.contract_ref, ProjectContract)
+        call_lookup = {c["id"]: c for c in discovery["calls"]}
+        group_lookup = {g["id"]: g for g in discovery["groups"]}
+        from kernel_optimizer.project.experiment_policy import eligible_groups, check_selection, local_time_selection
+        from kernel_optimizer.project.experiment_policy import feedback_view as view_feedback
+        leaf_groups_only = leaf_groups_only or selection_strategy == "local_time"
+        eligible = eligible_groups(discovery, leaf_only=leaf_groups_only)
+        if not eligible:
+            raise ValueError("no eligible groups for this experiment policy")
+        if selection_strategy not in {"agent", "local_time"} or feedback_view not in {"full", "project"}:
+            raise ValueError("unknown experiment selection or feedback policy")
+        if selection_strategy == "local_time" and "group" not in allowed_scopes:
+            raise ValueError("local_time comparison requires group scope")
+        policy = {"allowed_scopes": allowed_scopes, "leaf_groups_only": leaf_groups_only,
+                  "selection_strategy": selection_strategy, "feedback_view": feedback_view}
+        common, feedback = self.trial_inputs(discovery=discovery, parent=parent, contract=contract,
+                                             policy=policy, eligible=eligible, feedback=feedback)
         from kernel_optimizer.project.prompt_versions import load_prompt
         trial_id = "trial-"+uuid4().hex[:10]
         trial_root = self.output/"trials"/trial_id; trial_root.mkdir(parents=True)

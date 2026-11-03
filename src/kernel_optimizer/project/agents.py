@@ -69,7 +69,9 @@ class ProjectAgents:
         environment_note = (" Read inputs/worker-environment.json before library/API inspection. "
             f"The measured worker uses Python {environment['python']}; use that executable for CPU checks. "
             "Other system/Conda environments may have different library versions. GPU work remains in leased framework workers.")
-        if role in {"selection", "candidate"} and not prepared_prompt:
+        # The joint optimizer role composes the same selection/candidate boundaries,
+        # so it reads the same worker binding contract as the staged roles.
+        if role in {"selection", "candidate", "optimizer"} and not prepared_prompt:
             sb.write_input("inputs/binding-contract.md", Path(__file__).with_name("binding_contract.md").read_text())
             environment_note += " Read inputs/binding-contract.md before choosing or composing replacements and capture policies."
         if not prepared_prompt:

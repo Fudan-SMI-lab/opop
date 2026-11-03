@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-_ROLES = {"selection", "candidate", "collection-planner"}
+_ROLES = {"selection", "candidate", "collection-planner", "optimizer"}
 _DEDICATED = {"nccl_tuning", "collective_calibration", "device_telemetry"}
 _FIELDS = {
     "communication", "cross_rank", "collectives", "bucket_inventory",

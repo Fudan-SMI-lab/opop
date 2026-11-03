@@ -11,7 +11,7 @@ _LEGACY_FILES = {
     "selection": "selection_prompt.md",
     "candidate": "candidate_prompt.md",
 }
-_NEW_ROLES = {"project-readiness": "v7"}
+_NEW_ROLES = {"project-readiness": "v7", "optimizer": "v7_joint"}
 
 
 def load_prompt(config: AppConfig, role: str) -> str:
@@ -23,5 +23,5 @@ def load_prompt(config: AppConfig, role: str) -> str:
     root = Path(__file__).parent
     path = root / _LEGACY_FILES[role] if version == "v6" and role in _LEGACY_FILES else root / "prompts" / role / f"{version}.md"
     if not path.is_file():
-        raise ValueError(f"Prompt version {version!r} is unavailable for {role}")
+        raise ValueError(f"Prompt version {version!r} is unavailable for role {role}")
     return path.read_text(encoding="utf-8")

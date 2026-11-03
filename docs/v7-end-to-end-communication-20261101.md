@@ -4,6 +4,14 @@
 
 ## 当前推进：可回滚的联合优化 Agent（2026-11-03 18:58 香港）
 
+**20:00 香港更新：联合流程代码已进入独立实测修订。** 原开发任务以 `AgentCallError` 结束，缺少 change.json，外层回归未启动。实际生成了九个框架文件和测试；Agent 违反约束复制仓库并扩大到全套测试，数据/系统盘一度只剩 479232/208896B。生产与5055个保护文件不变。只对本次新增的闭合副本/测试临时文件做完整校验后的无损冷存，未删旧源、模型、controls、参考、历史或状态；此次失败原样保留，没有重新调用生成器。服务器聚焦记录 `framework-joint-optimizer-20261103/terminal-joint-review.json` SHA `c6cd0377a0f00ded734e5f0fbe7d68400bc6411d32e04dde799eae46de2d4880`。
+
+审查中修正两处通用逻辑：最后一个配对端点失败不能误报 quality_valid；已完成 optimizer 会话不能通过 generation recovery 重新执行。其余功能来自真实 GLM 原生成物。随后执行此前未开始的限定回归，原版50项通过/2.47s，修订73项通过/2.72s，各一次，无失败后再生成。实际修订位于 `framework-joint-optimizer-review-20261103/revision`，core `be3c97bb97e3b3e2768c290d29923872fc91097196d3627190aeb5b2875e8daf`/181；生产仍为1b9bf4ce。代码已放本地独立分支，旧 staged 默认与回档点保留。CPU结果只支持所测流程语义，没有通信收益结论。
+
+19:59:35 香港启动新任务 `pytorch-sequence-parallel-preparation-20261103`，controller723922，在上述隔离修订上直接运行普通 `--project --prepare-only`：真实 intake/evaluator，再按定义执行一次原controls，无新增集成夹具。GLM5.3 intake session `ses_e5eb8818dffeWFvAVirTJno5g0`/generation `cbcb7a990319`，5输入25301B。采用[PyTorch官方序列并行训练示例](https://github.com/pytorch/examples/blob/acc295dc7b90714f1bf47f06004fc19a7fe235c4/distributed/tensor_parallelism/sequence_parallel_example.py)，固定commit `acc295dc7b90714f1bf47f06004fc19a7fe235c4`，两个原执行文件3935B经Git blob/size/SHA核对；README下载超时保留且未重试，执行依赖文件完整，不改源或换版本。
+
+本任务为原生小型两卡训练，不是大模型效果证明。每次计时覆盖原十步输入生成、分布式前向、反向、完整AdamW更新与同步，保留源梯度累积行为。首次结果前声明全部浮点观测 atol1e-5/rtol1e-4、离散状态严格一致，完整覆盖输入/输出/梯度/参数/优化器状态，连续两个十步窗口；不是修改任何旧任务容差。准备有效后共用一次C1，预定 staged、joint 各一轮顺序执行，同任务/模型/质量/噪声/结构化证据，不共享候选答案；只有实际接受的完整版本才做一次独立比较。当前未运行优化轮、更无收益结论。启动可用288296960B，本批192MiB预估、剩86970368B，非保证/上限；后续采集与搜索按实际容量另行校准。唯一完成监听续接，Goal仍PAUSED。
+
 用户进一步明确：目标是能产生实际优化收益的框架和 Agent 改进，尤其通信；不是使用说明、交付收口或继续堆集成夹具。以下实际开发已启动，取代后面历史记录中的“没有下一批任务”决定。Goal 仍为 PAUSED，使用已授权的普通事件续接。
 
 源码支持的具体限制是：现有 `search` 先完成 selection、冻结范围，再单独生成 candidate；candidate 的自测使用固定 selection，只执行候选，没有同期 parent 对照。这可能使联合计算、布局和通信的搜索过早收窄，但尚不是通信未获收益的因果结论。此次由真实 GLM 生成通用实现：新增显式 `optimization_mode=joint`，同一个 optimizer 会话输出 selection/candidate/proposal，允许按当前保存的范围调用真实质量检查或原 AB/BA 配对测量。旧 staged 模式保持默认。探索检查不发布、不接受、不改 current，最终仍使用原完整质量、噪声和独立筛选规则；不手写工作负载优化器或通信分组策略。

@@ -43,8 +43,13 @@ def resume_generation(search, directory):
     if not starts:
         raise ValueError("no recorded provider session for this sandbox")
     event = starts[-1]; role, session = event.payload["role"], event.payload["session"]
-    if role not in {"selection", "candidate"}:
-        raise ValueError("this recovery entry supports selection/candidate roles")
+    if role not in {"selection", "candidate", "optimizer"}:
+        raise ValueError("this recovery entry supports selection/candidate/optimizer roles")
+    if role == "optimizer" and any(
+            e.type == "PROJECT_AGENT_FINISHED" and e.payload.get("session") == session
+            and e.payload.get("sandbox") == str(directory) for e in events):
+        raise ValueError("optimizer generation already finished; use its saved trial recovery, "
+                         "which retains completed execution, instead of repeating generation")
     inputs = directory / "inputs"
     project = json.loads((inputs / "project.json").read_text())
     parent = search.revisions.current()
@@ -60,9 +65,23 @@ def resume_generation(search, directory):
               "ended with a temporary service error. Preserve completed work and frozen semantics. Finish the requested "
               "output files using their JSON schemas. Do not launch ad hoc GPU tests; the framework will validate them.")
     selection_receipt = None
+    candidate_receipt = None
+    optimizer_receipt = None
     with Runtime(search.config, log_dir=root) as runtime:
         agents = ProjectAgents(runtime, search.store)
-        if role == "selection":
+        if role == "optimizer":
+            # A joint trial has exactly one generation: continue THIS optimizer
+            # session for all three outputs. No separate candidate generation is
+            # spawned and no completed worker execution is repeated to recover
+            # artifacts; frozen-parent and output-contract checks still apply.
+            from kernel_optimizer.project.joint_optimizer import expand_closure, validate_joint_outputs
+            eligible = eligible_groups(discovery, leaf_only=policy.get("leaf_groups_only", False))
+            generated, optimizer_receipt = agents._complete(role, Sandbox(directory), session, prompt,
+                ("selection.json", "candidate.py", "proposal.json"),
+                lambda path: validate_joint_outputs(path, discovery, tuple(policy["allowed_scopes"]), eligible), True)
+            selection = json.loads((generated / "selection.json").read_text())
+            selection["affected_calls"] = sorted(expand_closure(set(selection["affected_calls"]), discovery))
+        elif role == "selection":
             eligible = eligible_groups(discovery, leaf_only=policy.get("leaf_groups_only", False))
             selected, selection_receipt = agents._complete(role, Sandbox(directory), session, prompt,
                 ("selection.json",), lambda p: check_selection(p, discovery, policy["allowed_scopes"], eligible), True)
@@ -100,9 +119,15 @@ def resume_generation(search, directory):
             generated, candidate_receipt = agents._complete(role, Sandbox(directory), session, prompt,
                 ("candidate.py", "proposal.json"), validate_proposal, True)
     bundle, proposal = search.bundle_from_outputs(generated, selection, parent, discovery, trial)
-    metadata = {"trial": trial, "selection": selection, "proposal": proposal,
-        "selection_agent": selection_receipt, "candidate_agent": candidate_receipt,
-        "experiment_policy": {k: policy.get(k) for k in ("allowed_scopes", "leaf_groups_only", "selection_strategy", "feedback_view")},
-        "generation_recovery": {"sandbox": str(directory), "session": session, "role": role, "same_parent": parent.id}}
+    if role == "optimizer":
+        metadata = {"trial": trial, "selection": selection, "proposal": proposal,
+            "optimization_mode": "joint", "optimizer_agent": optimizer_receipt, "generations": 1,
+            "experiment_policy": {k: policy.get(k) for k in ("allowed_scopes", "leaf_groups_only", "selection_strategy", "feedback_view", "optimization_mode")},
+            "generation_recovery": {"sandbox": str(directory), "session": session, "role": role, "same_parent": parent.id}}
+    else:
+        metadata = {"trial": trial, "selection": selection, "proposal": proposal,
+            "selection_agent": selection_receipt, "candidate_agent": candidate_receipt,
+            "experiment_policy": {k: policy.get(k) for k in ("allowed_scopes", "leaf_groups_only", "selection_strategy", "feedback_view")},
+            "generation_recovery": {"sandbox": str(directory), "session": session, "role": role, "same_parent": parent.id}}
     write_json(root / "generated.json", {**metadata, "bundle": bundle.model_dump(mode="json")})
     return search._evaluate_generated(bundle, metadata, discovery)

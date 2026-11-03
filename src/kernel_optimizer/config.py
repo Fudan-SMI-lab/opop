@@ -778,10 +778,26 @@ class ProjectDefaults(StrictConfig):
     lease_dir: Path = Path("~/.cache/opop/device-leases")
     tools: dict[str, str] = Field(default_factory=dict)
     profiling: dict[str, Any] = Field(default_factory=dict)
-    prompt_versions: dict[Literal["project-intake", "project-evaluator", "project-readiness", "selection", "candidate"], str] = Field(default_factory=dict)
+    prompt_versions: dict[Literal["project-intake", "project-evaluator", "project-readiness", "selection", "candidate", "optimizer"], str] = Field(default_factory=dict)
     candidate_check: bool = False
     communication_evidence: Literal["structured", "raw"] = "structured"
     worker_timeout_s: float | None = 600.0
+    # v7 joint optimization mode. "staged" (the default and the previous behaviour) keeps the
+    # ordinary two-generation trial: a selection role fixes the editable closure, then a
+    # candidate role implements inside it. "joint" is the opt-in architectural alternative:
+    # ONE optimizer-role generation produces selection.json, candidate.py and proposal.json
+    # together in a single session, and may query real leased execution through the public
+    # optimizer-check command while authoring. Final bundle construction, the parameter
+    # sampler, full quality checks and independent paired acceptance/publication are shared
+    # with staged mode and unchanged; an authoring check never becomes acceptance.
+    #
+    # This is a testable hypothesis switch, not a promised speedup: joint mode changes WHO
+    # chooses the scope and what evidence that choice can see, nothing about the frozen task.
+    # Incompatible controls are rejected explicitly at trial entry rather than silently
+    # rewritten (joint + the deterministic local_time selection control raises). Setting the
+    # value back to "staged" -- the default -- plus the preserved pre-change source hashes
+    # restores the exact previous behaviour with no joint code path reachable.
+    optimization_mode: Literal["staged", "joint"] = "staged"
 
 
 class AppConfig(StrictConfig):

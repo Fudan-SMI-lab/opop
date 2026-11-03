@@ -1,0 +1,103 @@
+"""One optimizer generation that selects and implements a coherent scope jointly.
+
+Opt-in architectural alternative to the staged selection->candidate split
+(project_defaults.optimization_mode=joint). Exactly ONE ProjectAgents generation
+under the "optimizer" role produces selection.json, candidate.py and proposal.json
+together, with the same ordinary evidence, source, contracts and feedback the
+staged roles receive. Scope choice and implementation may therefore co-evolve
+inside a single session that can also query real leased execution through the
+public optimizer-check command.
+
+Nothing else moves: the frozen parent, evidence provenance, bundle construction,
+parameter sampler, full quality checks and the independent paired
+acceptance/publication path are shared with staged trials, and an authoring
+observation is never turned into formal acceptance. This is a testable
+architectural hypothesis, not a promised speedup; failed quality and weak
+performance remain legitimate outcomes.
+"""
+from __future__ import annotations
+
+import json
+from uuid import uuid4
+
+from kernel_optimizer.project.agents import ProjectAgents
+from kernel_optimizer.project.prompt_versions import load_prompt
+from kernel_optimizer.runtime.execution import write_json
+from kernel_optimizer.wiring import Runtime
+
+
+def expand_closure(affected, discovery):
+    """Observed containment closure; unknown alias/state edges stay unknown."""
+    while True:
+        closure = affected | {c["id"] for c in discovery["calls"] if set(c["parents"]) & affected}
+        if closure == affected:
+            return affected
+        affected = closure
+
+
+def validate_joint_outputs(path, discovery, allowed_scopes, eligible):
+    """Output-contract check for the optimizer role's three files, before execution."""
+    from kernel_optimizer.project.experiment_policy import check_selection
+    from kernel_optimizer.project.generated import Proposal, validate_proposal
+    selection = check_selection(path, discovery, allowed_scopes, eligible)
+    proposal = Proposal.model_validate_json((path / "proposal.json").read_bytes())
+    if set(proposal.replacement_calls) - set(selection.affected_calls):
+        raise ValueError("replacement_calls must stay inside the selection's declared effect closure")
+    # validate_proposal checks exact parameter domains, constraint expressions and
+    # installed-bundle inheritance against the supplied inputs/search.json, and
+    # compiles candidate.py.
+    validate_proposal(path)
+
+
+def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
+                selection_strategy="agent", feedback_view="full"):
+    from kernel_optimizer.models.project import ExecutionPlan, GroupRegistry, ProjectContract
+    from kernel_optimizer.project.experiment_policy import check_selection, eligible_groups
+    from kernel_optimizer.project.experiment_policy import feedback_view as view_feedback
+    from kernel_optimizer.project.feedback import route
+    from kernel_optimizer.project.optimizer_check import capability
+    if selection_strategy == "local_time":
+        raise ValueError("optimization_mode=joint cannot replace the deterministic local_time "
+                         "experiment control with a joint selection; run that control with the "
+                         "default staged mode instead of silently changing it")
+    if selection_strategy != "agent":
+        raise ValueError("unknown experiment selection policy")
+    if feedback_view not in {"full", "project"}:
+        raise ValueError("unknown feedback view policy")
+    discovery = search.current_discovery()
+    parent = search.revisions.current()
+    contract = search.revisions.load(parent.contract_ref, ProjectContract)
+    eligible = eligible_groups(discovery, leaf_only=leaf_groups_only)
+    if not eligible:
+        raise ValueError("no eligible groups for this experiment policy")
+    policy = {"allowed_scopes": list(allowed_scopes), "leaf_groups_only": bool(leaf_groups_only),
+              "selection_strategy": selection_strategy, "feedback_view": feedback_view,
+              "optimization_mode": "joint"}
+    common, feedback = search.trial_inputs(discovery=discovery, parent=parent, contract=contract,
+                                           policy=policy, eligible=eligible, feedback=feedback)
+    registry = search.revisions.load(parent.registry_ref, GroupRegistry)
+    plan = search.revisions.load(parent.plan_ref, ExecutionPlan)
+    trial_id = "joint-" + uuid4().hex[:10]
+    trial_root = search.output / "trials" / trial_id
+    trial_root.mkdir(parents=True)
+    common["optimizer-check.json"] = capability(search, parent, allowed_scopes,
+                                                [g["id"] for g in eligible], trial_root)
+    routed = view_feedback(route(feedback, current_revision=parent.id, registry=registry), feedback_view)
+
+    def validator(path):
+        validate_joint_outputs(path, discovery, allowed_scopes, eligible)
+
+    with Runtime(search.config, log_dir=trial_root) as runtime:
+        generated, receipt = ProjectAgents(runtime, search.store).generate(
+            "optimizer", common, load_prompt(search.config, "optimizer"),
+            ("selection.json", "candidate.py", "proposal.json"), routed, validator=validator)
+    selection = json.loads((generated / "selection.json").read_text())
+    selection["affected_calls"] = sorted(expand_closure(set(selection["affected_calls"]), discovery))
+    bundle, proposal = search.bundle_from_outputs(generated, selection, parent, discovery, trial_id)
+    # One actual generation: the receipt below is the session that produced all
+    # three files, so no second selector/candidate generation is implied or counted.
+    metadata = {"trial": trial_id, "selection": selection, "proposal": proposal,
+                "optimization_mode": "joint", "optimizer_agent": receipt, "generations": 1,
+                "experiment_policy": policy}
+    write_json(trial_root / "generated.json", {**metadata, "bundle": bundle.model_dump(mode="json")})
+    return search._evaluate_generated(bundle, metadata, discovery)
