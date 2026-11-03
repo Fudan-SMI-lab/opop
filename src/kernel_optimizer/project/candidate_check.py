@@ -31,10 +31,29 @@ def capability(search, parent, selection, trial_root):
                  f"sys.path.insert(0, {source_root!r}); "
                  f"runpy.run_module({__name__!r}, run_name='__main__')")
     return json.dumps({"command": [sys.executable, "-c", bootstrap, "--context", str(context.resolve()),
-                                  "--candidate", "."],
-                      "parameters": "Optional --parameters JSON object; provide every declared parameter explicitly.",
-                      "purpose": "Run the saved candidate.py and proposal.json via original binding, full quality and leased devices. No publication, collector, parameter search or acceptance.",
-                      "evidence": "Result retains code/proposal hashes, full worker files and actual routes. CPU probes or this unpaired run do not establish performance improvement."}, indent=2)
+                                   "--candidate", "."],
+                       "parameters": "Optional --parameters JSON object; provide every declared parameter explicitly.",
+                       "purpose": "Run the saved candidate.py and proposal.json via original binding, full quality and leased devices. No publication, collector, parameter search or acceptance.",
+                       "evidence": "Result retains code/proposal hashes, full worker files and actual routes, and delivers each rank's recorded samples (tails included), metric names/values, metric samples, setup timing, math-policy observations and execution provenance exactly as the worker measured them; fields the worker did not produce stay null rather than defaulted. Routes are candidate declarations and fallbacks are framework routes, neither proving engagement or speed. CPU probes or this unpaired run do not establish performance improvement or acceptance."}, indent=2)
+
+
+def _rank_evidence(rank):
+    """Project one already-measured rank verbatim; absent stays null, never a default."""
+    result = rank.get("result") or {}
+    return {"rank": rank["rank"], "status": rank.get("status"),
+            "checks": result.get("checks"), "coverage": result.get("coverage"),
+            "error": rank.get("error"),
+            "valid": result.get("valid"),
+            "metrics": result.get("metrics"),
+            "samples": result.get("samples"),
+            "metric_samples": result.get("metric_samples"),
+            "setup": result.get("setup"),
+            "math_policy_initial": result.get("math_policy_initial"),
+            "math_policy_final": result.get("math_policy_final"),
+            "math_policy_unchanged": result.get("math_policy_unchanged"),
+            "framework_source": rank.get("framework_source"),
+            "binding": rank.get("binding"),
+            "exit_code": rank.get("exit_code")}
 
 
 def check(context_path: Path, generated: Path, parameters: dict):
@@ -80,10 +99,9 @@ def check(context_path: Path, generated: Path, parameters: dict):
         write_json(root / "worker-result.json", run)
         record.update(status=run["status"], quality_valid=valid_run(run), revision=revision.id,
                       worker_result=str(root / "worker-result.json"),
-                      ranks=[{"rank": r["rank"], "status": r.get("status"),
-                              "checks": r.get("result", {}).get("checks"),
-                              "coverage": r.get("result", {}).get("coverage"),
-                              "error": r.get("error")} for r in run.get("ranks", [])])
+                      execution={"failure": run.get("failure"), "wall_s": run.get("wall_s"),
+                                 "lease_wait_s": run.get("lease_wait_s")},
+                      ranks=[_rank_evidence(r) for r in run.get("ranks", [])])
     except Exception as exc:
         record.update(status="failed", quality_valid=False, error=f"{type(exc).__name__}: {exc}")
     finally:
