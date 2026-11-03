@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager
 from contextvars import ContextVar
 import hashlib
 import importlib.util
@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from kernel_optimizer.project.discovery import _phase, tensor_description
+from kernel_optimizer.project.resource_lifecycle import ResourceCleanupError, SessionResources
 
 
 # Stable identifier of the synthetic top-level project scope. Functional sites
@@ -55,6 +56,16 @@ class BindingSession:
         self.tracking = True
         self.diagnostic = False
         self.bundle_id = bundle_id
+        self._closed = False
+        # Candidate-owned resource registrations for exactly this session (see
+        # candidate_resource_contract.md). build(context) receives this same
+        # object, so registrations made during build and during later lazy
+        # initialization share one unwind in close().
+        self.resources = SessionResources(
+            scope=f"binding session {bundle_id} resources" if bundle_id is not None
+            else "binding session resources")
+        self._close_scope = (f"binding session {bundle_id} close" if bundle_id is not None
+                             else "binding session close")
         self.restores = []
         self.functionals = {}
         self.handles = []
@@ -94,10 +105,13 @@ class BindingSession:
         else:
             loader = importlib.util.spec_from_file_location("opop_candidate_" + str(len(self.restores)), file)
             module = importlib.util.module_from_spec(loader); loader.loader.exec_module(module)
+            # context.resources lets the candidate register cleanup for resources
+            # it owns across this session's invocations; it is additive, so old
+            # build dictionaries that ignore it stay valid.
             replacements = module.build({"state": self.state, "models": self.models, "modules": self.modules,
                                      "references": observed_references, "targets": self.specs, "parameters": parameters,
                                      "rank": self.rank, "world_size": self.world_size, "all_targets": self.all_specs,
-                                     "record_route": self.record_route})
+                                     "record_route": self.record_route, "resources": self.resources})
         if not isinstance(replacements, dict):
             raise ValueError("build(context) must return a call_id -> callable mapping")
         if set(replacements) - set(self.specs):
@@ -326,19 +340,56 @@ class BindingSession:
             return self.adapter.run(self.state)
 
     def close(self):
-        """Restore bindings in reverse order and release their owned references."""
+        """Unwind this session completely: hooks, patched callables, owned resources.
+
+        Ordering: module hooks are removed first and patched callables restored
+        next, preserving the existing hook order and reversing attribute
+        installation order. Every restoration is attempted; failures remain
+        visible. The candidate-owned resource
+        cleanups registered through context.resources run last, in reverse
+        registration order (see candidate_resource_contract.md). This is the
+        pre-existing close boundary -- after the final invocation/observation,
+        outside the clean timed regions, before the evaluator releases adapter
+        state and before the outer worker destroys its default process group.
+
+        The call is once-only, idempotent and reentrant: a second entry,
+        including one re-entered from inside a cleanup callback, returns
+        without running anything again. Every hook removal, attribute
+        restoration and registered cleanup is attempted even when an earlier
+        one fails. Failures never become success: all of them are aggregated
+        into one ResourceCleanupError listing each labeled failure, chained
+        with the first failure and, through normal exception chaining, with
+        any primary execution failure that was already propagating. All
+        callbacks, patch records and model references are dropped whether
+        close returns or raises.
+        """
+        if self._closed:
+            return
+        # Set before any work so a reentrant close (from a cleanup callback or
+        # an error path) can never restart or duplicate the unwind.
+        self._closed = True
+        failures = []
         try:
-            with ExitStack() as cleanup:
-                for owner, attr, original, introduced in self.restores:
-                    # Restoring an inherited bound method as an instance
-                    # attribute creates a new owner -> bound method -> owner
-                    # cycle. Remove only the attribute this binding introduced.
+            for position, handle in enumerate(self.handles):
+                try:
+                    handle.remove()
+                except BaseException as exc:
+                    failures.append((f"module hook {position}", exc))
+            for owner, attr, original, introduced in reversed(self.restores):
+                # Restoring an inherited bound method as an instance
+                # attribute creates a new owner -> bound method -> owner
+                # cycle. Remove only the attribute this binding introduced.
+                try:
                     if introduced:
-                        cleanup.callback(delattr, owner, attr)
+                        delattr(owner, attr)
                     else:
-                        cleanup.callback(setattr, owner, attr, original)
-                for handle in reversed(self.handles):
-                    cleanup.callback(handle.remove)
+                        setattr(owner, attr, original)
+                except BaseException as exc:
+                    failures.append((f"restore {attr}", exc))
+            try:
+                self.resources.close()
+            except ResourceCleanupError as error:
+                failures.extend(error.failures)
         finally:
             self.handles.clear()
             self.restores.clear()
@@ -350,3 +401,5 @@ class BindingSession:
             # reference, never empty that mapping in place.
             self.models = {}
             self.adapter = self.state = None
+        if failures:
+            raise ResourceCleanupError(self._close_scope, failures) from failures[0][1]

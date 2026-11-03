@@ -233,11 +233,12 @@ def _worker_entry(context: dict, *, candidate_trace=None) -> dict:
     # Bindings own patches, hooks and references into adapter state. Unwind
     # every installed/partially installed bundle before leaving this entry;
     # the outer worker destroys its process group only after entry returns.
-    with ExitStack() as resources:
+    from kernel_optimizer.project.resource_lifecycle import ResourceCleanupStack
+    with ResourceCleanupStack() as resources:
         return _evaluate_entry(context, resources, candidate_trace=candidate_trace)
 
 
-def _evaluate_entry(context: dict, resources: ExitStack, *, candidate_trace=None) -> dict:
+def _evaluate_entry(context: dict, resources, *, candidate_trace=None) -> dict:
     import torch
     parameters = context["parameters"]
     request = parameters["request"]

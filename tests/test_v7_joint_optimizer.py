@@ -268,7 +268,10 @@ def test_joint_trial_is_exactly_one_generation_with_the_shared_evaluation_entry(
     assert context["parent"] == "parent"
     assert context["allowed_scopes"] == ["group", "joint", "region", "execution_plan"]
     assert context["eligible_groups"] == ["g0"]
-    assert set(context["request_sha256"]) == set("0123456789abcdef") and len(context["discovery_sha256"]) == 64
+    assert context["request_sha256"] == hashlib.sha256(
+        (joint_harness.search.output / "request.json").read_bytes()).hexdigest()
+    assert context["discovery_sha256"] == hashlib.sha256(
+        (joint_harness.search.output / "discovery.json").read_bytes()).hexdigest()
     # Same final evaluation entry as staged trials, on exactly one generation.
     bundle, metadata, discovery = evaluated[0]
     assert bundle.parent_revision == "parent"

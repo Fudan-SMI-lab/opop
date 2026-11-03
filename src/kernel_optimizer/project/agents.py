@@ -74,6 +74,18 @@ class ProjectAgents:
         if role in {"selection", "candidate", "optimizer"} and not prepared_prompt:
             sb.write_input("inputs/binding-contract.md", Path(__file__).with_name("binding_contract.md").read_text())
             environment_note += " Read inputs/binding-contract.md before choosing or composing replacements and capture policies."
+        # The candidate-owned resource lifecycle contract reaches exactly the
+        # roles that implement build(context): the staged candidate and the
+        # joint optimizer. Selection only chooses the editable boundary, so it
+        # keeps the binding contract alone. The file is an ordinary sandbox
+        # input, so immutable generation snapshots capture it with the rest;
+        # replay keeps prepared_prompt inputs exactly as captured instead of
+        # injecting today's contract into an old snapshot.
+        if role in {"candidate", "optimizer"} and not prepared_prompt:
+            sb.write_input("inputs/candidate-resource-contract.md",
+                           Path(__file__).with_name("candidate_resource_contract.md").read_text())
+            environment_note += (" Read inputs/candidate-resource-contract.md before creating or "
+                                 "capturing resources your candidate must own across invocations.")
         if not prepared_prompt:
             prompt += environment_note
         queue = ProviderQueue(self.runtime.cfg)
