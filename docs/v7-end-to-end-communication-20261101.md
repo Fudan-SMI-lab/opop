@@ -4,6 +4,12 @@
 
 ## 当前推进：可回滚的联合优化 Agent（2026-11-03 18:58 香港）
 
+**2026-11-04 01:54:54 香港：新原始DDP普通准备已经启动。** 唯一批次 `/root/v7-system-work/pytorch-ddp-evaluator-preparation-20261104`，controller **762703**，RUN `ddp`/intake `ddp.intake`，protocol `be6c81ec70615b0cf9bf12beee815bb33325a6cd13f14df41d568c83add61cec`。现有 `--project --command --goal --prepare-only`，使用下述已测试隔离72f22…/185，启用 `evaluator_check=true`；一个普通intake/evaluator、必要时readiness、最后独立原controls。Agent可显式调用公开当前草稿检查，控制器不自动修复或重跑；不能把作者检查当正式原controls或源忠实性证明。初始GLM5.3 intake session `ses_e5d732446ffecPQYVExvlp4jbz` / generation `85c3576ed6b0`，5输入26081B，仅初始metadata核对一次，没有运行中历史审查。
+
+冻结新目标是官方DDP原生一次完整MSE/SGD step，保留CPU随机输入与labels生成、实际传输、DDP forward/backward通信、zero_grad和optimizer更新及完成同步；初始seed20261104为声明条件，实际rank RNG与生命周期仍由Agent依据源代码判断。2warmup/7clean/2连续完整step/300s worker/120s collective，连续step保留训练状态；每步完整输入、labels、输出、loss、全部参数/grad/buffer/SGD原始状态及参数组，一切shape/dtype/结构/离散量exact，浮点1e-5/1e-4在执行前固定。只排除一次性构造与打印，不提供算法、reset答案或旧任务材料。仅源语义忠实且原controls有效后才继续一次原C1和一次joint轮，实际接受才做一次独立原版AB/BA；本批无性能结论、无旧TP/SP重开。
+
+11870文件及13模型stat受保护，生产1b9…/178未替换。启动data53927936B/system559120384B，GPU空；40MiB共享data+128MiB系统输出预测后余11984896/424902656B，基于近期实际增长重新估算，不是上限、保证、API额度或8GiB闸门；作者检查/历史增长未知，未来C1/search未预留。未清理、复制模型或整仓库。代码本地commit **be11134f**，回档eb870ab7/旧隔离5da及default-off开关。完成监听只有 **47972**，不按磁盘阈值唤醒、不做模型轮询；旧12300事件已handled并指向本批。Goal始终PAUSED。
+
 **2026-11-04：evaluator 同会话真实执行入口已完成一次有界修订，下一步直接用于新的原始 DDP 项目。** 原开发 `framework-evaluator-check-20261104` 在17:34:22Z以rc2结束：原版62pass，生成版80pass/1fail。失败夹具漏写rank字段，不是实际worker失败；原日志、代码和失败保留，未交回Agent反复修复。源码审查另确认可改写context未绑定、空rank列表可误判通过、缺草稿文件无持久失败记录、附加能力缺少明确使用指引等通用边界。在新的服务器系统盘 `framework-evaluator-check-review-20261104` 只做一次明确修订：内容寻址context固定到公开命令；请求/源artifact/context/current前后字节身份；完整rank成员/status/exit检查；保留实际worker原记录和缺文件错误；启用时追加同会话使用说明，不编辑旧used MD。默认关闭，无自动Agent修复/重跑/接受/发布。源路径不能逃出执行快照。
 
 新修订相同八文件加新测试 **91pass/15.18s，外层16.526052s**，仅一次；原62pass不重跑。日志 `d16966e915f2d180a75d0ac32a86e61df8be5d104716b36f087d5821528d4cf7`，结果 `7ff21148e7f59b14d3678b1032f66a0a3765b5268583d25c66e425064c42cbb5`，审查 `01a1469dbc9194fba4ff79e99121c548d4a489b4b4c392f76ad30c31ec4075dd`。新隔离core **72f22c2f28eadc3d5a89d1a02d97e0749ec2b4589cea2a942de8095492c85645/185**，生产仍1b9bf…/178、旧资源API runtime5da…/183未替换。三个真实CPU worker762363/762365/762385均退出0且回收，其中后者为公开evaluator-check，2.606444s；另外两个为既有生命周期回归。CLI stdout/persisted/FINISHED完全一致，完整worker等于receipt，请求和adapter字节一致，无接受或发布。两个连续完整参考由reference_store加载一次，float32[4]全部[1,2,3,4]，reset/identity最大误差0、负控通过，三条clean尾部全部保留；没有GPU/NCCL/源忠实性或性能收益声明。前后哈希不构成FS隔离或“从未临时修改”证明；共享准备函数的重构经行为回归，不能说默认关闭后代码路径逐字节相同。
