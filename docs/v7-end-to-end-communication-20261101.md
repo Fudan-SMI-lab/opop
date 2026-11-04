@@ -3,6 +3,18 @@
 本计划取代“继续给已知案例压分”的推进方式。目标是从项目、入口命令和原始目标开始，由框架完成 C1 采集、C2 选择与实现、C3 原完整质量和性能验收。人工不提供候选实现、分组、通信方案、旧失败的具体修复答案或成功起始版本。历史辅助优化保留为历史证据，不计入普通入口成功率。
 
 ## 当前推进：可回滚的联合优化 Agent（2026-11-03 18:58 香港）
+**2026-11-04 16:33:34 香港：已另开官方纯文本 Qwen 原生 TP2 准备；多模态入口失败保留关闭。** 用户的普通自动推进及必要依赖直接部署授权继续有效，Goal仍PAUSED。补依赖后的ConditionalGeneration批次controller810063于08:18:12.937696Z以rc2/invalid_evaluator结束：一个公开authorcheck和一个独立最终controls都实际完成617权重tensor加载，但在原库lm_head遇到plain Tensor/DTensor混用，未产生任何reference、质量结果或clean样本。该结果不能当作Qwen优化收益或整个TP不可用。没有修改模型、原库、旧adapter、原策略或重试该批。
+
+两次双rankendpoint分别14.595850/13.795126s，四worker814038/814039/815447/815448全部回收，三个exit1，最终rank0在写出同一异常后SIGTERM -15。raw ranks、receipt、request、source/adapter/entry、core与两UUID逐项一致；一个START/FINISH、公开CLI返回的tail60与持久结果对应片段精确一致，完整stdout未被工具保留，不能冒称全文。四份策略记录均entry四false、五个import/prepare/reset/cleanup边界无漂移并恢复；异常前未产生成功execute、最终策略共识或precision记录。没有ref生成/加载、质量或耗时收益。22284保护项、13模型stat、e429/189及生产1b9/178不变。原prepared SHA `03cc02cec4c93aa3d56b7b35b6f9678a853a8f1ad05ee1db93c08002d52d4ae1`，native审查 `cf540cb9c78fb51443b4a10fa10a763966ad8f4c43676bf5b8d84048affbe60b`，终态审查 `830a94412fb043cc02755d6f091ad0fd35c3711919e827f73294648ad43ebc94`。最初reader错断言全部exit1，仅纠正读者、保留原稿，未重跑实验。无晚期错误日志不证明被终止rank已完成PG析构。
+
+两真实GLM角色共91assistant/108tools，intake776.637268s、evaluator1486.771333s；usage7015722含cache6715520为provider估计，非发票/全新token。7输入46066B与11输入169352B保持不变，5949精确read行、全部命令和相关返回、写入链已核对；intake/adapter各一写零edit，understanding在失败后仅追加事实说明，初始24870B/1323e728…和最终27765B/aa3c1cc1…精确重建。Agent三次小模型CPU双进程Gloo探针违反本批禁止私自PG要求，且tail/pipeline不能证明完整退出；结构证据显示tied embedding与lm_head共享Shard(0) DTensor，Conditional类没有lm_head TP规则，不等于完整GPU shard清单。tool35读自身provider正文，审查仅保留filename/stat/SHA，未显示正文。未观察旧候选/历史正文、生产覆盖或子Agent；FS非封闭不等于unaided。另发现observe仅返回输出、遗漏原目标完整输入dict，局部输入变量跨return/同步的存活声明也无证据；即使假设TP可跑也不能称完整源契约通过。均留档，不补旧adapter。role审查 `83a19e12f00e97900d4eecc72e2f4a87ba754803f9867f249621f2a76a08bf2d`。
+
+下一任务有独立的官方入口依据：[Qwen官方Transformers文档](https://huggingface.co/docs/transformers/model_doc/qwen3_5)及已固定同commit文档均将`Qwen3_5ForCausalLM`用于纯文本。当前原始类自带lm_head TP规则，原库亦包含文本配置/权重加载转换。因此新任务使用该公开纯文本API或正常AutoModelForCausalLM映射，保留同一checkpoint文本权重、两原文档、batch2/512、BF16、原生自动TP2与全部输入/原生输出质量；不手写权重映射/分片、不改库，不拿失败多模态入口作性能对照。原生不存在的多模态返回字段不制造。这里只是静态入口依据，双卡正确性必须由本批实际controls建立，不能当作提前成功。没有给新角色旧adapter、失败修复、算法/分组/collector答案；仍从普通intake开始。
+
+新root `/root/v7-system-work/qwen35-text-native-preparation-20261104`，RUN `prefill`，controller **816282**，launch **2026-11-04T08:33:34.971666Z**，protocol **95b5c73e0a806fce76c4c15c2351d5b7207f5c1b62eb3d8e2b261a6321fb382d**，22544保护项+13模型stat，goal **01b7d09e464f33eef256c253f4366a64f068e283835d0d995c6d46c5973f5d17**。同GLM5.3/普通prepare-only/同隔离实验runtime，不声称118pass18fail及旧diagnostics失败已修。生产不变，无新包安装/模型或源下载/清理/运行时复制。启动DATA41959424B、SYSTEM125587456B、GPU空；24MiB/96MiB增量粗估后余16793600/24924160B，不是cap/保证/API限制。未来C1/优化未预留；只在完整准备忠实有效后一次原始discovery、一次joint轮，接受完整版本才独立AB/BA。当前仅设置一个完成监听，不审计运行中角色。
+
+新纯文本intake初始metadata已一次核对：session `ses_e5a4ebeb1ffeHePGTYuH0Qspff`，snapshot `generation-1d2add083fc6` / `910f6436dbfe2dbc5bd54c980b4f5c8a212b34333525440521e59ba84dacdcbd`，7文件45238B含同一immutable策略contract/schema。交付量不是实际消费量；未读取运行中命令或历史。
+
 **2026-11-04 15:40:07 香港：缺失依赖已补齐，原生 Qwen 同目标准备已继续运行。** 用户明确更新授权：**“环境缺了就装, 不需要我批准”**。今后已授权任务所需的必要环境依赖直接处理，不再逐次申请；按最小改动、固定版本、保留原失败和可回滚记录执行。这不改变模型/源码/质量/策略基线，也不授权候选修到通过或复活已关闭性能任务。Goal仍PAUSED。
 
 上一批controller806768于07:28:56.430584Z以rc2/needs_input结束，只有intake，没有evaluator、resolved request、worker/GPU、reference或性能样本。实际安装的Transformers原生auto-TP加载先返回非空device_map，再执行accelerate可用性检查；worker缺少原库torch extra声明的accelerate>=1.1.0。Agent在CPU直接复现该guard；另以不同64token文本成功加载617权重tensor并前向返回BF16[2,1,248320]，这不证明目标512token/TP2正确或不存在后续问题，不采纳“CPU成功证明完整checkpoint健康/唯一问题”的过度表述。原始默认CPU attention为sdpa，不能据此声称GPU路径已证实。真正的目标输入CPUtokenization是完整两文档[2,512]，未缓存为优化答案。
