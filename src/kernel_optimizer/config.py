@@ -862,6 +862,21 @@ class ProjectDefaults(StrictConfig):
     # acceptance, and replayed generation snapshots keep exactly the inputs
     # captured with them.
     optimizer_evidence_access: bool = False
+    # v7 opt-in candidate target contract delivery. When true, the SAME staged
+    # candidate or joint optimizer session additionally receives the additive
+    # candidate-target-contract.md as an ordinary immutable input, with one
+    # ordinary read instruction, before immutable generation capture. The
+    # contract documents the explicit frozen rank-local replacement
+    # declaration (BindingSession.install expected_calls), the additive
+    # build-context fields (replacement_calls / replacement_targets) and the
+    # pre-install exact-mapping validation the runtime now performs. This flag
+    # governs authoring input/prompt delivery only: the runtime change is
+    # additive (new optional keyword, new context keys, earlier validation of
+    # the declaration the evaluator already derived) and is not byte-identical
+    # to the old runtime when the flag is off. Default false adds no input and
+    # no prompt text, every other role is unchanged, and replayed generation
+    # snapshots keep exactly the inputs and prompt captured with them.
+    candidate_target_contract: bool = False
 
 
 class AppConfig(StrictConfig):

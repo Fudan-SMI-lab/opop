@@ -319,9 +319,16 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         resources.callback(binding.close)
         binding.tracking = False
         passthrough_bundle = bundle["id"] in passthrough
+        # The evaluator passes its already-derived rank-local declaration
+        # through unchanged: no choosing, expanding, reducing or reordering of
+        # the frozen scope. install() validates it BEFORE importing/building
+        # the candidate and checks the returned mapping's exact key set before
+        # installing anything; the comparison below remains the unchanged
+        # exact-acceptance backstop for every bundle.
         installed = binding.install(Path(bundle["file"]), bundle.get("parameters", {}),
                                     diagnostic_passthrough=passthrough_bundle,
-                                    passthrough_calls=expected)
+                                    passthrough_calls=expected,
+                                    expected_calls=expected)
         bundle = {**bundle, "expected_calls": expected}
         if set(installed) != set(expected):
             raise ValueError("installed candidate sites differ from the declared bundle")

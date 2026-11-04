@@ -119,6 +119,25 @@ class ProjectAgents:
             from kernel_optimizer.project import execution_policy
             sb.write_input("inputs/execution-policy-contract.md", execution_policy.contract_text())
             environment_note += execution_policy.NOTE_FOR_CANDIDATE_ROLES
+        # The opt-in candidate target contract reaches exactly the roles that
+        # implement build(context): the staged candidate and the joint
+        # optimizer. It documents the explicit frozen rank-local replacement
+        # declaration and the pre-install exact-mapping validation the runtime
+        # already performs, so the same session authors against the interface
+        # it will actually be installed through. It is an ordinary sandbox
+        # input, so the immutable generation snapshot captures it with the
+        # rest and replay uses exactly the captured inputs and prompt instead
+        # of injecting today's contract into an old snapshot. Default off adds
+        # no input and no prompt text; every other role is unchanged.
+        if (role in {"candidate", "optimizer"} and not prepared_prompt
+                and self.runtime.cfg.project_defaults.candidate_target_contract):
+            sb.write_input("inputs/candidate-target-contract.md",
+                           Path(__file__).with_name("candidate_target_contract.md").read_text())
+            environment_note += (" Read inputs/candidate-target-contract.md before choosing which observed "
+                                 "sites to return from build(context); when the evaluator supplies a frozen "
+                                 "rank-local declaration, context.replacement_calls/replacement_targets "
+                                 "expose exactly it and the returned mapping's exact key set is validated "
+                                 "before anything is installed.")
         if not prepared_prompt:
             prompt += environment_note
         queue = ProviderQueue(self.runtime.cfg)

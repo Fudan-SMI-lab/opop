@@ -142,7 +142,11 @@ def make_context(tmp_path, monkeypatch, candidate, *, names=("parent", "child"),
                         "specs": [{"id": "invoke", "kind": "project", "target": "project.invoke",
                                    "phase": "run"}]})
     if failure == "install":
-        bundles[-1]["expected_calls"] = ["invoke", "undeclared"]
+        # Keep the after-build resource-unwind path: the declared observed
+        # site is valid, but the candidate omits it from its result mapping.
+        bundles[-1]["expected_calls"] = ["invoke", "missing"]
+        bundles[-1]["specs"].append({"id": "missing", "kind": "project",
+                                   "target": "project.invoke", "phase": "run"})
     request = {"quality": {"atol": 0, "rtol": 0}, "objective": {"name": "time_ms"},
                "continuous_steps": 2, "warmup": 2, "repeats": 3, "measurement_lifetime": "invocation"}
     context = {"device": "cpu", "rank": 0, "world_size": 1, "output": str(tmp_path),

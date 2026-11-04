@@ -4,11 +4,13 @@ from __future__ import annotations
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
+from copy import deepcopy
 import hashlib
 import importlib.util
 import inspect
 import threading
 from pathlib import Path
+from types import MappingProxyType
 
 from kernel_optimizer.project.discovery import _phase, tensor_description
 from kernel_optimizer.project.resource_lifecycle import ResourceCleanupError, SessionResources
@@ -86,8 +88,61 @@ class BindingSession:
             else:
                 self.references[ident] = _resolve_operator(spec["target"])
 
+    def _declaration_error(self, problem: str, **fields) -> ValueError:
+        detail = ", ".join(f"{name}={list(value)!r}" if isinstance(value, tuple) else f"{name}={value!r}"
+                           for name, value in fields.items())
+        return ValueError(f"bundle {self.bundle_id!r} rank {self.rank}: {problem} ({detail})")
+
+    def _declared_replacements(self, expected_calls) -> tuple | None:
+        """Validate and freeze an explicit rank-local replacement declaration.
+
+        ``None``/omission is the legacy direct-caller case: the candidate
+        chooses its own replacement set inside this rank's observed targets.
+        That is NOT an inference that every context site must be replaced.
+        An explicit declaration -- including an empty one, which means no
+        replacement on this rank -- is frozen into a tuple this frame owns,
+        so candidate code can never relax it by mutating the exposed context.
+
+        Rejected here, BEFORE any candidate import/build: malformed entries,
+        duplicates, unknown IDs, and IDs absent from this rank's observed
+        targets. Another rank's IDs are never reinterpreted as local and
+        rank membership is never invented.
+        """
+        if expected_calls is None:
+            return None
+        if isinstance(expected_calls, str) or not isinstance(expected_calls, (list, tuple)):
+            raise self._declaration_error(
+                "expected_calls must be a list or tuple of declared site IDs, not a string or scatterable",
+                received_type=type(expected_calls).__name__)
+        malformed = tuple((index, entry) for index, entry in enumerate(expected_calls)
+                          if not isinstance(entry, str) or not entry)
+        if malformed:
+            raise self._declaration_error(
+                "malformed declared replacement site IDs; every entry must be a nonempty string",
+                malformed_entries=malformed)
+        seen, duplicated = set(), []
+        for entry in expected_calls:
+            if entry in seen and entry not in duplicated:
+                duplicated.append(entry)
+            seen.add(entry)
+        if duplicated:
+            raise self._declaration_error("duplicate declared replacement site IDs",
+                                          duplicated=duplicated)
+        unknown = tuple(entry for entry in expected_calls if entry not in self.all_specs)
+        nonlocal_ranks = tuple(entry for entry in expected_calls
+                               if entry in self.all_specs and entry not in self.specs)
+        if unknown or nonlocal_ranks:
+            raise self._declaration_error(
+                "declared replacement site IDs are unknown or absent from this rank's observed targets; "
+                "candidate import and build were not executed", unknown=unknown,
+                absent_from_rank=nonlocal_ranks)
+        return tuple(expected_calls)
+
     def install(self, file: Path, parameters: dict, *, diagnostic_passthrough=False,
-                passthrough_calls=None) -> list[str]:
+                passthrough_calls=None, expected_calls=None) -> list[str]:
+        # The authoritative declaration is frozen in this frame (never inside
+        # the candidate-accessible context) before any candidate code runs.
+        declaration = self._declared_replacements(expected_calls)
         observed_references = {}
         for ident, function in self.references.items():
             def reference(*args, _function=function, _ident=ident, **kwargs):
@@ -98,7 +153,16 @@ class BindingSession:
         if diagnostic_passthrough:
             # Explicit ablation only: preserve the binding sites but omit the
             # candidate installer and computation. This cannot publish a version.
-            calls = set(observed_references) if passthrough_calls is None else set(passthrough_calls)
+            # With a frozen declaration the passthrough installs exactly the
+            # declared rank-local sites, never the wider contextual closure.
+            if declaration is not None and passthrough_calls is not None \
+                    and set(passthrough_calls) != set(declaration):
+                raise self._declaration_error(
+                    "diagnostic passthrough calls differ from the frozen rank-local replacement "
+                    "declaration", declared=sorted(set(declaration)),
+                    passthrough=sorted(set(passthrough_calls)))
+            calls = set(declaration) if declaration is not None else (
+                set(observed_references) if passthrough_calls is None else set(passthrough_calls))
             if calls - observed_references.keys():
                 raise ValueError("passthrough references an undeclared local replacement site")
             replacements = {ident: observed_references[ident] for ident in calls}
@@ -107,19 +171,44 @@ class BindingSession:
             module = importlib.util.module_from_spec(loader); loader.loader.exec_module(module)
             # context.resources lets the candidate register cleanup for resources
             # it owns across this session's invocations; it is additive, so old
-            # build dictionaries that ignore it stay valid.
-            replacements = module.build({"state": self.state, "models": self.models, "modules": self.modules,
-                                     "references": observed_references, "targets": self.specs, "parameters": parameters,
-                                     "rank": self.rank, "world_size": self.world_size, "all_targets": self.all_specs,
-                                     "record_route": self.record_route, "resources": self.resources})
+            # build dictionaries that ignore it stay valid. The additive
+            # replacement-contract fields carry EXACTLY the frozen rank-local
+            # declaration (None/None in the legacy undeclared case), while
+            # targets/all_targets/modules/references keep the wider observed
+            # context the candidate still needs to implement the replacements.
+            context = {"state": self.state, "models": self.models, "modules": self.modules,
+                       "references": observed_references, "targets": self.specs, "parameters": parameters,
+                       "rank": self.rank, "world_size": self.world_size, "all_targets": self.all_specs,
+                       "record_route": self.record_route, "resources": self.resources,
+                       "replacement_calls": declaration,
+                       # Detached metadata, not copies of models or references.
+                       # The outer mapping is read-only; nested values are owned
+                       # copies whose edits cannot change binding metadata.
+                       "replacement_targets": MappingProxyType({ident: deepcopy(self.specs[ident])
+                                                                for ident in declaration}) if declaration is not None else None}
+            replacements = module.build(context)
         if not isinstance(replacements, dict):
             raise ValueError("build(context) must return a call_id -> callable mapping")
-        if set(replacements) - set(self.specs):
+        if declaration is not None:
+            # Exact-set validation against the frozen declaration, BEFORE any
+            # module wrapper, functional replacement or dispatch mode exists.
+            # Nothing is filtered, padded, fabricated or retried; the complete
+            # missing/extra ID lists stay inspectable in the error.
+            missing = tuple(ident for ident in declaration if ident not in replacements)
+            extra = tuple(sorted(set(replacements) - set(declaration), key=repr))
+            if missing or extra:
+                raise self._declaration_error(
+                    "the mapping returned by build(context) does not match the frozen rank-local "
+                    "replacement declaration, so installed candidate sites differ from the declared "
+                    "bundle and nothing was installed", missing=missing, extra=extra)
+        elif set(replacements) - set(self.specs):
             raise ValueError("candidate returned an undeclared replacement site")
+        noncallable = [ident for ident, function in replacements.items() if not callable(function)]
+        if noncallable:
+            raise TypeError(f"bundle {self.bundle_id!r} rank {self.rank}: replacement must be callable; "
+                            f"noncallable={noncallable!r}; nothing was installed")
         physical = {}
         for ident, function in replacements.items():
-            if not callable(function):
-                raise TypeError("replacement must be callable")
             spec = self.specs[ident]
             def wrapped(*args, _function=function, _ident=ident, **kwargs):
                 if self.tracking:

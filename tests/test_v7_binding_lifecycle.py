@@ -54,7 +54,11 @@ def context_and_adapter(tmp_path, monkeypatch, *, failure=None):
                 "specs": [{"id": "invoke", "kind": "project", "target": "project.invoke", "phase": "run"}]}
                for name in ("parent", "child")]
     if failure == "install":
-        bundles[-1]["expected_calls"] = ["invoke", "undeclared"]
+        # A valid declaration with an incomplete build result still exercises
+        # unwind after build. Unknown declarations now fail before build.
+        bundles[-1]["expected_calls"] = ["invoke", "missing"]
+        bundles[-1]["specs"].append({"id": "missing", "kind": "project",
+                                   "target": "project.invoke", "phase": "run"})
     request = {"quality": {"atol": 0, "rtol": 0}, "objective": {"name": "time_ms"},
                "continuous_steps": 2, "warmup": 2, "repeats": 3, "measurement_lifetime": "invocation"}
     context = {"device": "cpu", "rank": 0, "world_size": 1, "output": str(tmp_path),
