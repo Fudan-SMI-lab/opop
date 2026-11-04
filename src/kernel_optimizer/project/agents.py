@@ -21,6 +21,15 @@ class ProjectAgents:
                  validator: Callable[[Path], None] | None = None) -> tuple[Path, dict]:
         from kernel_optimizer.project.evidence_view import role_inputs
         inputs, feedback = role_inputs(self.runtime.cfg, role, inputs, feedback)
+        # v7 opt-in indexed evidence access: applied ONLY to fresh ordinary
+        # optimizer delivery, AFTER the structured/raw evidence view, so the
+        # indexed datasets are exactly the surviving complete datasets and a
+        # raw view never has withheld fields reintroduced. Every other role,
+        # repairs and the default-off flag keep the exact previous inputs
+        # and prompt; replay uses the captured snapshot instead of this path.
+        if role == "optimizer" and self.runtime.cfg.project_defaults.optimizer_evidence_access:
+            from kernel_optimizer.project import evidence_access
+            inputs, instructions = evidence_access.apply_indexed_delivery(self.store, inputs, instructions)
         ident = role + "-" + uuid4().hex[:12]
         sb = self.sandboxes.create(ident)
         for name, content in inputs.items():

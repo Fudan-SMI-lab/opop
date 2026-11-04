@@ -52,6 +52,15 @@ def capture(store, sandbox, *, role, session, prompt, outputs, config, fresh, hi
         "history_status": "empty" if fresh else "recorded" if history is not None else "unavailable",
         "scope": "Input files and declared draft outputs before the request. External assets, tool-accessible filesystem and provider internals are not a complete environment snapshot. Initial-role replay uses a fresh session; continuation snapshots require their conversation history.",
     }
+    # Opt-in indexed evidence access only: an evidence-access catalog input
+    # carries external content-addressed dataset dependencies that are not
+    # live sandbox files, so the snapshot must record and verify their
+    # complete immutable bytes explicitly. Snapshots without a catalog keep
+    # the exact previous manifest shape and bytes.
+    from kernel_optimizer.project import evidence_access
+    inventory = evidence_access.snapshot_inventory(store, files)
+    if inventory:
+        manifest["evidence_access"] = inventory
     path = store.run_dir / "generation-snapshots" / (manifest["id"] + ".json")
     write_json(path, manifest)
     store.append("PROJECT_GENERATION_SNAPSHOT", {"path": str(path), "role": role, "session": session,
@@ -68,6 +77,13 @@ def load(path: Path):
         if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
             raise ValueError(f"generation input changed: {name}")
         files[name] = raw
+    if "inputs/evidence-access-catalog.json" in files or "evidence_access" in manifest:
+        # A captured indexed delivery must replay from its captured catalog
+        # datasets -- complete, hash-verified and never a live sandbox file,
+        # current discovery or latest-feedback. Old snapshots have no such
+        # section and stay exactly as supported before.
+        from kernel_optimizer.project import evidence_access
+        evidence_access.verify_snapshot_evidence(store, manifest.get("evidence_access"), files)
     return manifest, store.get_artifact(manifest["prompt_ref"]).decode("utf-8"), files
 
 

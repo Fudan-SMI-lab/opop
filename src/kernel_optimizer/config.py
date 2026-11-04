@@ -839,6 +839,29 @@ class ProjectDefaults(StrictConfig):
     # unchanged even when the flag is on, and replayed snapshots keep only the
     # inputs captured with them.
     execution_policy_contract: bool = False
+    # v7 opt-in same-optimizer lossless on-demand evidence access. When true,
+    # a FRESH ordinary "optimizer" role delivery additionally moves ONLY the
+    # explicit allowlist of complete read-only JSON evidence datasets
+    # (groups, calls, per-call resources, communication ownership and full
+    # observation datasets) from live sandbox inputs into the run's
+    # content-addressed store, AFTER the existing structured/raw evidence
+    # view has been applied, so raw mode never has withheld fields
+    # reintroduced. The SAME single optimizer session instead receives an
+    # additive catalog/contract input and a public read-only CPU query
+    # command with a pinned catalog hash: deterministic pages, exact
+    # group/call IDs and exact JSON pointers over the exact stored bytes,
+    # with full-byte export. No dataset is pruned, ranked, selected,
+    # summarized or altered; the request, source, adapter, schemas, search
+    # policy/eligible IDs/installed bundles, checks, diagnostics
+    # capabilities, selection/candidate outputs, previous failure feedback,
+    # contracts, the complete overview/index and every quality/timing/
+    # precision/acceptance rule stay ordinary unchanged inputs, and every
+    # eligible group remains selectable. Default false keeps the exact
+    # previous inputs and prompt for every role; the query is evidence
+    # access only and never executes a workload, launches workers or becomes
+    # acceptance, and replayed generation snapshots keep exactly the inputs
+    # captured with them.
+    optimizer_evidence_access: bool = False
 
 
 class AppConfig(StrictConfig):
