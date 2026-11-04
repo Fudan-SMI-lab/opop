@@ -4,6 +4,12 @@
 
 ## 当前推进：可回滚的联合优化 Agent（2026-11-03 18:58 香港）
 
+**2026-11-04 23:15 香港：按用户“除必要文件外尽量清理服务器”的新授权，完成一次广泛存储清理。** 精确 `df /root/autodl-tmp` 可用从34308096B增至18447372288B（约17.2GiB），`df /` 从103813120B增至10723442688B（约10.0GiB），两盘净增加29032693760B（约27.0GiB）。当前通用trace存储开发未中断，本次没有中间角色审计、模型轮询、GPU工作负载或失败实验重跑；保留既有唯一completion-only watcher，Goal仍PAUSED。
+
+直接删除5413个已闲置、未受保护且无打开FD/mmap的可再生成缓存/安装下载包/临时编译ELF路径，涉及独立分配4449906688B；没有删除已安装依赖。另将旧已关闭实验的823份大型JSON/JSONL等原始文件（1461个路径，26383491670B）无损压缩为1954843700B。每份压缩文件都先完整解压核对原始SHA256和大小、重新核对原文件身份与哈希，再移除全部原始硬链接；保留逐路径`.cold.json`恢复入口。历史文件恢复后才能按旧路径重新读取；原始字节、mode/uid/gid/atime/mtime可恢复，不承诺原inode/ctime/硬链接拓扑。未读取这些历史记录的语义或反序列化旧参考张量。
+
+模型、源码/usedMD、已安装环境、当前Qwen准备/发现/controls、原始参考张量和tensor-object库、private配置/角色history/Agent数据库、既有冷归档均保留。28456个当前保护文件的size/inode/mtime逐项未变；runtime22ac/191与生产1b9/178源码哈希精确不变，13个模型stat不变，没有重hash权重。清理根 `/root/v7-system-work/server-storage-cleanup-20261104` 保存完整计划、删除清单、冷归档清单、结果和`restore_cold.py`/`RESTORE.txt`；数据盘压缩对象位于`/root/autodl-tmp/dev/server-storage-cleanup-20261104/cold-objects`。结果SHA **15880059ca8493092513f68e88dbdd4ab91f012cfd090066cd7db0be0fc508cd**。这次清理不构成新trace存储功能验证或Qwen优化收益。
+
 **2026-11-04 22:46:26 香港：Qwen cached-generation 的原始执行计划完整提交，但附加时间线采集写满系统盘；保留失败，已启动一次通用无损 trace 存储改进。** controller849032实际已退出，`state.json`仍为running，两个controller日志为空，`controller-completed.json`/`followup-completed.json`不存在；不伪造退出码或结束时间。首次精确`df /root/autodl-tmp`剩余42647552B，`df /`为0，GPU空闲。两份timeline日志均有native `Failed to write to log file!`，继而读取最终trace的FileNotFoundError；日志各4096B截断，rank1同时露出cleanup异常链但末尾缺失。128462848B与116862976B两个`.json.tmp`均为无效JSON；无最终rank/receipt/policy文件。能确认写盘事故，不能补全未知的控制器最后栈、退出码或rank清理结果。
 
 这不是原始profile失败：`discovery.json` **135343573B/bbd8ee1f11db7933e09c37cedfa68760b96983e7bf7cbd82e542285ada0aec9b**、7330groups/27177calls、typed plan/registry和EMPTY **320c34d31c8e5a5b35d297d69f6d798b5362cc1d1ea977c074ee06f0a53001ab**已完整提交，源码/合同/bundles与原始prepared EMPTYef23一致。附加collection结果尚未合并，仍保留各自原始文件；不手工回填，也不重跑失败timeline或未启动python_runtime。终态审查 **737553f1b59d04e6fc240d6d2b4a41f69066aeabe34cdba12d369bdde94ed021**；native **88b5f172d6a5abf0a4d6fc4c71e9ba99d5cd1438129ca4a7d3bd2497fc2bf566**；role **6b0f44b4e802c1b928f0bbc043575f6e3d71d692a54a07fd8b093e25f03a93fe**；integrity **c70717d9a65752ee2a6d3d7592ae93c87d907b54cc38167d3ce0f27f080372db**。28198保护项+13模型stat、runtime22ac/191、生产1b9/178与原始prepared指针均未变；无新controls/reference生成或审查加载。
