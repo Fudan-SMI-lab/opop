@@ -2,6 +2,20 @@
 
 本计划取代“继续给已知案例压分”的推进方式。目标是从项目、入口命令和原始目标开始，由框架完成 C1 采集、C2 选择与实现、C3 原完整质量和性能验收。人工不提供候选实现、分组、通信方案、旧失败的具体修复答案或成功起始版本。历史辅助优化保留为历史证据，不计入普通入口成功率。
 
+**2026-11-05 12:47香港：新的恢复事件读取内存改进已启动，普通授权继续，Goal保持PAUSED。** 唯一root **`/root/v7-system-work/framework-recovery-event-scan-20261105`**，controller **955927**，启动04:47:29.800263Z，protocol **1b05e092733d46a875092e6fa3d39db5f6c2c195271933cb51c14a07e62dd032**，60515保护项及26模型stat。当前支持源码的resume_generation先保留iter_events完整Event列表，而下游只使用PROJECT_AGENT_STARTED/FINISHED。新API及显式opt-in路径旨在减少无关Event对象的驻留内存；原始日志仍完整读取/解析、完整保留在盘，不修改或压缩历史，不减少Agent证据，不实际恢复任何CLOSED会话，不修deadline或任何已失败feature。
+
+新增RunStore.select_events接受显式非空、元素为唯一非空builtin str的builtin tuple，按原顺序返回匹配类型的完整Event。全部非空行仍按旧UTF8/JSON/字段读取规则解析，未选记录的格式/缺字段错误也不能跳过；不新增更严event schema，不把list/dict类型字段转成新的hashability错误。保留完整payload、None/空/缺失、重复及顺序；最后一个匹配记录之后的坏行仍失败，不返回部分成功。旧iter_events/replay/append不变，没有整文件buffer、隐式index/globalcache/第二遍读取；内存仍随匹配记录、最大单行和解析对象增长，不保证常量内存，也不新增并发文件快照隔离。
+
+owned-runtime **KERNEL_OPT_RECOVERY_EVENT_SCAN** unset/精确0走旧路径，精确1走新API；其它值在原sandbox目录guard后、日志/provider/trial写入前明确拒绝。只接入原resume_generation的事件读取点，下游first/last start、session、finished guard、candidate prior-selection和首start seq cutoff、prompt、parent/discovery拒绝、继续同会话及evaluation调用保持；不自动恢复、不改调度/工作负载/质量/timing/policy/noise/验收。API独立于env，新developer contract不交付其它Agent角色。CPU存储收益若成立也不等于Agent token/决策或GPU整任务收益。
+
+真实GLM5.3/SAME ProjectAgents/tools/API observe-only无cap；五输出run_store.py、recovery.py、新contract、新test、change.json。Helper **7bdbfb9b100fdb3ae6c8b6dc16444a9c8b934570000e7e5ecfbb3a76b94b2aa3**，独立MD **8fa3befdfb0312d9fbddb91de60dba286c3d5ab99393dbf13228ed58b20e0f2b**，generic evidence **b38595c220e3407533161cbac324d8714dbd4872a1b2b49b0351d5a0c3ff98c8**。两份5396732B小src/tests/pyproject先于Agent冻结；六旧test原版一次，revision同六加新test一次各600s：store_replay、v6_recovery、v7_joint_optimizer、v7_prompt_versions、v6_provider_recovery、v6_replay。每label独立TMP/ref/native per-RunStore CAS/sharedartifactenv unset，原版失败即止，无原有test修改；首失败保留、不自动修复重测/应用。
+
+新测试要求完整结构/错误等价、单遍全解析证明、实际恢复入口配明确provider/evaluation double，并保留完整元数据/调用参数；不联系真实provider、不继续历史session。一个固定约64MiB新事件存储fixture，两个fresh CPU子进程各调用一次legacy或新API，保存完整选中结果及实际argv/entry/PID/exit/fullstdout-stderr、fixture全SHA-size、child内/proc/self/status VmHWM及单位/方法和elapsed，先落证据再断言。constructor扫描另记，不能把计数当全过程IO；无多尺寸/调参/重复benchmark/强制正收益阈值，imports/pagecache/order仍是时间混杂，不是合成模型优化管线。
+
+初始metadata仅一次：真实session **ses_e55f763e5ffeoOj8x0Lmpyo1tj**、generation-813acf7d5d6e SHA **c46a4d412fd0d25fa1f146c1a9305b761d630e93768f53508547cab35df78e7d**、12文件89922B，交付量非消费/token/合规。生成期static-only，不运行API/CLI/pytest/worker/model/GPU/PG/profiler/benchmark/子Agent，不读privateprovider/history、不做路径overlay/改冻结源码/删证据；终态审全部实际命令、输出、write/edit链及完整原版/新版logs/XML和CPU进程测量。没有运行中角色审计/modelpoll。
+
+启动exact150GiB DATA可用 **4020142080B**、SYSTEM **2495873024B**、GPU空闲。DATA24MiB+SYSTEM384MiB粗估后余3994976256/2093219840B，含小copies、64MiB事件fixture、旧CPU测试CAS/子进程输出；非cap/保证/API/8GiB门槛。runtime-assets SYSTEM、共享AgentDB/provider/auth DATA不变，无清理/模型复制/依赖/GPU预算。source631aa192/production1b9178、205依赖及26stat不变，旧失败CLOSED/unapplied；四dirtyCRLF prompts/v6/usedMD保留。旧28820 watcher已处理，仅建当前唯一completion-only watcher。整体工作未完成，批次关闭后仍按证据推进。
+
 **2026-11-05：设备租约期限首轮已完整审阅，失败保留、不应用；整体框架工作继续，Goal仍PAUSED。** controller953338于04:30:46.626795Z结束rc2。原版25pass/10.14s，新版99pass13fail/12.41s（旧25、新74pass13fail）；terminal **eee287f6ef01b45ec8e5262b32f28a029a6dc5e9676041edbbc4c11e07169aca**，result **3cd36e151edcb983f4c52b4e00c4869b72325e64bbdbff319890c92e7bee12c2**，native **236b2cf8d4923eccd9d5799f34cf71d3abb2a5a64ce935f14146a49bd6b5292d**，fullref **486f9146d43cbbc0b44a25610dc39c8979d6cede360233c8c1916ca01696c867**。58952保护项、26模型stat、source631aa192/production1b9178及冻结原版未变。revision **a67f09ce1cd756ea613c2f21ca9b5bee24ce74d6f0a1b0fc2be760101eed6295/193**仅三允许文件变化，未应用、未补修重测，现在CLOSED。
 
 正则把指数部分错误设为必填，造成12项失败：七种本应有效的普通数字、两项wait=False诊断，以及enabled CPU worker、共享deadline和进程内前序lease释放测试。第13项fixture将共享subprocess.Popen替换成launch trap，连自身外部holder都在创建PID前被拦截；真实第三进程接手前序lease的关键验证没有执行。因此不能宣称已建立enabled LocalExecutor超时释放或资源协调改善。另有default-off新增BaseException句柄清理、clock aliases，不能宣称与旧路径行为/开销完全一致；测试持久化未全部先于断言，子进程启动和finally范围也不支持普遍故障回收保证。保留真实实现和fixture失败，不把全部失败归因于fixture。
