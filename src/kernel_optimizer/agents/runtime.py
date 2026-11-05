@@ -715,7 +715,19 @@ class OpencodeClient:
         def _watch() -> None:
             if self.memory_abort_frac <= 0 and self.idle_abort_frac <= 0:
                 return  # both checks explicitly disabled
-            last_print = _output_fingerprint(directory)
+            # The initial sandbox walk is needed only by the idle branch below, which is
+            # gated on `self.idle_abort_frac > 0`. With idle explicitly disabled (the
+            # ordinary generation configuration: request_timeout_s=None, idle 0, memory
+            # 0.92) `last_print` was computed once and never read, so a memory-only
+            # watchdog paid a whole-tree filesystem traversal for nothing. Skip it and
+            # start with no fingerprint. The SAME `<= 0` disabled predicate the rest of
+            # the watchdog uses is kept, not a stricter `> 0` rewrite: NaN satisfies
+            # neither comparison, so a NaN fraction retains the original initial scan
+            # here while its loop comparisons keep their existing behavior unchanged.
+            if self.idle_abort_frac <= 0:
+                last_print = None
+            else:
+                last_print = _output_fingerprint(directory)
             last_change = time.time()
             while not done.wait(self.resource_poll_s):
                 # --- memory: stop a call that is about to take the box down -------------------
