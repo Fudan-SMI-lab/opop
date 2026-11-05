@@ -18,6 +18,7 @@ import httpx
 from pydantic import BaseModel
 
 from kernel_optimizer.agents.log_tail import read_startup_log_tail
+from kernel_optimizer.agents.startup_http import StartupHttpClientOwner, startup_reuse_enabled
 from kernel_optimizer.config import OpencodeConfig
 from kernel_optimizer.store.usage import UsageLedger
 
@@ -281,32 +282,64 @@ class OpencodeServer:
             pass
 
     def _wait_healthy(self) -> None:
+        # KERNEL_OPT_STARTUP_HTTP_REUSE is captured exactly once, here, before anything
+        # else this method does: an invalid spelling must fail the call before the
+        # deadline clock, process polling, log reads, HTTP/client creation or any sleep,
+        # and a later environment mutation during the wait cannot flip or invalidate the
+        # mode already captured. See agents/startup_http_contract.md.
+        reuse = startup_reuse_enabled()
+        owner = StartupHttpClientOwner() if reuse else None
         deadline = time.monotonic() + self.cfg.startup_timeout_s
         last_err: Exception | None = None
-        while time.monotonic() < deadline:
-            if self.proc is not None and self.proc.poll() is not None:
-                tail = ""
+        primary: BaseException | None = None
+        try:
+            while time.monotonic() < deadline:
+                if self.proc is not None and self.proc.poll() is not None:
+                    tail = ""
+                    try:
+                        tail = read_startup_log_tail(self.log_path)
+                    except OSError:
+                        pass
+                    raise AgentCallError(
+                        # The URL is in the message because without it this exception names nothing
+                        # actionable. `opencode` reports a port collision as a bare `ServeError` with
+                        # rc=1 and no port, so the raised error read like a broken install -- and the
+                        # actual cause was a second orchestrator on the same box holding this port.
+                        f"opencode serve exited rc={self.proc.returncode} "
+                        f"(was starting on {self.base_url}; a bare ServeError here usually means "
+                        f"another process already holds that port): {tail}"
+                    )
+                if owner is not None:
+                    # The one owned client is allocated HERE -- the first point that would
+                    # issue the existing GET, so an already-exited process or an exhausted
+                    # deadline allocates nothing -- and OUTSIDE the HTTPError handler, so a
+                    # failed construction is the caller's error, never a "not healthy yet"
+                    # observation, and is never retried or regenerated on a later poll.
+                    owner.allocate()
                 try:
-                    tail = read_startup_log_tail(self.log_path)
-                except OSError:
-                    pass
-                raise AgentCallError(
-                    # The URL is in the message because without it this exception names nothing
-                    # actionable. `opencode` reports a port collision as a bare `ServeError` with
-                    # rc=1 and no port, so the raised error read like a broken install -- and the
-                    # actual cause was a second orchestrator on the same box holding this port.
-                    f"opencode serve exited rc={self.proc.returncode} "
-                    f"(was starting on {self.base_url}; a bare ServeError here usually means "
-                    f"another process already holds that port): {tail}"
-                )
-            try:
-                resp = httpx.get(f"{self.base_url}/config", timeout=3.0)
-                if resp.status_code == 200:
-                    return
-            except httpx.HTTPError as exc:
-                last_err = exc
-            time.sleep(0.5)
-        raise AgentCallError(f"opencode server not healthy at {self.base_url}: {last_err}")
+                    if owner is not None:
+                        resp = owner.get(f"{self.base_url}/config", timeout=3.0)
+                    else:
+                        resp = httpx.get(f"{self.base_url}/config", timeout=3.0)
+                    if resp.status_code == 200:
+                        return
+                except httpx.HTTPError as exc:
+                    last_err = exc
+                time.sleep(0.5)
+            raise AgentCallError(f"opencode server not healthy at {self.base_url}: {last_err}")
+        except BaseException as exc:
+            # Remember the exact original exception so the finally below can pair it with
+            # a close failure without disturbing it when the close succeeds.
+            primary = exc
+            raise
+        finally:
+            if owner is not None:
+                # Exactly one close on every exit path: success, deadline exhaustion, an
+                # exited process, or any exception including BaseException. A close-only
+                # failure propagates; primary + close failure raises one BaseExceptionGroup
+                # with the original first and the close error second. Default-off owns no
+                # client, so it performs no client operation at all here.
+                owner.close(primary)
 
     def version(self) -> str | None:
         try:
