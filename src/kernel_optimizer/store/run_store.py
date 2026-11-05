@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+_EVENT_FSYNC_OPTION = "KERNEL_OPT_EVENT_FSYNC"
+
 
 @dataclass
 class Event:
@@ -83,6 +85,11 @@ class RunStore:
         # parameterization), and both `self._seq += 1` and the append-write would
         # otherwise interleave, producing duplicate seqs or torn lines in the log
         # that replay() depends on.
+        event_fsync = os.environ.get(_EVENT_FSYNC_OPTION)
+        if event_fsync is not None and event_fsync not in ("0", "1"):
+            raise ValueError(
+                f"{_EVENT_FSYNC_OPTION} must be unset, '0' or '1', got {event_fsync!r}"
+            )
         with self._append_lock:
             ev = Event(seq=self._seq, ts=time.time(), type=event_type, payload=payload)
             line = json.dumps(
@@ -92,6 +99,9 @@ class RunStore:
             )
             with self.events_path.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
+                if event_fsync == "1":
+                    f.flush()
+                    os.fsync(f.fileno())
             self._seq += 1
             return ev
 
