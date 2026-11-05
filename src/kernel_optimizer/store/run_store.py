@@ -57,6 +57,14 @@ class RunStore:
         run_dir = runs_dir / run_id
         if run_dir.exists():
             raise FileExistsError(f"run dir already exists: {run_dir}")
+        # Root claim: acquire the run root itself, exclusively, before any child
+        # directory is created. If the destination appears between the precheck
+        # above and this call, the native mkdir error (typically FileExistsError)
+        # is raised here -- before subdirectories, the manifest, store
+        # construction or the RUN_CREATED event. The error propagates unchanged:
+        # no retry, rollback or cleanup is attempted, so parents created here and
+        # partial state from later failures may remain.
+        run_dir.mkdir(parents=True, exist_ok=False)
         for sub in ("artifacts", "candidates", "sandboxes", "jobs", "report"):
             (run_dir / sub).mkdir(parents=True)
         (run_dir / "manifest.json").write_text(
