@@ -23,6 +23,30 @@ class Sandbox:
             path.write_text(content, encoding="utf-8")
         return path
 
+    def write_input_exclusive(self, rel: str, content: str | bytes) -> Path:
+        """Create `rel` at its resolved destination, failing if it already exists.
+
+        Same discipline as `write_input` -- one `_resolve`, then one parent
+        `mkdir(parents=True, exist_ok=True)` -- but creation uses exclusive mode
+        ("xb" for bytes, "x" with UTF-8 for text) inside a single ordinary open
+        context that calls `write(content)` exactly once, and the resolved `Path`
+        is returned only after that context has closed. An existing resolved
+        destination surfaces the native exclusive-creation error (FileExistsError
+        on CPython) with no precheck, truncation, replacement or retry; errors from
+        `_resolve`, `mkdir`, `open` or the context propagate unchanged. A write or
+        close failure can leave an empty or partial file behind: creation is
+        exclusive, not atomic publication, and nothing is rolled back.
+        """
+        path = self._resolve(rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            with path.open("xb") as handle:
+                handle.write(content)
+        else:
+            with path.open("x", encoding="utf-8") as handle:
+                handle.write(content)
+        return path
+
     def read_output(self, rel: str) -> str:
         return self._resolve(rel).read_text(encoding="utf-8")
 
