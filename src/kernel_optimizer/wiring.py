@@ -38,6 +38,13 @@ from kernel_optimizer.tasks.kernelbench import KernelBenchAdapter
 from kernel_optimizer.tuning.stats import TuningStatsAnalyzer
 
 
+# Stable message for the aggregate raised when a failed Runtime.__enter__ ALSO fails to
+# unwind resources this entry acquired. The setup exception is always the group's FIRST
+# member; cleanup failures follow in the order their cleanups were attempted.
+_FAILED_ENTRY_GROUP_MESSAGE = (
+    "Runtime.__enter__ failed and unwinding the resources this entry acquired also failed")
+
+
 class Runtime:
     """Owns the opencode server + client lifecycle around an orchestrated run."""
 
@@ -51,19 +58,71 @@ class Runtime:
         self.responder: PermissionAutoResponder | None = None
 
     def __enter__(self) -> "Runtime":
-        base_url = self.server.start()
-        self.client = OpencodeClient(
-            base_url,
-            timeout_s=self.cfg.opencode.request_timeout_s,
-            memory_abort_frac=self.cfg.opencode.memory_abort_frac,
-            resource_poll_s=self.cfg.opencode.resource_poll_s,
-            idle_abort_frac=self.cfg.opencode.idle_abort_frac,
-            usage_ledger=self.usage_ledger,
-        )
-        if self.cfg.opencode.permission_mode == "sse_auto_approve":
-            self.responder = PermissionAutoResponder(base_url)
-            self.responder.start()
-        return self
+        # Ownership records are LOCAL on purpose: `self.client`/`self.responder` may still
+        # hold a previous invocation's objects, and a failed entry must unwind only what
+        # THIS call acquired. Records are checked by identity (`is not None`), never by
+        # truthiness -- a falsy object a constructor DID return is still owned, while a
+        # constructor that raised (returned no object) keeps its own partial state.
+        server_started = False
+        client_obj: OpencodeClient | None = None
+        responder_obj: PermissionAutoResponder | None = None
+        try:
+            base_url = self.server.start()
+            server_started = True
+            client_obj = OpencodeClient(
+                base_url,
+                timeout_s=self.cfg.opencode.request_timeout_s,
+                memory_abort_frac=self.cfg.opencode.memory_abort_frac,
+                resource_poll_s=self.cfg.opencode.resource_poll_s,
+                idle_abort_frac=self.cfg.opencode.idle_abort_frac,
+                usage_ledger=self.usage_ledger,
+            )
+            self.client = client_obj
+            if self.cfg.opencode.permission_mode == "sse_auto_approve":
+                responder_obj = PermissionAutoResponder(base_url)
+                self.responder = responder_obj
+                responder_obj.start()
+            return self
+        except BaseException as setup_exc:
+            cleanup_errors = self._unwind_failed_entry(
+                server_started=server_started, client=client_obj, responder=responder_obj)
+            if cleanup_errors:
+                # BaseExceptionGroup downcasts itself to ExceptionGroup when every member
+                # is an Exception; that ordinary behaviour is expected, not worked around.
+                raise BaseExceptionGroup(_FAILED_ENTRY_GROUP_MESSAGE,
+                                         [setup_exc, *cleanup_errors])
+            raise
+
+    def _unwind_failed_entry(self, *, server_started: bool, client: OpencodeClient | None,
+                             responder: PermissionAutoResponder | None) -> list[BaseException]:
+        """One reverse-order unwind attempt for what THIS `__enter__` call acquired.
+
+        Ownership comes only from the caller's local acquisition records, never from
+        `self.client`/`self.responder` and never from truthiness. A `server.start` that
+        did not return leaves `server_started` False, so a pre-return server failure is
+        never stopped here -- that ownership boundary has not been crossed and whatever
+        the server allocated before returning stays the server's own responsibility.
+        Every eligible cleanup is attempted exactly once, in reverse setup order, and
+        each failure is returned in attempt order so the caller can aggregate it behind
+        the setup error. Existing resource methods are the only thing called.
+        """
+        errors: list[BaseException] = []
+        if responder is not None:
+            try:
+                responder.stop()
+            except BaseException as exc:  # noqa: BLE001 -- aggregated by the caller
+                errors.append(exc)
+        if client is not None:
+            try:
+                client.close()
+            except BaseException as exc:  # noqa: BLE001 -- aggregated by the caller
+                errors.append(exc)
+        if server_started:
+            try:
+                self.server.stop()
+            except BaseException as exc:  # noqa: BLE001 -- aggregated by the caller
+                errors.append(exc)
+        return errors
 
     def __exit__(self, *exc) -> None:
         if self.responder:
