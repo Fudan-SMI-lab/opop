@@ -1,5 +1,17 @@
 # v7 主线：普通入口能力与通信资源证据
 
+**2026-11-05：文件artifact入库批次已关闭，失败与语义缺口保留，未应用。** controller973851于09:24:07.739966Z/香港17:24结束rc2。原版27pass1.54s/wall2.017787，新版42pass1fail3.00s/wall3.471064（旧27/new15pass1fail）；bounded-read spy把正常EOF的零字节读也要求大于零，后续sum/count/get断言未执行。不豁免失败套件，不修补重测。静态审查另发现existing CAS winner可能就是用户source或其hardlink，验证未排除相同dev/inode，违反源独立承诺；_open_source在open后fstat异常可能泄漏fd，_release首次close失败会跳过剩余清理。并非只有测试问题。revision **a376d5a9b19ca7ef86313ab1ab934502c0637b05dcdbcc418dcc6e3f887bfa07/194** UNAPPLIED。
+
+terminal **c27b11644ccddcbab7bc5c790fd2072f2da04ddef1a6a1a1f24d74f7a652e4cf**；result **4d0ebc734e354e4feabde7146f0f744753d8adadd14c64222d8877aa399b633b**；native **002a9af898fe20562f54a4930f29d0b87b4393a7d55e557de9a8ddb5bb74725c**；role **4171654d9fbb1e4962793746e5ca5582482089bb44ea3d1d8519456dec734ee9**。70576保护文件、26model stats、runtime631aa192/production1b9178、冻结原版/初始输入及隔离改动范围核对一致；run_store除新method外AST不变，初始LF版本与最终CRLF版本归一化后相同。全部日志/XML/断言、33工具命令与相关输出、五写入和一次静态重建链、最终五文件已审。
+
+真实CPU children **976068/976069** exit0/reaped且已不存在，完整argv与test脚本字面量、report/stdout/completion、空stderr、ref/index均一致。64MiB source及两个CAS目标逐字节相同，SHA **7dd6ccc10d8dd3261223fbf87d74efac438251c3ae7d869e0cdc539262f261b7**，source与各目标独立inode/nlink1。legacy/file的child VmHWM为**87012/21548KiB**，调用0.226336230/0.215427570s，仅固定顺序CPU存储夹具；全child峰值、legacy仍持有data、pagecache/import/调度混杂，非稳定速度或Agent/GPU整任务收益。每arm finally在断言及下一arm前保存，但Popen到launch写入仍有接管间隙，child失败可能无report，cleanup失败可能掩盖primary；不称普遍清理保证。
+
+小测试包括真实进程内两线程barrier竞态，EXDEV/IO/source-change等为受控doubles，非原生跨FS/跨平台证明。46个新fixture对象完整哈希盘点，6个唯一controlled generation snapshots完整inventory核对；provider/replay为doubles，非实际旧会话续接。raw codec-looking前缀按raw保存，但不代表read_blob能普遍解码该类raw对象。无LocalExecutor/Tensor refs/newreference load/model/GPU调用。全部新旧refs关闭，不重载。
+
+真实GLM31assistant/33tools/1432.715010s，12输入42974B、2356read lines、5writes/一次静态CRLF重建、0repair/child；usage **2003417=input125115+output17535+reason61087+cache1799680**为provider估计非发票。tool12读取自身provider配置1504B，审查未展示正文；tool24在输出外复制源码、33删除该副本违反生成边界，副本已从writechain留档。未观察到target API/CLI/pytest/storageprobe/Torch/worker/model/GPU/PG/profiler/child/network/overlay/生产写；当前通用源码初始交付外读取，FS非hermetic/非unaided。history **9af82312e21a9ae15f166ab0df701d582c5a59dfb611323f2141f176a02f1c75**仅SERVER。reader变量bytes/str混用及pytest current软链接重复计数只修reader，原稿保留，无实验retry/refload。
+
+首次终态DATA3990691840B/SYSTEM1670819840B可用，controller/children已退出、GPU空闲。没有清理、模型复制、依赖改动或应用失败代码。整体工作未完成，Goal保持PAUSED，继续当前源码证据支持的新框架工作。
+
 本计划取代“继续给已知案例压分”的推进方式。目标是从项目、入口命令和原始目标开始，由框架完成 C1 采集、C2 选择与实现、C3 原完整质量和性能验收。人工不提供候选实现、分组、通信方案、旧失败的具体修复答案或成功起始版本。历史辅助优化保留为历史证据，不计入普通入口成功率。
 
 **2026-11-05 17:00香港：新的文件artifact入库批次已启动，普通授权继续，Goal保持PAUSED。** root `/root/v7-system-work/framework-artifact-file-20261105`，controller **973851**，09:00:05.359797Z，protocol **54f1aa43be5a7f90f0bf6781c0006ff320950fe51673579a77a4bcb9c2ca4c9a**，70576保护项与26model stats。当前支持源码run_store.py8083B/SHA3cadf446ba2bab9a50fc746f49161bfddab73847b679d322b0f566f08c655cb1、materialization.py4908B/SHA970cf6ffac63b6a7f58be3638c9d80cba82dbc301e06e16d6b63f9b47b18b487核对：现有put_artifact接收已经完整物化的bytes/str，无文件入口。新增显式RunStore.put_artifact_file，不改已关闭export/reference/event/worker功能，不交付旧实现或失败答案。
