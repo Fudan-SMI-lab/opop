@@ -17,6 +17,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
+from kernel_optimizer.agents.log_tail import read_startup_log_tail
 from kernel_optimizer.config import OpencodeConfig
 from kernel_optimizer.store.usage import UsageLedger
 
@@ -286,8 +287,7 @@ class OpencodeServer:
             if self.proc is not None and self.proc.poll() is not None:
                 tail = ""
                 try:
-                    tail = self.log_path.read_text(encoding="utf-8",
-                                                   errors="replace")[-2000:]
+                    tail = read_startup_log_tail(self.log_path)
                 except OSError:
                     pass
                 raise AgentCallError(
