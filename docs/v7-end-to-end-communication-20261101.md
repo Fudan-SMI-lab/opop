@@ -2,6 +2,20 @@
 
 本计划取代“继续给已知案例压分”的推进方式。目标是从项目、入口命令和原始目标开始，由框架完成 C1 采集、C2 选择与实现、C3 原完整质量和性能验收。人工不提供候选实现、分组、通信方案、旧失败的具体修复答案或成功起始版本。历史辅助优化保留为历史证据，不计入普通入口成功率。
 
+**2026-11-05 13:23香港：新的显式worker CPU亲和性批次已启动，普通授权继续，Goal保持PAUSED。** 唯一root **`/root/v7-system-work/framework-worker-cpu-affinity-20261105`**，controller **959315**，启动05:23:48.284725Z，protocol **3ac6f9836c5c643c77da0c39a06a74761cc5517a0b39afb3d0685333fe242f08**，62982保护项及26模型stat。支持源码当前只设置GPU绑定，worker继承控制线程可用CPU，没有显式按rank声明CPU集合的入口。服务端仅做当前源码和CPU API只读检查，Linux支持sched_getaffinity/sched_setaffinity、当前允许CPU0..127；不据此推断NUMA、CPU独占或性能瓶颈。新功能允许调用方明确资源位置，不设计工作负载算法，不恢复任何旧feature或Qwen。
+
+owned-runtime **KERNEL_OPT_WORKER_CPU_AFFINITY** 缺省保持旧路径，显式值为严格JSON对象canonical rank字符串到非空唯一非负整数CPU列表；拒绝bool/float/重复key-ID/缺额外rank/无效JSON，不猜分配，不静默clamp。effective env按原os.environ+request.env一次选定；结构错误在output/GPUquery/lease/launch前拒绝，解析已有device-resolution得到world后、output前检查完整rank覆盖/API支持/父线程allowed set子集。控制进程不调用setaffinity；子worker在原异常边界内、occupancy/torch/GPU-PG/user entry之前验证并落实当前rank集合、读回要求精确一致，错误进入原失败路径而非无约束fallback。仅enabled binding附加完整requested/previous/effective列表，保留GPU binding替换时的字段。无preexec/taskset/schema/config/Agent/lease或线程数默认值变更，无资源自动调度、质量/timing/policy/noise/验收改变。
+
+CPU集合允许rank之间重叠，非独占租约/公平性/NUMA策略。Linux调用只影响当前线程，随后创建线程通常继承，不 retroactively约束已有线程、库私有线程或主动改亲和性的用户代码，非安全隔离。亲和性记录和验证有开销，不能推导GPU吞吐或整任务加速。只有实际支持的CPU回归和终态语义审查才允许后续精确应用；未来GPU任务/预算尚未声明。
+
+真实GLM5.3/SAME ProjectAgents/tools/API observe-only无cap；六输出execution.py、worker.py、新cpu_affinity.py、developer contract、新test、change.json。Helper **10689B/c38106dd0025d32e7b230b9c05c829234ba7b5d2ca5a104e41c373c011a7447c**，独立MD **10161B/bdcab2da740fec1e31db02fd77fb927827f87e0f2e64c6c9bc4e05f084061a59**，generic evidence **027e4ddaa3962284ab669fc3a74736b7a4b32c827b157914eb28d41e4fe647da**。两份5396732B小src/tests/pyproject先于Agent冻结；固定六旧test原版一次、同六加新test新版一次各600s：execution、worker_environment、measurement_lifetime、project_quality、observation_artifacts、preparation_boundary；每label独立TMP/ref/native per-RunStore CAS/sharedartifactenv unset。原版失败即止，不改既有tests，不自动修复、重测或应用。
+
+新测试要求实际CPU LocalExecutor缺省及单CPU enabled worker，动态选当前可用CPU，记录entry import前、run和新Python线程内核mask、父线程before/after、完整算术数值/request/entry/PID/exit/raw/receipt/log，先保留故障记录再断言。可选至多一对并行CPU请求以IPC证明同时不同mask，不是性能benchmark/合成优化管线。多rank/GPU分支/platform/fault doubles必须标明，不能冒称真实GPU/Windows/PG；无强制收益阈值。生成期static-only，不运行API/CLI/pytest/worker/亲和性probe/model/GPU/PG/profiler/子Agent，不读privateprovider/history、不做overlay/路径hack/删证据。首失败保留，不补修重测。
+
+初始metadata仅一次：session **ses_e55d626cfffejcO4smU40kN8i9**、generation-2e19a7cfb9ea SHA **d645cbf40a8d7f575c4296d3f677ddb6c91a86d0b1cc216da19d0981d0faf04e**、12文件44990B；交付量非消费/token/合规。实际命令、输出及write/edit链只在终态审，不中途审角色或modelpoll。生产和source631aa192/1b9178、205依赖/26模型stat保持；旧recovery scan及其它失败均CLOSED/unapplied，未交付旧实现或失败答案。
+
+启动exact150GiB DATA可用 **4013359104B**、SYSTEM **2380730368B**、GPU空闲。粗估DATA24MiB+SYSTEM128MiB后余3988193280/2246512640B，非cap/保证/API/8GiB门槛。新runtime-assets SYSTEM、共享AgentDB/provider/auth DATA不动，无清理/模型或全repo复制/依赖/GPU预算。四dirtyCRLF prompts/v6/usedMD保留。旧63320 watcher已处理，仅建当前唯一completion-only watcher；整体工作未完成，当前批次终态后继续有依据的实质工作。
+
 **2026-11-05：恢复事件选择读取首轮已审完，失败保留、不应用；整体框架工作继续，Goal保持PAUSED。** controller955927于05:08:34.728338Z结束rc2。原版51pass/2.32s，新版86pass1fail/3.69s（旧51、新35pass1fail）；terminal **26c6262f71e276afe3d71978c837b251abe88d48cc7d22aaaf12c4bd1b0953cc**，result **e1d653055e26f804a642abeec08151225a5449542382f65d0dc06516d4e44a8f**，native **1eb5fd3a391b638359ab4c39bb557c8d8daab05e5ab3efe17c0ca76bc657f5e7**，supplement **c60f1bb20a998be41fb5b979008401a05493db92699e98532c2e3cfd42a9e78d**。60515保护项、26模型stat、source631aa192/production1b9178和冻结原版未变。revision **73a6cde0758775e06698897b45cfae7f211335f89201a3ea4434c95012eebbd6/193**保持隔离，未应用、未修复重测，现在CLOSED。
 
 唯一失败fixture漏算RunStore.create自动写入RUN_CREATED，预期seq1/3/5/7而实际2/4/6/8；后续单遍读取、parse/read次数和不变性断言未执行。完整实现审查未在冻结API范围另确认实现缺陷，但不据此绕过失败套件。旧RunStore及恢复下游移除新增块后的文本保持；新路径仍解析每条记录及旧必需字段，只保留匹配完整Event，不裁剪日志、不实际恢复历史会话。保留此首失败，不以重命名批次继续修同一feature。
