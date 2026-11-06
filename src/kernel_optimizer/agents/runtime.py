@@ -974,3 +974,42 @@ class OpencodeClient:
         response = self._http.get("/command")
         response.raise_for_status()
         return response.json()
+
+    def get_vcs_info(self) -> Any:
+        """GET /vcs: VCS information for the current project, decoded and returned as-is.
+
+        Official OpenCode documents GET /vcs as returning VcsInfo for the
+        current project, but that is background only, not a runtime schema
+        guarantee: the decoded object is returned exactly as `response.json()`
+        produced it -- no schema, shape, type, ordering or completeness check,
+        no filtering, no copy, no default -- so empty lists, scalars, None and
+        mappings all keep their identity. The value returned by
+        `raise_for_status()` is deliberately ignored, never inspected, compared
+        or stringified.
+
+        The sequence is exactly one `self._http.get("/vcs")` -- the literal
+        URL as the sole positional argument, no keyword arguments, no
+        parameters and no session/directory/branch interpolation -- then
+        `raise_for_status()` once with no arguments on the original response,
+        then `json()` once with no arguments on that same response. The
+        shared client's timeout, header, auth, redirect, environment and
+        abort policy apply unchanged; nothing is cached and no extra
+        transport is created.
+
+        Errors propagate unchanged from whichever stage fails: a failed GET
+        stops before status and JSON, a failed status check stops before
+        JSON, and a failed JSON decode has no returned value. There is no
+        catch, wrap, suppress, retry, fallback or cause mutation, and
+        BaseException propagates the same way.
+
+        This explicit information reader retrieves the server-reported VCS
+        state only: it does not run Git, select, validate or check out
+        branches, inspect or mutate repositories, directories or files,
+        spawn shells or Agents, retrieve sessions, projects, commands or
+        histories, or migrate any existing caller; `abort`, `abort_checked`,
+        `list_projects`, `list_commands` and every other method are
+        untouched.
+        """
+        response = self._http.get("/vcs")
+        response.raise_for_status()
+        return response.json()
