@@ -610,7 +610,19 @@ class OpencodeClient:
         )
         if resp.status_code != 200:
             raise AgentCallError(f"session create failed {resp.status_code}: {resp.text[:500]}")
-        return resp.json()["id"]
+        session_id = resp.json()["id"]
+        # The id is the one value that crosses this response boundary into caller code under
+        # an annotated `str` contract, so it is enforced at the boundary instead of inferred
+        # from a 200 status: an empty or non-string id must fail HERE, named as a
+        # session-create response problem, not later inside whichever call first uses it as a
+        # session key. `type(...) is str` deliberately runs BEFORE the emptiness comparison,
+        # so a rejected object -- including a str subclass with hostile special methods -- is
+        # never compared, measured or stringified on this path. Beyond nonemptiness there is
+        # deliberately no grammar: any other builtin str (whitespace-only, arbitrary Unicode)
+        # is returned unchanged, as the same object.
+        if type(session_id) is not str or session_id == "":
+            raise AgentCallError("session create response id must be a nonempty string")
+        return session_id
 
     def prompt(self, session_id: str, text: str, *, model: str, agent: str = "build",
                schema: dict | None = None, directory: Path | None = None,
