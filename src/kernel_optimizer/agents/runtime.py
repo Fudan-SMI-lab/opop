@@ -886,6 +886,21 @@ class OpencodeClient:
         except httpx.HTTPError:
             pass
 
+    def abort_checked(self, session_id: str) -> None:
+        """Opt-in checked counterpart to `abort`, which stays best-effort and unchanged.
+
+        Sends the same single POST /session/{session_id}/abort with timeout=10.0, then
+        calls response.raise_for_status() exactly once so a non-2xx answer surfaces as
+        an httpx error instead of being silently dropped. The boolean response body and
+        the value returned by raise_for_status are both deliberately ignored; a 2xx
+        does NOT establish that a remote task stopped, a provider acknowledged
+        cancellation, or that any resource was freed -- this reports only the
+        transport-level checked outcome. Errors from either stage propagate unchanged
+        (no suppression, wrapping or retry), and existing callers keep using `abort`.
+        """
+        response = self._http.post(f"/session/{session_id}/abort", timeout=10.0)
+        response.raise_for_status()
+
     def respond_permission(self, session_id: str, permission_id: str,
                            response: str = "always") -> None:
         self._http.post(
