@@ -1013,3 +1013,44 @@ class OpencodeClient:
         response = self._http.get("/vcs")
         response.raise_for_status()
         return response.json()
+
+    def get_lsp_status(self) -> Any:
+        """GET /lsp: the server-reported language-server statuses, decoded and returned as-is.
+
+        Official OpenCode documents GET /lsp as returning LSPStatus[], but that
+        is background only, not a runtime schema guarantee: the decoded object
+        is returned exactly as `response.json()` produced it -- no schema,
+        shape, type, ordering or completeness check, no filtering, no copy, no
+        default -- so empty lists, scalars, None and mappings all keep their
+        identity. The value returned by `raise_for_status()` is deliberately
+        ignored, never inspected, compared or stringified.
+
+        The sequence is exactly one `self._http.get("/lsp")` -- the literal
+        URL as the sole positional argument, no keyword arguments, no
+        parameters and no session/directory/language interpolation -- then
+        `raise_for_status()` once with no arguments on the original response,
+        then `json()` once with no arguments on that same response. The
+        shared client's timeout, header, auth, redirect, environment and
+        abort policy apply unchanged; nothing is cached and no extra
+        transport is created.
+
+        Errors propagate unchanged from whichever stage fails: a failed GET
+        stops before status and JSON, a failed status check stops before
+        JSON, and a failed JSON decode has no returned value. There is no
+        catch, wrap, suppress, retry, fallback or cause mutation, and
+        BaseException propagates the same way.
+
+        This explicit status reader retrieves the server-reported
+        language-server statuses only: it does not start, stop, select,
+        install or configure any language server, send document
+        notifications or requests, retrieve diagnostics, completions or
+        hover, decide readiness, capability or liveness, discover
+        executables, inspect or mutate directories or files, run Git, spawn
+        shells or Agents, retrieve sessions, projects, commands or
+        histories, or migrate any existing caller; `abort`, `abort_checked`,
+        `list_projects`, `list_commands`, `get_vcs_info` and every other
+        method are untouched.
+        """
+        response = self._http.get("/lsp")
+        response.raise_for_status()
+        return response.json()
