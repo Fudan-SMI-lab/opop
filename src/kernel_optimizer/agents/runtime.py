@@ -939,3 +939,38 @@ class OpencodeClient:
         response = self._http.get("/project")
         response.raise_for_status()
         return response.json()
+
+    def list_commands(self) -> Any:
+        """GET /command: the whole command catalog, decoded and returned as-is.
+
+        Official OpenCode documents GET /command as returning Command[], but that
+        is background only, not a runtime schema guarantee: the decoded object is
+        returned exactly as `response.json()` produced it -- no schema, shape,
+        type, ordering or completeness check, no filtering, no copy, no default
+        -- so empty lists, scalars, None and mappings all keep their identity.
+        The value returned by `raise_for_status()` is deliberately ignored, never
+        inspected, compared or stringified.
+
+        The sequence is exactly one `self._http.get("/command")` -- the literal
+        URL as the sole positional argument, no keyword arguments, no parameters
+        and no session/directory interpolation -- then `raise_for_status()` once
+        with no arguments on the original response, then `json()` once with no
+        arguments on that same response. The shared client's timeout, header,
+        auth, redirect, environment and abort policy apply unchanged; nothing is
+        cached and no extra transport is created.
+
+        Errors propagate unchanged from whichever stage fails: a failed GET
+        stops before status and JSON, a failed status check stops before JSON,
+        and a failed JSON decode has no returned value. There is no catch, wrap,
+        suppress, retry, fallback or cause mutation, and BaseException propagates
+        the same way.
+
+        This explicit catalog reader retrieves command definitions only: it does
+        not select, run, create or delete commands, expand templates, start
+        shells or Agents, touch directories or files, run Git, retrieve sessions
+        or histories, or migrate any existing caller; `abort`, `abort_checked`,
+        `list_projects` and every other method are untouched.
+        """
+        response = self._http.get("/command")
+        response.raise_for_status()
+        return response.json()
