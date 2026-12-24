@@ -1,0 +1,37 @@
+# A1 Ablation Arm B: v7-Perturbed (Pass-1 Python-hook-perturbed timing + structured v7 evidence,
+# no decoupled Pass-2 GPU_METRICS waveforms, no 7-dim Slack Matrix, no in-session diagnostics).
+
+agents:
+  default_model: zhipuai/glm-5.3
+
+opencode:
+  launch_cwd: "."
+  agent: build
+  request_timeout_s: null
+  idle_abort_frac: 0.0
+  memory_abort_frac: 0.92
+  server_env:
+    OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: "131072"
+
+usage:
+  mode: observe_only
+
+project_defaults:
+  optimization_mode: joint
+  decoupled_profiling: false
+  optimizer_evidence_access: true
+  optimizer_diagnostics: false
+  mechanism_ledger: false
+  evaluator_check: true
+  candidate_target_contract: true
+  execution_policy_contract: false
+  communication_evidence: structured
+  worker_timeout_s: 600.0
+  prompt_versions:
+    project-evaluator: v8
+    optimizer: v7_joint
+    collection-planner: v8
+  profiling:
+    gpu_counters: "off"
+    include_host_pcie_calibration: false
+    feedback_agent_plan: false
