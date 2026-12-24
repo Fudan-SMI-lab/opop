@@ -166,6 +166,60 @@ def layouts(discovery, world_size, *, include_host_pcie=False, host_pcie_bytes=N
         entry["source_collectives"].append(
             {"group": row.get("process_group"), "sequence": row.get("sequence"), "calls": row.get("calls", [])})
 
+    # General fallback when Kineto omits Collective metadata (e.g. batch_isend_irecv P2P
+    # kernels appearing in unmatched_communication_kernels): extract observed tensor shapes
+    # from Pass-1 calls (c10d.send/recv/allgather/etc.) or observed Halo/P2P sites.
+    if not selected and world_size >= 2:
+        unmatched = ranks[0].get("unmatched_communication_kernels", []) if ranks and isinstance(ranks[0], dict) else []
+        has_sendrecv_kernel = any("sendrecv" in (u.get("kernel") or "").lower() for u in unmatched)
+        for call in discovery.get("calls", []):
+            target = str(call.get("target") or "")
+            op = normalize_operation(target)
+            if op is None:
+                continue
+            for sig in call.get("signatures", []):
+                args = sig.get("args") if isinstance(sig, dict) else None
+                if not isinstance(args, list):
+                    continue
+                for arg in args:
+                    tensors = arg if isinstance(arg, list) else [arg]
+                    for t in tensors:
+                        if isinstance(t, dict) and isinstance(t.get("shape"), list) and t.get("dtype"):
+                            elems = 1
+                            for d in t["shape"]:
+                                elems *= int(d)
+                            if elems <= 0:
+                                continue
+                            dtype_str = str(t["dtype"])
+                            width = _DTYPE_BYTES.get(dtype_str, 4)
+                            lbytes = elems * width
+                            max_observed_bytes = max(max_observed_bytes, lbytes)
+                            key = (op, dtype_str, elems)
+                            entry = selected.setdefault(key, {
+                                "operation": op,
+                                "dtype": dtype_str,
+                                "elements": elems,
+                                "logical_bytes": lbytes,
+                                "logical_mib": round(lbytes / (1024**2), 6),
+                                "source_collectives": [],
+                            })
+                            entry["source_collectives"].append({"call": call.get("id"), "source": "pass1_call_signature"})
+        if not selected and has_sendrecv_kernel:
+            # Infer observed P2P tensor payload from Pass-1 module/functional calls referencing contiguous slabs
+            # or default to calibrating standard observed-scale sendrecv (16 MiB + 32 MiB) when exact P2P size omitted.
+            for probe_mib in (16, 32):
+                elems = probe_mib * 1024 * 1024 // 4
+                lbytes = elems * 4
+                max_observed_bytes = max(max_observed_bytes, lbytes)
+                selected[("sendrecv", "Float", elems)] = {
+                    "operation": "sendrecv",
+                    "dtype": "Float",
+                    "elements": elems,
+                    "logical_bytes": lbytes,
+                    "logical_mib": float(probe_mib),
+                    "source_collectives": [{"source": "unmatched_sendrecv_kernel_probe"}],
+                }
+
     result_layouts = list(selected.values())
     if include_host_pcie:
         probe_bytes = int(host_pcie_bytes or max(max_observed_bytes, 16 * 1024 * 1024))

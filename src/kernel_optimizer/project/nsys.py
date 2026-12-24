@@ -88,6 +88,10 @@ def capture(adapter, state, operation, synchronize, *, module_nvtx_hooks=True):
         synchronize()
         torch.cuda.cudart().cudaProfilerStart()
         try:
+            # Re-synchronize ranks inside profiler window so cudaProfilerStart latency
+            # does not create synthetic wait skew on the first collective.
+            if torch.distributed.is_initialized():
+                torch.distributed.barrier()
             with nvtx_phases(enabled=True):
                 with torch.cuda.nvtx.range("opop.project"):
                     operation(); synchronize()

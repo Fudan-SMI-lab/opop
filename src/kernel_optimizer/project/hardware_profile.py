@@ -28,23 +28,24 @@ _METRIC_PATTERNS = {
     "tensor_active_pct": ("tensor active", "pipe tensor active"),
     "sm_active_pct": ("sms active", "sm active"),
     "unallocated_warps_pct": ("unallocated warps",),
-    "dram_read_pct": ("dram read throughput",),
-    "dram_write_pct": ("dram write throughput",),
-    "pcie_tx_pct": ("pcie tx throughput",),
-    "pcie_rx_pct": ("pcie rx throughput",),
+    "dram_read_pct": ("dram read bandwidth", "dram read throughput"),
+    "dram_write_pct": ("dram write bandwidth", "dram write throughput"),
+    "pcie_tx_pct": ("pcie tx throughput", "pcie tx bandwidth"),
+    "pcie_rx_pct": ("pcie rx throughput", "pcie rx bandwidth"),
     "nvlink_tx_pct": ("nvlink tx",),
     "nvlink_rx_pct": ("nvlink rx",),
-    "copy_engine_pct": ("copy engine", "gr engine active"),
+    "copy_engine_pct": ("copy engine",),
 }
 
 
 def _match_metric_key(name: str) -> str | None:
     low = (name or "").strip().lower()
+    # Strictly require percentage throughput metrics (ignore raw [Avg], [Cycles Active],
+    # [Avg Warps per Cycle], [Requests], etc. which live in the same TARGET_INFO table).
+    if "[" in low and "%" not in low:
+        return None
     for key, patterns in _METRIC_PATTERNS.items():
         if any(pat in low for pat in patterns):
-            # Avoid misclassifying GR engine as copy engine unless explicitly copy engine.
-            if key == "copy_engine_pct" and "copy engine" not in low:
-                continue
             return key
     return None
 
@@ -58,11 +59,12 @@ def _percentile(values: list[float], p: float) -> float:
 
 
 def align_gpu_metrics(sqlite_path: str | Path | None,
-                      windows: list[tuple[str, int, int]]) -> dict[str, Any]:
-    """Align high-frequency Nsys SQLite GPU_METRICS samples to [start_ns, end_ns] windows.
+                      windows: list[tuple[str, int, int] | tuple[str, list[tuple[int, int]]]]) -> dict[str, Any]:
+    """Align high-frequency Nsys SQLite GPU_METRICS samples to disjoint [start_ns, end_ns] spans.
 
-    Dynamically inspects SQLite schema so it works across Nsys 2024/2025/2026
-    versions without hardcoding metric IDs or GPU architectures.
+    Accepts either (label, start_ns, end_ns) or (label, [(s1, e1), (s2, e2), ...]) so
+    repeated phases (e.g., 6 halo exchanges per step) align strictly to their active spans
+    without mixing intervening compute/idle intervals.
     """
     if not sqlite_path or not Path(sqlite_path).is_file():
         return {"status": "unavailable", "reason": "Nsys SQLite database missing", "windows": {}}
@@ -97,16 +99,27 @@ def align_gpu_metrics(sqlite_path: str | Path | None,
             if not id_to_key:
                 return {"status": "unavailable", "reason": "no recognized GPU metric names in SQLite metadata", "windows": {}}
 
-            valid_windows = [(label, int(s), int(e)) for label, s, e in windows if e > s]
-            if not valid_windows:
+            normalized_windows: list[tuple[str, list[tuple[int, int]]]] = []
+            for item in windows:
+                if len(item) == 3:
+                    label, s, e = item
+                    spans = _merge_intervals([(int(s), int(e))])
+                else:
+                    label, raw_spans = item
+                    spans = _merge_intervals([(int(s), int(e)) for s, e in raw_spans])
+                if spans:
+                    normalized_windows.append((label, spans))
+            if not normalized_windows:
                 return {"status": "observed", "matched_metrics": sorted(set(id_to_key.values())), "windows": {}}
 
-            min_ts = min(s for _, s, _ in valid_windows)
-            max_ts = max(e for _, _, e in valid_windows)
+            min_ts = min(s for _, spans in normalized_windows for s, _ in spans)
+            max_ts = max(e for _, spans in normalized_windows for _, e in spans)
             metric_ids = sorted(id_to_key.keys())
             placeholders = ",".join("?" for _ in metric_ids)
+            # For metrics with multiple instances (e.g. Async Copy Engine 0/1/2), aggregate per (ts, key)
+            # or simply collect values; tracking max_pct alongside mean/p90 surfaces peak bursts clearly.
             buckets: dict[str, dict[str, list[float]]] = {
-                label: {} for label, _, _ in valid_windows
+                label: {} for label, _ in normalized_windows
             }
             query = (f"SELECT timestamp, metricId, value FROM GPU_METRICS "
                      f"WHERE timestamp >= ? AND timestamp <= ? AND metricId IN ({placeholders})")
@@ -117,10 +130,12 @@ def align_gpu_metrics(sqlite_path: str | Path | None,
                 key = id_to_key.get(int(mid))
                 if key is None:
                     continue
-                sample_count += 1
                 fval = float(val)
-                for label, s, e in valid_windows:
-                    if s <= ts <= e:
+                if fval < 0.0 or fval > 100.5:
+                    continue
+                sample_count += 1
+                for label, spans in normalized_windows:
+                    if any(s <= ts <= e for s, e in spans):
                         buckets[label].setdefault(key, []).append(fval)
 
             summary_windows: dict[str, dict[str, dict[str, float]]] = {}
@@ -129,6 +144,7 @@ def align_gpu_metrics(sqlite_path: str | Path | None,
                     key: {
                         "mean_pct": round(statistics.mean(vals), 2),
                         "p90_pct": round(_percentile(vals, 0.9), 2),
+                        "max_pct": round(max(vals), 2),
                         "samples": len(vals),
                     }
                     for key, vals in sorted(metrics_map.items()) if vals
@@ -577,14 +593,14 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
         kernels = row.get("kernels") or []
         nvtx = row.get("nvtx_events") or []
 
-        windows: list[tuple[str, int, int]] = []
+        windows: list[tuple[str, list[tuple[int, int]]]] = []
         proj = [e for e in nvtx if (e.get("text") or "") == "opop.project"]
         if proj:
-            windows.append(("project", min(int(e["start"]) for e in proj), max(int(e["end"]) for e in proj)))
+            windows.append(("project", [(min(int(e["start"]) for e in proj), max(int(e["end"]) for e in proj))]))
         elif kernels:
-            windows.append(("project", min(int(k["start"]) for k in kernels), max(int(k["end"]) for k in kernels)))
+            windows.append(("project", [(min(int(k["start"]) for k in kernels), max(int(k["end"]) for k in kernels))]))
 
-        # Add explicit coarse phase windows (opop.phase:*) if present.
+        # Add explicit coarse phase windows using their actual disjoint spans (never collapsed across steps!).
         phase_spans: dict[str, list[tuple[int, int]]] = {}
         for e in nvtx:
             txt = str(e.get("text") or "")
@@ -592,12 +608,12 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
                 pname = txt.split(":", 1)[1]
                 phase_spans.setdefault(pname, []).append((int(e["start"]), int(e["end"])))
         for pname, spans in sorted(phase_spans.items())[:6]:
-            windows.append((f"phase:{pname}", min(s for s, _ in spans), max(e for _, e in spans)))
+            windows.append((f"phase:{pname}", spans))
 
-        # Add aggregate communication window if NCCL kernels observed.
+        # Add disjoint NCCL communication intervals (actual kernel spans, not min-to-max across compute).
         nccl_k = [k for k in kernels if "nccl" in (k.get("name") or "").lower()]
         if nccl_k:
-            windows.append(("communication_span", min(int(k["start"]) for k in nccl_k), max(int(k["end"]) for k in nccl_k)))
+            windows.append(("communication_span", [(int(k["start"]), int(k["end"])) for k in nccl_k]))
 
         aligned = align_gpu_metrics(row.get("sqlite_path"), windows)
         hbm = hbm_by_rank.get(rid, {"peak_allocated_gib": None, "total_gib": None, "free_gib": None, "used_pct": None})
@@ -615,11 +631,33 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
             dram_max = max(v for v in (dram_r, dram_w) if v is not None) if (dram_r is not None or dram_w is not None) else None
             pcie_tx = (wmetrics.get("pcie_tx_pct") or {}).get("mean_pct")
             pcie_rx = (wmetrics.get("pcie_rx_pct") or {}).get("mean_pct")
+            pcie_tx_p90 = (wmetrics.get("pcie_tx_pct") or {}).get("p90_pct")
+            pcie_rx_p90 = (wmetrics.get("pcie_rx_pct") or {}).get("p90_pct")
             nvl_tx = (wmetrics.get("nvlink_tx_pct") or {}).get("mean_pct")
             nvl_rx = (wmetrics.get("nvlink_rx_pct") or {}).get("mean_pct")
-            interconnect_vals = [v for v in (pcie_tx, pcie_rx, nvl_tx, nvl_rx) if v is not None]
+            interconnect_vals = [v for v in (pcie_tx, pcie_rx, pcie_tx_p90, pcie_rx_p90, nvl_tx, nvl_rx) if v is not None]
             interconnect_max = max(interconnect_vals) if interconnect_vals else None
             ce_pct = (wmetrics.get("copy_engine_pct") or {}).get("mean_pct")
+            # Mark interconnect saturated when either sustained/burst PMU util is high (>=70%)
+            # OR communication dominates critical-path exposure (>=50%) on the overall/comm window.
+            interconnect_status = _classify_util(interconnect_max)
+            if interconnect_status != "saturated":
+                if wname in {"project", "communication_span"} and float(cp.get("comm_critical_path_exposure_pct") or 0.0) >= 50.0:
+                    interconnect_status = "saturated"
+                elif wname.startswith("phase:") and nccl_k:
+                    # Purely generic: check if NCCL kernels cover >=50% of this phase's active duration.
+                    w_spans = next((sp for lbl, sp in windows if lbl == wname), [])
+                    w_ms = _interval_union_ms(w_spans)
+                    if w_ms > 0:
+                        nccl_in_phase = []
+                        for k in nccl_k:
+                            ks, ke = int(k["start"]), int(k["end"])
+                            for ps, pe in w_spans:
+                                ov_s, ov_e = max(ks, ps), min(ke, pe)
+                                if ov_e > ov_s:
+                                    nccl_in_phase.append((ov_s, ov_e))
+                        if (_interval_union_ms(nccl_in_phase) / w_ms) >= 0.5:
+                            interconnect_status = "saturated"
 
             dims = {
                 "1_tensor_compute": {"mean_pct": tensor_pct, "status": _classify_util(tensor_pct)},
@@ -628,10 +666,11 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
                 "4_hbm_capacity": {**hbm, "status": _classify_capacity(hbm.get("used_pct"), hbm.get("free_gib"))},
                 "5_interconnect": {
                     "pcie_tx_pct": pcie_tx, "pcie_rx_pct": pcie_rx,
+                    "pcie_tx_p90_pct": pcie_tx_p90, "pcie_rx_p90_pct": pcie_rx_p90,
                     "nvlink_tx_pct": nvl_tx, "nvlink_rx_pct": nvl_rx,
                     "calibrated_busbw_gbps": capabilities.get("calibrated_collective_busbw_gbps"),
                     "p2p_available": capabilities.get("p2p_available"),
-                    "status": _classify_util(interconnect_max),
+                    "status": interconnect_status,
                 },
                 "6_copy_engine_and_wait": {
                     "copy_engine_pct": ce_pct,
@@ -679,9 +718,9 @@ def summarize_ncu(ncu_obs: dict[str, Any] | None, *, max_kernels: int = 8) -> di
 
 
 def _enforce_size_budget(profile: dict[str, Any], max_bytes: int = MAX_PROFILE_BYTES) -> dict[str, Any]:
-    """Guarantee hardware-profile.json fits strictly under max_bytes (<20 KB)."""
+    """Guarantee pretty-printed hardware-profile.json fits strictly under max_bytes (<20 KB)."""
     def encoded_len(obj: dict[str, Any]) -> int:
-        return len(json.dumps(obj, separators=(",", ":")).encode("utf-8"))
+        return len(json.dumps(obj, indent=2).encode("utf-8"))
 
     if encoded_len(profile) <= max_bytes:
         return profile
@@ -712,6 +751,11 @@ def _enforce_size_budget(profile: dict[str, Any], max_bytes: int = MAX_PROFILE_B
             if isinstance(r.get("phases"), list):
                 while len(r["phases"]) > 2 and encoded_len(profile) > max_bytes:
                     r["phases"].pop()
+
+    # If still >20 KB on multi-rank runs, drop rank>0 duplicate phase details (rank 0 + worst-rank CP retained).
+    if isinstance(matrix, list) and len(matrix) > 1 and encoded_len(profile) > max_bytes:
+        profile["resource_slack_matrix"] = matrix[:1]
+        profile["resource_slack_matrix_ranks_omitted"] = len(matrix) - 1
 
     return profile
 

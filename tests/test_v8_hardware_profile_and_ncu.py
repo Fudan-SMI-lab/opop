@@ -32,22 +32,24 @@ def _make_nsys_sqlite(path, *, rank: int, nccl_start_ns: int, nccl_end_ns: int,
             (10, "Tensor Active [Throughput %]"),
             (11, "SMs Active [Throughput %]"),
             (12, "Unallocated Warps in Active SMs [Throughput %]"),
-            (13, "DRAM Read Throughput [Throughput %]"),
-            (14, "DRAM Write Throughput [Throughput %]"),
+            (99, "Unallocated Warps in Active SMs [Avg]"),
+            (13, "DRAM Read Bandwidth [Throughput %]"),
+            (14, "DRAM Write Bandwidth [Throughput %]"),
             (15, "PCIe TX Throughput [Throughput %]"),
             (16, "PCIe RX Throughput [Throughput %]"),
-            (17, "Copy Engine Active [Throughput %]"),
+            (17, "Async Copy Engine Active 0 [Throughput %]"),
+            (98, "Async Copy Engine Active 0 [Cycles Active]"),
         ])
         db.execute("CREATE TABLE GPU_METRICS (timestamp INTEGER, typeId INTEGER, metricId INTEGER, value REAL)")
         rows = []
         # Compute window samples
         for ts in range(1_100_000, 3_000_000, 200_000):
-            rows += [(ts, rank, 10, 62.0), (ts, rank, 11, 80.0), (ts, rank, 12, 10.0),
-                     (ts, rank, 13, 45.0), (ts, rank, 14, 20.0), (ts, rank, 15, 2.0), (ts, rank, 16, 2.0), (ts, rank, 17, 0.0)]
+            rows += [(ts, rank, 10, 62.0), (ts, rank, 11, 80.0), (ts, rank, 12, 10.0), (ts, rank, 99, 999999.0),
+                     (ts, rank, 13, 45.0), (ts, rank, 14, 20.0), (ts, rank, 15, 2.0), (ts, rank, 16, 2.0), (ts, rank, 17, 0.0), (ts, rank, 98, 50000.0)]
         # Halo / PCIe-bound comm window samples
         for ts in range(nccl_start_ns + 100_000, nccl_end_ns, 200_000):
-            rows += [(ts, rank, 10, tensor_pct), (ts, rank, 11, sm_pct), (ts, rank, 12, 70.0),
-                     (ts, rank, 13, dram_r), (ts, rank, 14, 10.0), (ts, rank, 15, pcie_tx), (ts, rank, 16, 85.0), (ts, rank, 17, 0.0)]
+            rows += [(ts, rank, 10, tensor_pct), (ts, rank, 11, sm_pct), (ts, rank, 12, 70.0), (ts, rank, 99, 888888.0),
+                     (ts, rank, 13, dram_r), (ts, rank, 14, 10.0), (ts, rank, 15, pcie_tx), (ts, rank, 16, 85.0), (ts, rank, 17, 0.0), (ts, rank, 98, 12345.0)]
         db.executemany("INSERT INTO GPU_METRICS VALUES (?, ?, ?, ?)", rows)
     return nsys.normalize(path)
 
@@ -117,9 +119,13 @@ def test_build_hardware_profile_7dim_slack_comm_split_and_budget(tmp_path):
         baseline_eval=baseline_eval,
     )
 
-    # Strict <20 KB budget
-    raw_bytes = len(json.dumps(profile, separators=(",", ":")).encode("utf-8"))
-    assert raw_bytes < hardware_profile.MAX_PROFILE_BYTES
+    # Strict <20 KB budget (even pretty-printed with indent=2!)
+    raw_bytes = len(json.dumps(profile, indent=2).encode("utf-8"))
+    assert raw_bytes <= hardware_profile.MAX_PROFILE_BYTES
+    # Unallocated warps must strictly stay in [0, 100]% (not [Avg]=888888!) and DRAM Read Bandwidth matched!
+    r0_proj = profile["resource_slack_matrix"][0]["phases"][0]["dimensions"]
+    assert 0.0 <= r0_proj["2_simt_sm"]["unallocated_warps_pct"] <= 100.0
+    assert r0_proj["3_hbm_bandwidth"]["dram_read_pct"] is not None
 
     # Capabilities Card
     cap = profile["capabilities"]
