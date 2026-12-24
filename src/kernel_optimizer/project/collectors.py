@@ -152,8 +152,19 @@ class NcuKernel:
                     "reason": reason, "pmu_capability": pmu, "kernels": []}
         opts.setdefault("launch_count", int(search.request.profiling.get("ncu_launch_count", 2)))
         opts.setdefault("launch_skip", int(search.request.profiling.get("ncu_launch_skip", 0)))
-        if "kernel_regex" not in opts and search.request.profiling.get("ncu_kernel_regex"):
-            opts["kernel_regex"] = search.request.profiling["ncu_kernel_regex"]
+        if "kernel_regex" not in opts:
+            if search.request.profiling.get("ncu_kernel_regex"):
+                opts["kernel_regex"] = search.request.profiling["ncu_kernel_regex"]
+            else:
+                hw_path = search.output / "hardware-profile.json"
+                if hw_path.is_file():
+                    try:
+                        import json as _json
+                        inferred = ncu.infer_top_kernel_regex(_json.loads(hw_path.read_text(encoding="utf-8")))
+                        if inferred:
+                            opts["kernel_regex"] = inferred
+                    except (OSError, ValueError):
+                        pass
         name = "ncu-" + uuid4().hex[:10]
         run = search.execute(revision, name, "ncu_profile", collector_options=opts)
         run_dir = search.output / "jobs" / name / "run"

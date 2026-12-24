@@ -176,7 +176,10 @@ def test_ncu_parse_csv_and_permission_denied_fallback(tmp_path, monkeypatch):
 "0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","GPU Speed Of Light Throughput","Duration","usecond","450.0"
 "0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","GPU Speed Of Light Throughput","Compute (SM) Throughput","%","18.5"
 "0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","GPU Speed Of Light Throughput","Memory Throughput","%","78.2"
+"0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","Memory Workload Analysis","Memory Throughput","byte/s","910206840390.88"
 "0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","GPU Speed Of Light Throughput","DRAM Throughput","%","74.1"
+"0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","Compute Workload Analysis","Executed Ipc Active","inst/cycle","0.44"
+"0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","Warp State Statistics","Warp Cycles Per Issued Instruction","cycle","101.86"
 "0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","Memory Workload Analysis","L1/TEX Hit Rate","%","22.0"
 "0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","Memory Workload Analysis","L2 Hit Rate","%","41.5"
 "0","1234","triton_compress_kernel","(256, 1, 1)","(128, 1, 1)","Launch Statistics","Registers Per Thread","register/thread","64"
@@ -191,10 +194,22 @@ def test_ncu_parse_csv_and_permission_denied_fallback(tmp_path, monkeypatch):
     assert k["kernel_name"] == "triton_compress_kernel"
     assert pytest.approx(k["duration_ms"], abs=1e-5) == 0.45
     assert k["memory_sol_pct"] == 78.2
+    assert k["memory_throughput_gbps"] == 910.21
+    assert k["ipc_active"] == 0.44
+    assert k["warp_cycles_per_issue"] == 101.86
     assert k["compute_sol_pct"] == 18.5
     assert k["bound_classification"] == "memory_bound"
     assert k["registers_per_thread"] == 64
     assert k["top_warp_stalls"][0]["reason"] == "Stall Long Scoreboard"
+
+    # infer_top_kernel_regex skips NCCL and extracts the dominant compute/memory kernel symbol
+    inferred = ncu.infer_top_kernel_regex({
+        "critical_path": {"ranks": [{"top_kernels": [
+            {"name": "ncclDevKernel_SendRecv(ncclDevKernelArgsStorage<4096ul>)", "total_ms": 80.0},
+            {"name": "void cutlass::Kernel<cutlass_80_tensorop>(Params)", "total_ms": 22.0},
+        ]}]}
+    })
+    assert inferred == "cutlass::Kernel"
 
     # Permission denied triggers graceful fallback via cuobjdump
     (tmp_path / "ncu-rank-0.csv").write_text("==ERROR== ERR_NVGPUCTRPERM: Permission denied\n")

@@ -19,6 +19,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -121,14 +122,22 @@ def run_supervised(args: argparse.Namespace) -> int:
     watch_paths = [log_path]
     if args.run_dir:
         watch_paths.append(args.run_dir.resolve())
+    opencode_wal = Path.home() / ".local" / "share" / "opencode" / "opencode.db-wal"
+    opencode_db = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
+    if opencode_db.parent.exists():
+        watch_paths.extend([opencode_wal, opencode_db])
+
+    popen_kwargs: dict[str, Any] = {
+        "stdout": None,
+        "stderr": subprocess.STDOUT,
+        "cwd": str(args.cwd) if args.cwd else None,
+    }
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
 
     with log_path.open("wb") as log_file:
-        proc = subprocess.Popen(
-            args.cmd,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-            cwd=str(args.cwd) if args.cwd else None,
-        )
+        popen_kwargs["stdout"] = log_file
+        proc = subprocess.Popen(args.cmd, **popen_kwargs)
 
         last_activity = started
         zero_gpu_since: float | None = None
@@ -174,11 +183,17 @@ def run_supervised(args: argparse.Namespace) -> int:
 
             if alert_reason:
                 try:
-                    proc.terminate()
+                    if os.name != "nt":
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    else:
+                        proc.terminate()
                     proc.wait(timeout=15)
                 except Exception:
                     try:
-                        proc.kill()
+                        if os.name != "nt":
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        else:
+                            proc.kill()
                     except Exception:
                         pass
                 break

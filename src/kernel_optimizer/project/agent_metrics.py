@@ -40,7 +40,8 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
     total_diag_probes = 0
     total_generations = 0
     total_repairs = 0
-    tokens = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0}
+    tokens = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0}
+    reported_cost = 0.0
     axes_seen: dict[str, int] = {}
     portfolio_used_count = 0
     targeting_hits = 0
@@ -106,10 +107,18 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
             total_repairs += int(receipt.get("contract_repairs") or 0)
             usage = receipt.get("usage") or {}
             if isinstance(usage, dict):
-                tokens["input"] += int(usage.get("input_tokens") or usage.get("input") or 0)
-                tokens["output"] += int(usage.get("output_tokens") or usage.get("output") or 0)
-                tokens["reasoning"] += int(usage.get("reasoning_tokens") or usage.get("reasoning") or 0)
-                tokens["cache_read"] += int(usage.get("cache_read_tokens") or usage.get("cache_read") or 0)
+                if isinstance(usage.get("reported_cost"), (int, float)):
+                    reported_cost += float(usage["reported_cost"])
+                tok = usage.get("tokens") if isinstance(usage.get("tokens"), dict) else usage
+                tokens["input"] += int(tok.get("input_tokens") or tok.get("input") or 0)
+                tokens["output"] += int(tok.get("output_tokens") or tok.get("output") or 0)
+                tokens["reasoning"] += int(tok.get("reasoning_tokens") or tok.get("reasoning") or 0)
+                tokens["cache_read"] += int(
+                    tok.get("cache.read") or tok.get("cache_read_tokens") or tok.get("cache_read") or 0
+                )
+                tokens["cache_write"] += int(
+                    tok.get("cache.write") or tok.get("cache_write_tokens") or tok.get("cache_write") or 0
+                )
 
         # In-session self-correction tracking via optimizer-checks & optimizer-diagnostics
         check_results = [_load_json(p) for p in sorted((tdir / "optimizer-checks").glob("*/result.json"))] if (tdir / "optimizer-checks").is_dir() else []
@@ -157,6 +166,7 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
             "optimizer_check_probes": total_check_probes,
             "optimizer_diagnostics_probes": total_diag_probes,
             "tokens": tokens,
+            "reported_cost": round(reported_cost, 4),
             "generations_per_accepted": round(total_generations / accepted_count, 2) if accepted_count else None,
         },
     }

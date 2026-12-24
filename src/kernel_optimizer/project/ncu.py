@@ -24,7 +24,38 @@ DEFAULT_SECTIONS = (
     "ComputeWorkloadAnalysis",
     "MemoryWorkloadAnalysis",
     "WarpStateStats",
+    "LaunchStatistics",
+    "Occupancy",
 )
+
+
+def infer_top_kernel_regex(hardware_profile: dict[str, Any] | None) -> str | None:
+    """Derive a safe demangled kernel regex for the #1 non-NCCL critical-path kernel."""
+    if not isinstance(hardware_profile, dict):
+        return None
+    ranks = (hardware_profile.get("critical_path") or {}).get("ranks") or []
+    best_name: str | None = None
+    best_ms = -1.0
+    for r in ranks:
+        for tk in r.get("top_kernels") or []:
+            name = str(tk.get("name") or "").strip()
+            if not name or "nccl" in name.lower():
+                continue
+            ms = float(tk.get("total_ms") or 0.0)
+            if ms > best_ms:
+                best_ms = ms
+                best_name = name
+    if not best_name:
+        return None
+    # Strip parameter list and C++ template arguments, then keep the function/method symbol.
+    base = best_name.split("(", 1)[0].split("<", 1)[0].strip()
+    tokens = [tok for tok in base.split() if tok]
+    if not tokens:
+        return None
+    symbol = tokens[-1].strip("*&")
+    if len(symbol) < 4:
+        return None
+    return re.escape(symbol)
 
 
 def command_prefix(tool: str, *, kernel_regex: str | None = None,
@@ -140,9 +171,12 @@ def parse_csv(text: str) -> dict[str, Any]:
             "duration_ms": None,
             "compute_sol_pct": None,
             "memory_sol_pct": None,
+            "memory_throughput_gbps": None,
             "dram_throughput_pct": None,
             "l1_hit_pct": None,
             "l2_hit_pct": None,
+            "ipc_active": None,
+            "warp_cycles_per_issue": None,
             "achieved_occupancy_pct": None,
             "registers_per_thread": None,
             "shared_mem_kib": None,
@@ -150,24 +184,32 @@ def parse_csv(text: str) -> dict[str, Any]:
         })
 
         low = mname.lower()
+        unit_low = munit.lower()
+        is_pct = "%" in unit_low
         if low == "duration":
             entry["duration_ms"] = round(_duration_to_ms(mval, munit), 5)
-        elif "compute (sm) throughput" in low:
+        elif "compute (sm) throughput" in low and is_pct:
             entry["compute_sol_pct"] = round(mval, 2)
-        elif low == "memory throughput":
+        elif low == "memory throughput" and is_pct:
             entry["memory_sol_pct"] = round(mval, 2)
-        elif "dram throughput" in low:
+        elif low == "memory throughput" and "byte" in unit_low:
+            entry["memory_throughput_gbps"] = round(mval / 1e9, 2)
+        elif "dram throughput" in low and is_pct:
             entry["dram_throughput_pct"] = round(mval, 2)
-        elif "l1/tex hit rate" in low:
+        elif "l1/tex hit rate" in low and is_pct:
             entry["l1_hit_pct"] = round(mval, 2)
-        elif "l2 hit rate" in low:
+        elif "l2 hit rate" in low and is_pct:
             entry["l2_hit_pct"] = round(mval, 2)
-        elif "achieved occupancy" in low:
+        elif "executed ipc active" in low:
+            entry["ipc_active"] = round(mval, 3)
+        elif "warp cycles per issued instruction" in low:
+            entry["warp_cycles_per_issue"] = round(mval, 2)
+        elif "achieved occupancy" in low and is_pct:
             entry["achieved_occupancy_pct"] = round(mval, 2)
         elif "registers per thread" in low:
             entry["registers_per_thread"] = int(round(mval))
         elif "static shared memory per block" in low or "dynamic shared memory per block" in low:
-            kib = mval / 1024.0 if "byte" in munit.lower() else mval
+            kib = mval / 1024.0 if "byte" in unit_low else mval
             entry["shared_mem_kib"] = round((entry["shared_mem_kib"] or 0.0) + kib, 3)
         elif low.startswith("stall "):
             entry["_stalls"][mname] = round(mval, 3)

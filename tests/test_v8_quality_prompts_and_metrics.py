@@ -221,7 +221,13 @@ def test_icml_agent_metrics_aggregator(tmp_path):
         "decision": {"accepted": True, "reasons": []},
         "evaluation": {"feasible": True},
         "measurement": {"reference": 12.0, "objective": 6.0, "paired_gains": [6.0, 5.9]},
-        "optimizer_agent": {"contract_repairs": 1, "usage": {"input_tokens": 5000, "output_tokens": 1200, "reasoning_tokens": 3000}},
+        "optimizer_agent": {
+            "contract_repairs": 1,
+            "usage": {
+                "reported_cost": 6.82,
+                "tokens": {"input": 5000.0, "output": 1200.0, "reasoning": 3000.0, "cache.read": 42000.0, "cache.write": 0.0},
+            },
+        },
     }), encoding="utf-8")
 
     summary = agent_metrics.summarize_run(tmp_path)
@@ -238,3 +244,5 @@ def test_icml_agent_metrics_aggregator(tmp_path):
     assert summary["agent_overhead"]["optimizer_check_probes"] == 1
     assert summary["agent_overhead"]["optimizer_diagnostics_probes"] == 1
     assert summary["agent_overhead"]["tokens"]["reasoning"] == 3000
+    assert summary["agent_overhead"]["tokens"]["cache_read"] == 42000
+    assert summary["agent_overhead"]["reported_cost"] == 6.82
