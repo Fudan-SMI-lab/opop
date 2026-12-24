@@ -1,0 +1,51 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/m1_ddp_gpt2",
+  "entry": "train.py",
+  "files": ["train.py"],
+  "goal": "Minimize end-to-end train_step_ms of the 2-GPU BF16 DistributedDataParallel MiniGPT training step while preserving exact loss, gradients, and updated parameter semantics.",
+  "objective": {
+    "name": "train_step_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 2,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "vocab_size": 8192,
+    "seq_len": 512,
+    "n_layer": 12,
+    "n_head": 12,
+    "n_embd": 768,
+    "batch_size": 4,
+    "dtype": "bfloat16",
+    "lr": 0.0001,
+    "weight_decay": 0.01
+  },
+  "quality": {
+    "mode": "tensor_exact",
+    "atol": 0.01,
+    "rtol": 0.01
+  },
+  "devices": ["0", "1"],
+  "distributed_backend": "nccl",
+  "communication": "auto",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "include_host_pcie_calibration": true,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 2,
+  "repeats": 5,
+  "continuous_steps": 2,
+  "worker_timeout_s": 600.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Preserve exact DDP gradient synchronization and AdamW update across both ranks.",
+    "Reset model parameters and optimizer state cleanly between timed invocations."
+  ]
+}

@@ -365,8 +365,13 @@ def compute_communication_accounting(discovery: dict[str, Any],
     per_rank_nccl: dict[int, list[dict[str, Any]]] = {}
     for row in valid_ranks:
         rid = int(row.get("rank", 0))
+        proj_nvtx = [e for e in row.get("nvtx_events", []) if (e.get("text") or "") == "opop.project"]
+        win_start = min(int(e["start"]) for e in proj_nvtx) if proj_nvtx else None
+        win_end = max(int(e["end"]) for e in proj_nvtx) if proj_nvtx else None
         nccl_k = sorted(
-            [k for k in row.get("kernels", []) if "nccl" in (k.get("name") or "").lower()],
+            [k for k in row.get("kernels", [])
+             if "nccl" in (k.get("name") or "").lower()
+             and (win_start is None or (int(k["end"]) > win_start and int(k["start"]) < win_end))],
             key=lambda k: (int(k["start"]), int(k["end"])),
         )
         per_rank_nccl[rid] = nccl_k
