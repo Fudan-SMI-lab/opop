@@ -28,7 +28,11 @@ def mode(config):
 
 
 def collector_names(config, names):
-    return [n for n in names if n not in _DEDICATED] if mode(config) == "raw" else names
+    out = [n for n in names if n not in _DEDICATED] if mode(config) == "raw" else list(names)
+    cfg_prof = config.project_defaults.profiling or {}
+    if cfg_prof.get("gpu_counters") in {"off", False} or not config.project_defaults.decoupled_profiling:
+        out = [n for n in out if n != "ncu_kernel"]
+    return out
 
 
 def _without_structured(value):

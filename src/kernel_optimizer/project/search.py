@@ -58,7 +58,12 @@ class ProjectSearch:
             if tool is None:
                 return {"status": "unavailable", "reason": "Nsys executable unavailable", "ranks": []}
             options = collector_options or {}
-            default_counters = "auto" if self.config.project_defaults.decoupled_profiling else request.profiling.get("gpu_counters", False)
+            cfg_prof = self.config.project_defaults.profiling or {}
+            cfg_counters = cfg_prof.get("gpu_counters")
+            if cfg_counters in {"off", False}:
+                default_counters = False
+            else:
+                default_counters = "auto" if self.config.project_defaults.decoupled_profiling else request.profiling.get("gpu_counters", False)
             default_freq = 10000 if self.config.project_defaults.decoupled_profiling else 1000
             launcher = command_prefix(
                 tool,
@@ -169,7 +174,8 @@ class ProjectSearch:
             result["hardware_profile"] = profile
             write_json(self.output/"hardware-profile.json", profile)
             write_json(self.output/"discovery.json", result)
-            if (self.request.communication != "off" and len(self.request.devices) > 1) or self.request.profiling.get("agent_plan", False):
+            agent_plan_enabled = self.config.project_defaults.profiling.get("agent_plan")
+            if agent_plan_enabled is not False and ((self.request.communication != "off" and len(self.request.devices) > 1) or self.request.profiling.get("agent_plan", False)):
                 result["collection_plan"] = self.plan_collectors(result)
                 planned = [c for c in result["collection_plan"]["plan"]["collectors"] if c not in pass2_extra]
                 if planned:
