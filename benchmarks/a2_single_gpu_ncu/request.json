@@ -1,0 +1,46 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/a2_single_gpu_ncu",
+  "entry": "op.py",
+  "files": ["op.py"],
+  "goal": "Minimize single-GPU kernel_ms of StridedGatedGatherBlock.forward while preserving exact bfloat16 output semantics.",
+  "objective": {
+    "name": "kernel_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 3,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "n_tokens": 8192,
+    "k_neighbors": 16,
+    "d_model": 512,
+    "dtype": "bfloat16",
+    "seed": 2027
+  },
+  "quality": {
+    "mode": "tensor_exact",
+    "atol": 0.02,
+    "rtol": 0.02
+  },
+  "devices": ["0"],
+  "distributed_backend": "none",
+  "communication": "off",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "include_host_pcie_calibration": false,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 5,
+  "repeats": 15,
+  "continuous_steps": 3,
+  "worker_timeout_s": 300.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Run with torch.no_grad() in eval() mode matching op.py main()."
+  ]
+}

@@ -1,0 +1,38 @@
+# A2 Single-GPU Ablation Control Arm: No-NCU / No-PMU (Pass-2 timing only, static/roofline view,
+# no dynamic NCU microarchitecture counters, no in-session ncu_kernel diagnostics).
+
+agents:
+  default_model: zhipuai/glm-5.3
+
+opencode:
+  launch_cwd: "."
+  agent: build
+  request_timeout_s: null
+  idle_abort_frac: 0.0
+  memory_abort_frac: 0.92
+  server_env:
+    OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: "131072"
+
+usage:
+  mode: observe_only
+
+project_defaults:
+  optimization_mode: joint
+  decoupled_profiling: true
+  optimizer_evidence_access: true
+  optimizer_diagnostics: false
+  mechanism_ledger: true
+  evaluator_check: true
+  candidate_target_contract: true
+  execution_policy_contract: false
+  communication_evidence: structured
+  worker_timeout_s: 300.0
+  prompt_versions:
+    project-evaluator: v8
+    optimizer: v8_joint
+    collection-planner: v8
+  profiling:
+    gpu_counters: "off"
+    include_host_pcie_calibration: false
+    agent_plan: false
+    feedback_agent_plan: false
