@@ -18,7 +18,7 @@ from kernel_optimizer.project.prompt_versions import load_prompt
 def test_v8_config_and_prompts_load_strictly():
     root = Path(__file__).resolve().parents[1]
     cfg = load_config(root / "configs" / "v8_project.yaml")
-    assert cfg.agents.default_model == "zhipuai/glm-5.3#max"
+    assert cfg.agents.default_model == "zhipuai/glm-5.3"
     assert cfg.project_defaults.optimization_mode == "joint"
     assert cfg.project_defaults.decoupled_profiling is True
     assert cfg.project_defaults.optimizer_evidence_access is True
