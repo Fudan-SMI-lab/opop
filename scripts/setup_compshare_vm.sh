@@ -63,10 +63,19 @@ else
 fi
 uv pip install --python "$VENV_DIR/bin/python" --no-deps -e "$WORKDIR"
 
-echo "[6/6] Installing OpenCode CLI (if absent) & verifying hardware stack..."
-if ! command -v opencode >/dev/null 2>&1; then
-  curl -fsSL --retry 2 https://opencode.ai/v2/install | bash -s -- --no-modify-path
-  export PATH="$HOME/.opencode/bin:$PATH"
+echo "[6/6] Installing Node 22 + OpenCode V1 (opencode-ai@1.19.2) & verifying hardware stack..."
+if [ ! -x "$HOME/.local/node/bin/node" ]; then
+  mkdir -p "$HOME/.local"
+  curl -fsSL https://npmmirror.com/mirrors/node/v22.14.0/node-v22.14.0-linux-x64.tar.xz -o /tmp/node22.tar.xz
+  tar -xf /tmp/node22.tar.xz -C "$HOME/.local"
+  mv "$HOME/.local/node-v22.14.0-linux-x64" "$HOME/.local/node"
+  rm -f /tmp/node22.tar.xz
+fi
+export PATH="$HOME/.local/node/bin:$HOME/.local/bin:$HOME/.opencode/bin:$PATH"
+if ! command -v opencode >/dev/null 2>&1 || [[ "$(opencode --version 2>/dev/null || true)" != 1.* ]]; then
+  npm --registry=https://registry.npmmirror.com install -g opencode-ai@1.19.2
+  mkdir -p "$HOME/.opencode/bin"
+  ln -sf "$HOME/.local/node/bin/opencode" "$HOME/.opencode/bin/opencode"
 fi
 
 echo "=== Verification Summary ==="
