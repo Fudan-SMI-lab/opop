@@ -1,9 +1,9 @@
 """2-GPU 3D coupled reaction-diffusion PDE solver with periodic Z-axis halo exchange.
 
 Pure standard PyTorch + torch.distributed workload (no framework imports, no
-optimization hints). Domain-decomposed along the Z axis across ranks; each
-timestep exchanges multi-plane ghost slabs with Z-neighbors and advances a
-9-point Z / 5-point XY stencil with cross-channel reaction-diffusion coupling.
+optimization hints). Uses idiomatic vectorized PyTorch ops (F.conv3d / einsum)
+so the baseline compute kernel is already well-vectorized and the 2-GPU halo
+exchange across PCIe is the authentic physical bottleneck.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class HaloExchange3D(nn.Module):
 
 
 class StencilStep3D(nn.Module):
-    """3D multi-channel finite-difference diffusion + nonlinear reaction step."""
+    """Vectorized 3D multi-channel diffusion + nonlinear reaction step."""
 
     def __init__(self, channels: int = 32, halo_width: int = 4, dt: float = 0.015):
         super().__init__()
@@ -60,47 +60,41 @@ class StencilStep3D(nn.Module):
         self.halo_width = int(halo_width)
         self.dt = float(dt)
 
-        # Smooth symmetric channel-mixing operator (deterministic fixed physics).
-        g = torch.Generator().manual_seed(2026)
-        raw = torch.randn(channels, channels, generator=g) * 0.08
-        sym = 0.5 * (raw + raw.t())
-        sym.fill_diagonal_(0.0)
-        self.register_buffer("channel_mix", sym)
-
-        # 9-point high-order Z finite-difference weights (radius 4).
+        # Depthwise 9-point high-order Z finite-difference kernel: (C, 1, 2*R+1, 1, 1)
         z_weights = torch.tensor(
             [-1.0 / 560.0, 8.0 / 315.0, -1.0 / 5.0, 8.0 / 5.0, -205.0 / 72.0,
              8.0 / 5.0, -1.0 / 5.0, 8.0 / 315.0, -1.0 / 560.0],
             dtype=torch.float32,
         )
-        self.register_buffer("z_weights", z_weights)
+        kz = z_weights.view(1, 1, 2 * halo_width + 1, 1, 1).expand(channels, 1, -1, 1, 1).contiguous()
+        self.register_buffer("z_kernel", kz)
+
+        # Depthwise 5-point XY Laplacian kernel: (C, 1, 1, 3, 3)
+        xy = torch.tensor([[0.0, 1.0, 0.0], [1.0, -4.0, 1.0], [0.0, 1.0, 0.0]], dtype=torch.float32)
+        kxy = xy.view(1, 1, 1, 3, 3).expand(channels, 1, 1, 3, 3).contiguous()
+        self.register_buffer("xy_kernel", kxy)
+
+        # Smooth symmetric 1x1x1 cross-channel coupling matrix: (C, C, 1, 1, 1)
+        g = torch.Generator().manual_seed(2026)
+        raw = torch.randn(channels, channels, generator=g) * 0.08
+        sym = 0.5 * (raw + raw.t())
+        sym.fill_diagonal_(0.0)
+        self.register_buffer("channel_mix", sym.view(channels, channels, 1, 1, 1).contiguous())
 
     def forward(self, padded: torch.Tensor) -> torch.Tensor:
         # padded: (C, Z_local + 2*R, Y, X)
         r = self.halo_width
-        center = padded[:, r:-r]
+        padded_5d = padded.unsqueeze(0)
+        center_5d = padded_5d[:, :, r:-r]
 
-        # Z high-order stencil using halo slabs.
-        lap_z = torch.zeros_like(center)
-        for offset in range(-r, r + 1):
-            w = self.z_weights[offset + r]
-            start = r + offset
-            stop = padded.shape[1] - r + offset
-            lap_z = lap_z + w * padded[:, start:stop]
+        lap_z = F.conv3d(padded_5d, self.z_kernel, groups=self.channels)
+        center_xy_pad = F.pad(center_5d, (1, 1, 1, 1, 0, 0), mode="circular")
+        lap_xy = F.conv3d(center_xy_pad, self.xy_kernel, groups=self.channels)
+        mixed = F.conv3d(center_5d, self.channel_mix)
 
-        # Periodic XY 5-point Laplacian.
-        lap_xy = (
-            torch.roll(center, shifts=1, dims=2)
-            + torch.roll(center, shifts=-1, dims=2)
-            + torch.roll(center, shifts=1, dims=3)
-            + torch.roll(center, shifts=-1, dims=3)
-            - 4.0 * center
-        )
-
-        # Cross-channel linear coupling + bounded cubic reaction.
-        mixed = torch.einsum("ij,jzyx->izyx", self.channel_mix, center)
-        reaction = -0.15 * center * (center * center - 1.0)
-        return center + self.dt * (0.12 * (lap_z + lap_xy) + mixed + reaction)
+        center = center_5d.squeeze(0)
+        rhs = 0.12 * (lap_z.squeeze(0) + lap_xy.squeeze(0)) + mixed.squeeze(0) - 0.15 * center * (center * center - 1.0)
+        return center + self.dt * rhs
 
 
 class HaloSolver3D(nn.Module):
@@ -121,7 +115,7 @@ class HaloSolver3D(nn.Module):
 def make_initial_field(
     *,
     channels: int = 32,
-    z_local: int = 64,
+    z_local: int = 16,
     y_size: int = 256,
     x_size: int = 256,
     rank: int = 0,
@@ -136,8 +130,6 @@ def make_initial_field(
     y = torch.linspace(0.0, 2.0 * math.pi, y_size, device=device, dtype=torch.float32)[None, :, None]
     x = torch.linspace(0.0, 2.0 * math.pi, x_size, device=device, dtype=torch.float32)[None, None, :]
 
-    # Construct 4 smooth 3D basis modes with case-specific wave numbers & phases,
-    # projected smoothly into `channels` correlated physical fields.
     g = torch.Generator(device="cpu").manual_seed(1000 + 37 * case_id)
     proj = torch.randn(channels, 4, generator=g).to(device=device, dtype=torch.float32) * 0.45
     phase = 0.7 * case_id
@@ -147,7 +139,7 @@ def make_initial_field(
     m1 = torch.cos(k2 * z - phase) * torch.sin(2.0 * y + 0.3) * torch.cos(x)
     m2 = torch.sin(z + y + 0.5 * phase) * torch.cos(2.0 * x - 0.4)
     m3 = torch.cos(z - x + phase) * torch.sin(y + x)
-    modes = torch.stack([m0, m1, m2, m3], dim=0)  # (4, Z_local, Y, X)
+    modes = torch.stack([m0, m1, m2, m3], dim=0)
     return torch.einsum("ck,kzyx->czyx", proj, modes).contiguous()
 
 
@@ -160,7 +152,7 @@ def main():
     device = torch.device(f"cuda:{local_rank}")
 
     solver = HaloSolver3D(channels=32, halo_width=4, steps=6).to(device)
-    u0 = make_initial_field(channels=32, z_local=64, y_size=256, x_size=256,
+    u0 = make_initial_field(channels=32, z_local=16, y_size=256, x_size=256,
                             rank=rank, world_size=world, device=device, case_id=0)
     with torch.no_grad():
         for _ in range(2):
