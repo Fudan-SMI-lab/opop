@@ -31,6 +31,13 @@ def probe(context, policy="auto", tool_paths=None):
     if not applicable:
         reason = "communication diagnostics disabled" if policy == "off" else "single-device task"
         fields.append(Observation(name="communication", status="not_applicable", unit="capability", reason=reason))
+        for name in ("nsys", "ncu"):
+            path = (tool_paths or {}).get(name) or shutil.which(name)
+            tools[name] = {"path": path, "status": "available" if path else "unavailable"}
+        from kernel_optimizer.project.nsys import pmu_counter_capability
+        from kernel_optimizer.project.calibration import host_system_snapshot
+        tools["pmu_counters"] = pmu_counter_capability()
+        tools["host_system"] = host_system_snapshot()
     else:
         for left in range(torch.cuda.device_count()):
             for right in range(torch.cuda.device_count()):
@@ -44,6 +51,23 @@ def probe(context, policy="auto", tool_paths=None):
         for name in ("nsys", "ncu"):
             path = (tool_paths or {}).get(name) or shutil.which(name)
             tools[name] = {"path": path, "status": "available" if path else "unavailable"}
+        from kernel_optimizer.project.nsys import pmu_counter_capability
+        from kernel_optimizer.project.calibration import host_system_snapshot
+        tools["pmu_counters"] = pmu_counter_capability()
+        tools["host_system"] = host_system_snapshot()
+        # Probe PyTorch SymmetricMemory / device-initiated P2P capability dynamically (zero hardcoding).
+        symm_available = False
+        symm_reason = None
+        try:
+            import torch.distributed._symmetric_memory as _symm  # noqa: F401
+            p2p_any = any(f.name.startswith("peer_access.") and f.value == 1.0 for f in fields)
+            symm_available = bool(p2p_any)
+            if not p2p_any:
+                symm_reason = "peer_access is false across devices (no native GPU-to-GPU P2P)"
+        except Exception as exc:
+            symm_reason = f"{type(exc).__name__}: {exc}"
+        tools["symmetric_memory"] = {"status": "available" if symm_available else "unavailable",
+                                     **({"reason": symm_reason} if symm_reason else {})}
         from kernel_optimizer.project.telemetry import probe as probe_telemetry
         from kernel_optimizer.runtime.execution import write_json
         device_observations = probe_telemetry(context["binding"]["requested_uuid"])

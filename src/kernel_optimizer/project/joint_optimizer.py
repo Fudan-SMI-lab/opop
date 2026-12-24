@@ -82,6 +82,18 @@ def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
     trial_root.mkdir(parents=True)
     common["optimizer-check.json"] = capability(search, parent, allowed_scopes,
                                                 [g["id"] for g in eligible], trial_root)
+    prompt = load_prompt(search.config, "optimizer")
+    if search.config.project_defaults.optimizer_diagnostics:
+        from kernel_optimizer.project import optimizer_diagnostics
+        common["optimizer-diagnostics.json"] = optimizer_diagnostics.capability(
+            search, parent, allowed_scopes, [g["id"] for g in eligible], trial_root,
+            max_probes=search.config.project_defaults.optimizer_diagnostics_budget)
+        common["optimizer-diagnostics-contract.md"] = optimizer_diagnostics.contract_text()
+        prompt = prompt + optimizer_diagnostics.AUTHORING_INSTRUCTION
+    if search.config.project_defaults.mechanism_ledger:
+        from kernel_optimizer.project.feedback import build_mechanism_ledger
+        common["mechanism-ledger.json"] = json.dumps(
+            build_mechanism_ledger(search.output, current_revision=parent.id), indent=2)
     routed = view_feedback(route(feedback, current_revision=parent.id, registry=registry), feedback_view)
 
     def validator(path):
@@ -89,7 +101,7 @@ def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
 
     with Runtime(search.config, log_dir=trial_root) as runtime:
         generated, receipt = ProjectAgents(runtime, search.store).generate(
-            "optimizer", common, load_prompt(search.config, "optimizer"),
+            "optimizer", common, prompt,
             ("selection.json", "candidate.py", "proposal.json"), routed, validator=validator)
     selection = json.loads((generated / "selection.json").read_text())
     selection["affected_calls"] = sorted(expand_closure(set(selection["affected_calls"]), discovery))

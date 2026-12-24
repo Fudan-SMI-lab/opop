@@ -778,7 +778,7 @@ class ProjectDefaults(StrictConfig):
     lease_dir: Path = Path("~/.cache/opop/device-leases")
     tools: dict[str, str] = Field(default_factory=dict)
     profiling: dict[str, Any] = Field(default_factory=dict)
-    prompt_versions: dict[Literal["project-intake", "project-evaluator", "project-readiness", "selection", "candidate", "optimizer"], str] = Field(default_factory=dict)
+    prompt_versions: dict[Literal["project-intake", "project-evaluator", "project-readiness", "collection-planner", "selection", "candidate", "optimizer"], str] = Field(default_factory=dict)
     candidate_check: bool = False
     # v7 opt-in evaluator authoring check. When true, ordinary project-evaluator
     # preparation additionally receives a public evaluator-check command and an
@@ -877,6 +877,21 @@ class ProjectDefaults(StrictConfig):
     # no prompt text, every other role is unchanged, and replayed generation
     # snapshots keep exactly the inputs and prompt captured with them.
     candidate_target_contract: bool = False
+    # v8 decoupled Pass-1/Pass-2 profiling & clean hardware-profile view.
+    # Default false preserves exact v6/v7 inputs and behavior. When true:
+    #   - Pass 1 (TorchDispatchMode) supplies structure/ownership only; hooked
+    #     timing fields are stripped from agent-delivered groups/call-resources
+    #     so profiler distortion cannot bias scope selection or attribution.
+    #   - Pass 2 runs zero-Python-hook Nsys (with auto-probed 10 kHz GPU metrics
+    #     when RmProfilingAdminOnly=0) and produces a <20 KB unit-normalized
+    #     hardware-profile.json (7-dim Resource Balance & Slack Matrix, comm
+    #     T_wire/T_exec/T_wait split, critical-path exposure, NCU summary).
+    decoupled_profiling: bool = False
+    # Bounded in-session draft diagnostic budget when optimizer_diagnostics=True.
+    optimizer_diagnostics_budget: int = Field(default=2, ge=1, le=6)
+    # v8 cross-round mechanism diversity & post-commit residual refresh.
+    # Default false preserves legacy feedback routing.
+    mechanism_ledger: bool = False
 
 
 class AppConfig(StrictConfig):

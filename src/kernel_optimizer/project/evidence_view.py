@@ -59,6 +59,7 @@ def role_inputs(config, role, inputs, feedback):
         return inputs, feedback
     result = dict(inputs)
     result.pop("communication-ownership.json", None)
+    result.pop("hardware-profile.json", None)
     structured_files = set()
     # Resource indexes tell us which complete files belong to dedicated
     # communication collectors, including prior-round feedback artifacts.

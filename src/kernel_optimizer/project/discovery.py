@@ -19,14 +19,40 @@ import weakref
 from kernel_optimizer.project.transactions import identity
 
 _phase = ContextVar("project_phase", default="run")
+_nvtx_phase_enabled = ContextVar("opop_nvtx_phase_enabled", default=False)
+
+
+@contextmanager
+def nvtx_phases(enabled: bool = True):
+    """Enable lightweight NVTX ranges on explicit adapter phase() boundaries."""
+    token = _nvtx_phase_enabled.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _nvtx_phase_enabled.reset(token)
 
 
 @contextmanager
 def phase(name):
     token = _phase.set(name)
+    pushed = False
+    if _nvtx_phase_enabled.get():
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.nvtx.range_push(f"opop.phase:{name}")
+                pushed = True
+        except Exception:
+            pushed = False
     try:
         yield
     finally:
+        if pushed:
+            try:
+                import torch
+                torch.cuda.nvtx.range_pop()
+            except Exception:
+                pass
         _phase.reset(token)
 
 
@@ -217,3 +243,77 @@ def capture(adapter, state, output: Path, rank: int, operation=None, synchronize
             "trace": str(trace_path), "trace_sha256": hashlib.sha256(trace_path.read_bytes()).hexdigest(),
             "unknown_dependencies": ["Alias, persistent state and cross-stream/collective dependencies need additional evidence; data edges alone do not authorize reordering"],
             **association}
+
+
+_HOOKED_TIMING_KEYS = {
+    "cuda_us", "cpu_us", "self_cuda_us", "self_cpu_us", "duration_us", "start_us",
+    "diagnostic_cuda_us", "communication_kernel_sum_ms", "communication_union_ms",
+    "compute_overlap_ms", "communication_without_compute_ms",
+}
+
+
+def strip_hooked_timings(discovery_result: dict) -> dict:
+    """Remove TorchDispatchMode-polluted timings from Pass-1 discovery views.
+
+    Retains 100% of structural call sites, groups, dependencies, signatures,
+    collective identities/shapes/ownership, capabilities, and transport logs,
+    so Agent selection/reasoning relies on clean Pass-2 hardware profiles
+    instead of hook-distorted Pass-1 durations.
+    """
+    from copy import deepcopy
+    sanitized = deepcopy(discovery_result)
+    sanitized["profiling_mode"] = "decoupled_pass1_structure_only"
+    sanitized["profiled_wall_ms"] = None
+    sanitized["pass1_timing_policy"] = (
+        "Pass-1 TorchDispatchMode timings are intentionally withheld to prevent "
+        "profiler-induced skew distortion; consult hardware-profile.json (Pass 2) "
+        "and clean baseline/paired measurements for actual durations.")
+
+    # Sanitize group summaries and order deterministically by structural invocation count.
+    clean_groups = []
+    for group in sanitized.get("groups", []):
+        row = {k: v for k, v in group.items() if k not in _HOOKED_TIMING_KEYS}
+        row["timing_status"] = "withheld_pass1_hooked"
+        clean_groups.append(row)
+    clean_groups.sort(key=lambda g: (-int(g.get("invocations", 0)), str(g.get("id", ""))))
+    sanitized["groups"] = clean_groups
+
+    # Sanitize per-call resources (keep structural counts/status only).
+    clean_resources = {}
+    for call_id, by_rank in (sanitized.get("call_resources") or {}).items():
+        if isinstance(by_rank, dict):
+            clean_resources[call_id] = {
+                rank_key: {
+                    **{k: v for k, v in val.items() if k not in _HOOKED_TIMING_KEYS and k != "kernels"},
+                    "timing_status": "withheld_pass1_hooked",
+                } if isinstance(val, dict) else val
+                for rank_key, val in by_rank.items()
+            }
+        else:
+            clean_resources[call_id] = by_rank
+    sanitized["call_resources"] = clean_resources
+
+    # Sanitize Pass-1 communication timing aggregates while retaining structural collective specs.
+    comm = sanitized.get("communication")
+    if isinstance(comm, dict) and isinstance(comm.get("ranks"), list):
+        clean_ranks = []
+        for rank_obs in comm["ranks"]:
+            if not isinstance(rank_obs, dict):
+                clean_ranks.append(rank_obs)
+                continue
+            cleaned = {k: v for k, v in rank_obs.items() if k not in _HOOKED_TIMING_KEYS}
+            cleaned["timing_status"] = "withheld_pass1_hooked"
+            if isinstance(cleaned.get("collectives"), list):
+                new_collectives = []
+                for item in cleaned["collectives"]:
+                    c = dict(item)
+                    if isinstance(c.get("kernels"), list):
+                        c["kernels"] = [
+                            {k: v for k, v in kern.items() if k not in _HOOKED_TIMING_KEYS}
+                            for kern in c["kernels"]
+                        ]
+                    new_collectives.append(c)
+                cleaned["collectives"] = new_collectives
+            clean_ranks.append(cleaned)
+        comm["ranks"] = clean_ranks
+    return sanitized

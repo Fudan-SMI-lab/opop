@@ -49,6 +49,76 @@ def candidate_artifacts(raw, store):
     return inputs
 
 
+UNIVERSAL_RESOURCE_AXES = (
+    "A_eliminate_compress",
+    "B_tier_device_shift",
+    "C_temporal_overlap",
+    "D_amortize_overhead",
+)
+
+
+def build_mechanism_ledger(output_dir, *, current_revision: str) -> dict:
+    """Summarize prior trials, explored resource axes, and clean hardware deltas.
+
+    Prevents cross-round mode collapse without hardcoding workload rules:
+    exposes which universal conservation-law axes (A/B/C/D) have already been
+    attempted on the current parent revision and what physical hardware delta
+    each attempt produced.
+    """
+    from pathlib import Path
+    trials_dir = Path(output_dir) / "trials"
+    entries = []
+    tried_axes_current: list[str] = []
+    if trials_dir.is_dir():
+        for result_path in sorted(trials_dir.glob("*/result.json")):
+            try:
+                data = json.loads(result_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            bundle = data.get("bundle") or {}
+            proposal = data.get("proposal") or {}
+            selection = data.get("selection") or {}
+            decision = data.get("decision") or {}
+            measurement = data.get("measurement") or {}
+            resources = data.get("resources") or {}
+            axes = [str(a) for a in (proposal.get("resource_axes") or []) if a]
+            parent_rev = bundle.get("parent_revision")
+            if parent_rev == current_revision:
+                for ax in axes:
+                    if ax not in tried_axes_current:
+                        tried_axes_current.append(ax)
+            entries.append({
+                "trial": data.get("trial"),
+                "parent_revision": parent_rev,
+                "accepted": bool(decision.get("accepted", False)),
+                "publication": data.get("publication"),
+                "scope": selection.get("scope"),
+                "implementation": proposal.get("implementation"),
+                "resource_axes": axes,
+                "hypothesis": selection.get("hypothesis"),
+                "objective": measurement.get("objective"),
+                "reference": measurement.get("reference"),
+                "paired_gains": measurement.get("paired_gains"),
+                "reasons": decision.get("reasons", []),
+                "hardware_delta": resources.get("hardware_delta"),
+            })
+    unexplored = [ax for ax in UNIVERSAL_RESOURCE_AXES if ax not in tried_axes_current]
+    return {
+        "schema_version": "mechanism-ledger.v1",
+        "current_revision": current_revision,
+        "total_prior_trials": len(entries),
+        "universal_axes": list(UNIVERSAL_RESOURCE_AXES),
+        "tried_axes_on_current_parent": tried_axes_current,
+        "unexplored_axes_on_current_parent": unexplored,
+        "trials": entries[-12:],
+        "guidance": (
+            "If prior trials on the current parent exhausted or failed on an axis, "
+            "prioritize an unexplored resource-substitution axis or compose an orthogonal "
+            "mechanism against the refreshed residual bottleneck rather than making cosmetic retries."
+        ),
+    }
+
+
 def route(raw, *, current_revision, registry=None, selected_groups=None, plan=None):
     if raw is None:
         return None

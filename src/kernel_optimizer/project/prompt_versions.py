@@ -11,7 +11,7 @@ _LEGACY_FILES = {
     "selection": "selection_prompt.md",
     "candidate": "candidate_prompt.md",
 }
-_NEW_ROLES = {"project-readiness": "v7", "optimizer": "v7_joint"}
+_NEW_ROLES = {"project-readiness": "v7", "optimizer": "v7_joint", "collection-planner": "v8"}
 
 
 def load_prompt(config: AppConfig, role: str) -> str:

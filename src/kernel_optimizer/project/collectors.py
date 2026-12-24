@@ -36,25 +36,36 @@ class NcclTuning:
 
 
 class Nsys:
-    def collect(self, search, revision):
-        from kernel_optimizer.project.nsys import export
+    def collect(self, search, revision, *, options=None):
+        from kernel_optimizer.project.nsys import export, pmu_counter_capability
+        opts = dict(options or {})
+        decoupled = bool(search.config.project_defaults.decoupled_profiling)
+        if "module_nvtx_hooks" not in opts:
+            opts["module_nvtx_hooks"] = False if decoupled else search.request.profiling.get("nsys_module_nvtx_hooks", True)
+        if "gpu_counters" not in opts:
+            opts["gpu_counters"] = search.request.profiling.get("gpu_counters", "auto" if decoupled else False)
+        if "gpu_metrics_frequency" not in opts:
+            opts["gpu_metrics_frequency"] = int(search.request.profiling.get("gpu_metrics_frequency", 10000 if decoupled else 1000))
         name = "nsys-"+uuid4().hex[:10]
-        run = search.execute(revision, name, "nsys_profile")
-        counter_probe = {"status": "not_requested"}
-        if search.request.profiling.get("gpu_counters", False):
+        run = search.execute(revision, name, "nsys_profile", collector_options=opts)
+        counter_probe = {"status": "not_requested", "host_pmu": pmu_counter_capability()}
+        if opts.get("gpu_counters"):
             logs = list((search.output/"jobs"/name/"run").glob("rank-*.log"))
             denied = any("ERR_NVGPUCTRPERM" in path.read_text(errors="replace") for path in logs)
             counter_probe = {"status": "permission_denied" if denied else "attempted",
+                             "host_pmu": counter_probe["host_pmu"],
                              "evidence": [str(path) for path in logs], "run": run}
             if run["status"] != "passed":
                 # Optional counters must not suppress the independently available trace.
                 name = "nsys-"+uuid4().hex[:10]
-                run = search.execute(revision, name, "nsys_profile", collector_options={"gpu_counters": False})
+                fallback_opts = {**opts, "gpu_counters": False}
+                run = search.execute(revision, name, "nsys_profile", collector_options=fallback_opts)
         if run["status"] != "passed":
             return {"status": "unavailable", "run": run, "counter_probe": counter_probe}
         tool = search.request.tools.get("nsys") or shutil.which("nsys")
         rows = export(tool, search.output/"jobs"/name/"run", [rank["rank"] for rank in run["ranks"]])
         return {"status": "observed" if all(row["status"] == "observed" for row in rows) else "unavailable",
+                "module_nvtx_hooks": opts["module_nvtx_hooks"],
                 "ranks": rows, "run": run, "counter_probe": counter_probe}
 
 
@@ -75,7 +86,9 @@ class CollectiveCalibration:
         if search.request.communication == "off":
             return {"status": "not_applicable", "reason": "communication diagnostics disabled"}
         discovery = json.loads((search.output/"discovery.json").read_text())
-        options = layouts(discovery, len(search.request.devices))
+        include_host_pcie = bool(search.request.profiling.get(
+            "include_host_pcie_calibration", search.config.project_defaults.decoupled_profiling))
+        options = layouts(discovery, len(search.request.devices), include_host_pcie=include_host_pcie)
         if not options["layouts"]:
             return {"status": "unavailable", **options}
         options.update(warmup=search.request.profiling.get("calibration_warmup", 2),
@@ -125,11 +138,36 @@ class PythonRuntime:
                 "ranks": ranks, "run": run}
 
 
+class NcuKernel:
+    """On-demand Nsight Compute microarchitecture collector with cuobjdump fallback."""
+    def collect(self, search, revision, *, options=None):
+        from kernel_optimizer.project import ncu
+        from kernel_optimizer.project.nsys import pmu_counter_capability
+        opts = dict(options or {})
+        tool = search.request.tools.get("ncu") or shutil.which("ncu")
+        pmu = pmu_counter_capability()
+        if tool is None or pmu.get("status") == "permission_denied":
+            reason = "ncu executable unavailable" if tool is None else pmu.get("reason", "PMU permission denied")
+            return {"status": "unavailable", "source": "static_cuobjdump_fallback",
+                    "reason": reason, "pmu_capability": pmu, "kernels": []}
+        opts.setdefault("launch_count", int(search.request.profiling.get("ncu_launch_count", 2)))
+        opts.setdefault("launch_skip", int(search.request.profiling.get("ncu_launch_skip", 0)))
+        if "kernel_regex" not in opts and search.request.profiling.get("ncu_kernel_regex"):
+            opts["kernel_regex"] = search.request.profiling["ncu_kernel_regex"]
+        name = "ncu-" + uuid4().hex[:10]
+        run = search.execute(revision, name, "ncu_profile", collector_options=opts)
+        run_dir = search.output / "jobs" / name / "run"
+        ranks = [r["rank"] for r in run.get("ranks", [])] or list(range(len(search.request.devices)))
+        report = ncu.collect_rank_reports(run_dir, ranks, cuobjdump_tool=search.request.tools.get("cuobjdump"))
+        return {**report, "run": run, "options": opts}
+
+
 def configured(profiling):
     registry = Registry()
     registry.register("torch_communication", TorchCommunication())
     registry.register("nccl_tuning", NcclTuning())
     registry.register("nsys", Nsys())
+    registry.register("ncu_kernel", NcuKernel())
     registry.register("device_telemetry", DeviceTelemetry())
     registry.register("collective_calibration", CollectiveCalibration())
     registry.register("candidate_diagnostics", CandidateDiagnostics())
@@ -144,7 +182,7 @@ def configured(profiling):
 
 
 def diagnostic_names(profiling):
-    return ["torch", "nsys", "nccl_tuning", "device_telemetry", "collective_calibration", "candidate_diagnostics", "execution_timeline", "python_runtime", "binding_cost",
+    return ["torch", "nsys", "ncu_kernel", "nccl_tuning", "device_telemetry", "collective_calibration", "candidate_diagnostics", "execution_timeline", "python_runtime", "binding_cost",
             *profiling.get("collector_plugins", {})]
 
 

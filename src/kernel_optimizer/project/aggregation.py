@@ -66,11 +66,20 @@ def lineage_resolver(previous, calls, bundles):
 def index(discovery):
     """An addressable semantic index; keep full calls/groups as the authority."""
     families = {}
+    decoupled = discovery.get("profiling_mode") == "decoupled_pass1_structure_only"
     for group in discovery["groups"]:
         key = (group["kind"], group["semantics"], tuple(group["phases"]))
         item = families.setdefault(key, {"kind": key[0], "semantics": key[1], "phases": list(key[2]),
-            "groups": [], "call_count": 0, "diagnostic_cuda_us": 0.0})
+            "groups": [], "call_count": 0, **({} if decoupled else {"diagnostic_cuda_us": 0.0})})
         item["groups"].append(group["id"]); item["call_count"] += len(group["calls"])
-        item["diagnostic_cuda_us"] += group["diagnostic_cuda_us"]
-    return {"families": sorted(families.values(), key=lambda row: row["diagnostic_cuda_us"], reverse=True),
-        "interpretation": "Navigation index only: families can mix incompatible shapes. Resolve group and call IDs in full artifacts. Inclusive durations overlap, especially across ancestor/child families; rank durations use max per call, not cross-rank summation."}
+        if not decoupled:
+            item["diagnostic_cuda_us"] += float(group.get("diagnostic_cuda_us") or 0.0)
+    if decoupled:
+        ordered = sorted(families.values(), key=lambda row: (-row["call_count"], row["kind"], row["semantics"]))
+        note = ("Navigation index only (Pass-1 structure; hooked timings withheld). "
+                "Resolve group and call IDs in full artifacts and consult hardware-profile.json for clean Pass-2 timings.")
+    else:
+        ordered = sorted(families.values(), key=lambda row: row["diagnostic_cuda_us"], reverse=True)
+        note = ("Navigation index only: families can mix incompatible shapes. Resolve group and call IDs in full artifacts. "
+                "Inclusive durations overlap, especially across ancestor/child families; rank durations use max per call, not cross-rank summation.")
+    return {"families": ordered, "interpretation": note}

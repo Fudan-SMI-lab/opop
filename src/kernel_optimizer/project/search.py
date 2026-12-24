@@ -58,7 +58,26 @@ class ProjectSearch:
             if tool is None:
                 return {"status": "unavailable", "reason": "Nsys executable unavailable", "ranks": []}
             options = collector_options or {}
-            launcher = command_prefix(tool, counters=options.get("gpu_counters", request.profiling.get("gpu_counters", False)))
+            default_counters = "auto" if self.config.project_defaults.decoupled_profiling else request.profiling.get("gpu_counters", False)
+            default_freq = 10000 if self.config.project_defaults.decoupled_profiling else 1000
+            launcher = command_prefix(
+                tool,
+                counters=options.get("gpu_counters", default_counters),
+                gpu_metrics_frequency=int(options.get("gpu_metrics_frequency", request.profiling.get("gpu_metrics_frequency", default_freq))),
+            )
+        if action == "ncu_profile":
+            from kernel_optimizer.project.ncu import command_prefix as ncu_prefix
+            import shutil
+            tool = request.tools.get("ncu") or shutil.which("ncu")
+            if tool is None:
+                return {"status": "unavailable", "reason": "NCU executable unavailable", "ranks": []}
+            options = collector_options or {}
+            launcher = ncu_prefix(
+                tool,
+                kernel_regex=options.get("kernel_regex"),
+                launch_count=int(options.get("launch_count", 2)),
+                launch_skip=int(options.get("launch_skip", 0)),
+            )
         if action in {"profile", "nsys_profile"} and request.communication != "off" and len(request.devices) > 1:
             env = {"NCCL_DEBUG": "INFO", "NCCL_DEBUG_SUBSYS": "INIT,GRAPH,COLL",
                    "NCCL_DEBUG_FILE": str(job_root/"run"/"nccl.%h.%p.log")}
@@ -130,6 +149,44 @@ class ProjectSearch:
                       "retired_groups": list(registry.retired), "invalidated_evidence": list(registry.invalidated_evidence),
                       "lineage_basis": "Surviving call identity or containment inside an installed joint bundle; not independent causal attribution"},
                   "raw_discovery": [rank["result"]["discovery"] for rank in run["ranks"]]}
+        if self.config.project_defaults.decoupled_profiling:
+            from kernel_optimizer.project.discovery import strip_hooked_timings
+            from kernel_optimizer.project import hardware_profile as hp_mod
+            result = strip_hooked_timings(result)
+            write_json(self.output/"discovery.json", result)
+            # Pass 2: clean zero-Python-hook Nsys (+ auto 10 kHz GPU_METRICS) + Host/Collective calibration.
+            pass2_names = ["nsys"]
+            if self.request.communication != "off":
+                pass2_names.append("collective_calibration")
+            pass2_extra = self.collect_extra(revision, pass2_names)
+            result["extra_collectors"] = pass2_extra
+            profile = hp_mod.build_hardware_profile(
+                discovery=result,
+                nsys_obs=pass2_extra.get("nsys"),
+                calibration_obs=pass2_extra.get("collective_calibration"),
+                baseline_eval=self.prepared.get("evaluation"),
+            )
+            result["hardware_profile"] = profile
+            write_json(self.output/"hardware-profile.json", profile)
+            write_json(self.output/"discovery.json", result)
+            if (self.request.communication != "off" and len(self.request.devices) > 1) or self.request.profiling.get("agent_plan", False):
+                result["collection_plan"] = self.plan_collectors(result)
+                planned = [c for c in result["collection_plan"]["plan"]["collectors"] if c not in pass2_extra]
+                if planned:
+                    more = self.collect_extra(revision, planned)
+                    result["extra_collectors"].update(more)
+                    if "ncu_kernel" in more or "collective_calibration" in more:
+                        profile = hp_mod.build_hardware_profile(
+                            discovery=result,
+                            nsys_obs=result["extra_collectors"].get("nsys"),
+                            calibration_obs=result["extra_collectors"].get("collective_calibration"),
+                            baseline_eval=self.prepared.get("evaluation"),
+                            ncu_obs=result["extra_collectors"].get("ncu_kernel"),
+                        )
+                        result["hardware_profile"] = profile
+                        write_json(self.output/"hardware-profile.json", profile)
+                write_json(self.output/"discovery.json", result)
+            return result
         write_json(self.output/"discovery.json", result)
         if (self.request.communication != "off" and len(self.request.devices) > 1) or self.request.profiling.get("agent_plan", False):
             result["collection_plan"] = self.plan_collectors(result)
@@ -146,6 +203,8 @@ class ProjectSearch:
                   "observations.json": json.dumps(discovery["communication"], indent=2),
                   "coverage.json": json.dumps(discovery["coverage"], indent=2),
                   "collection.schema.json": json.dumps(CollectionPlan.model_json_schema(), indent=2)}
+        if discovery.get("hardware_profile") is not None:
+            inputs["hardware-profile.json"] = json.dumps(discovery["hardware_profile"], indent=2)
         if evaluation is not None:
             from kernel_optimizer.project.diagnostic_planning import objective_reference, revision_summary
             reference = {"revision": self.prepared["revision"],
@@ -162,20 +221,24 @@ class ProjectSearch:
                 revision_summary(r, self.revisions.revision(r.parent_id) if r.parent_id else None)
                 for r in revisions],
                 "discovery_revision": discovery["revision"]}, indent=2)
-        prompt = ("Choose useful diagnostic collectors for the frozen task objective from actual capability and trace evidence. "
-            "Write collection.json following collection.schema.json and use names from available-collectors.json. The torch collector already ran. Nsys is optional and runs separately; "
-            "select it when available and useful to resolve overlap, graph tracing or attribution questions. "
-            "nccl_tuning captures actual NCCL algorithm/protocol/channel decisions in a separate warmed worker; kernel entry names alone do not identify the protocol. It does not join payload-size matches to operator groups or supply clean timing. "
-            "device_telemetry samples available NVML PCIe rates, utilization and memory separately; these are device-wide readings with native windows, not per-collective bytes. "
-            "collective_calibration runs a separate synthetic full-world SUM allreduce at actually observed sizes/dtypes, with correctness checks; it is a reference experiment, not a performance lower bound or model critical-path estimate. "
-            "execution_timeline records a separate plain Torch trace, CPU-to-CUDA submit associations, synchronization, per-device intervals, and optional passive CPU gradient post-accumulate callbacks. It reports clock alignment bounds for matching CPU submissions only; GPU readiness and consumer completion may remain unknown. It never replaces a communication hook or determines subsequent search actions. "
-            "python_runtime runs a separate warmed cProfile call trace to investigate host dispatch and binding costs. It perturbs execution, and its inclusive/self times are not clean performance scores or GPU compute durations. "
-            "candidate_diagnostics records exceptions (including handled exceptions with propagated library traceback locations) and False returns in supplied candidate files on the worker's current Python thread, in a separate instrumented run. It does not record normal calls or other scalar returns, so empty events do not establish which successful path executed. It does not compare intermediate tensors, measure per-site numerical errors, or locate the first numerical divergence. Those observations remain unavailable unless another actual collector supplies them. "
-            "binding_cost compares an additive candidate's parent and binding-only passthrough in clean AB/BA workers with full quality checks. It omits candidate build/computation and reports whole-invocation cost, not per-group effects. Additive means the candidate retains all installed parent bundles and adds new bundles, not that the replacement adds mathematical work. Direct module/project bindings are eligible under this condition; no functional replacements does not imply zero binding overhead. It is not applicable before any candidate exists or when the candidate removes/replaces an installed parent bundle; if selected, it also runs in subsequent candidate resource feedback. "
-            "Never invent PCIe/NVLink traffic from logical payload or memcpy sizes. Nsys timelines alone do not separate NCCL waiting from wire transfer or prove bucket identity. "
-            "Exact bucket links require native correlation and observed gradient-storage membership; otherwise retain ambiguous candidates. List unavailable dimensions with observed reasons. "
-            "Do not request every counter indiscriminately, change the task, or run tools yourself. "
-            "The framework verifies availability and retains missing fields as unknown.")
+        if "collection-planner" in self.config.project_defaults.prompt_versions:
+            from kernel_optimizer.project.prompt_versions import load_prompt
+            prompt = load_prompt(self.config, "collection-planner")
+        else:
+            prompt = ("Choose useful diagnostic collectors for the frozen task objective from actual capability and trace evidence. "
+                "Write collection.json following collection.schema.json and use names from available-collectors.json. The torch collector already ran. Nsys is optional and runs separately; "
+                "select it when available and useful to resolve overlap, graph tracing or attribution questions. "
+                "nccl_tuning captures actual NCCL algorithm/protocol/channel decisions in a separate warmed worker; kernel entry names alone do not identify the protocol. It does not join payload-size matches to operator groups or supply clean timing. "
+                "device_telemetry samples available NVML PCIe rates, utilization and memory separately; these are device-wide readings with native windows, not per-collective bytes. "
+                "collective_calibration runs a separate synthetic full-world SUM allreduce at actually observed sizes/dtypes, with correctness checks; it is a reference experiment, not a performance lower bound or model critical-path estimate. "
+                "execution_timeline records a separate plain Torch trace, CPU-to-CUDA submit associations, synchronization, per-device intervals, and optional passive CPU gradient post-accumulate callbacks. It reports clock alignment bounds for matching CPU submissions only; GPU readiness and consumer completion may remain unknown. It never replaces a communication hook or determines subsequent search actions. "
+                "python_runtime runs a separate warmed cProfile call trace to investigate host dispatch and binding costs. It perturbs execution, and its inclusive/self times are not clean performance scores or GPU compute durations. "
+                "candidate_diagnostics records exceptions (including handled exceptions with propagated library traceback locations) and False returns in supplied candidate files on the worker's current Python thread, in a separate instrumented run. It does not record normal calls or other scalar returns, so empty events do not establish which successful path executed. It does not compare intermediate tensors, measure per-site numerical errors, or locate the first numerical divergence. Those observations remain unavailable unless another actual collector supplies them. "
+                "binding_cost compares an additive candidate's parent and binding-only passthrough in clean AB/BA workers with full quality checks. It omits candidate build/computation and reports whole-invocation cost, not per-group effects. Additive means the candidate retains all installed parent bundles and adds new bundles, not that the replacement adds mathematical work. Direct module/project bindings are eligible under this condition; no functional replacements does not imply zero binding overhead. It is not applicable before any candidate exists or when the candidate removes/replaces an installed parent bundle; if selected, it also runs in subsequent candidate resource feedback. "
+                "Never invent PCIe/NVLink traffic from logical payload or memcpy sizes. Nsys timelines alone do not separate NCCL waiting from wire transfer or prove bucket identity. "
+                "Exact bucket links require native correlation and observed gradient-storage membership; otherwise retain ambiguous candidates. List unavailable dimensions with observed reasons. "
+                "Do not request every counter indiscriminately, change the task, or run tools yourself. "
+                "The framework verifies availability and retains missing fields as unknown.")
         if evaluation is not None:
             prompt += (" Read evaluation.json and revisions.json: these are the actual candidates' clean project "
                        "measurements and binding summary; observations.json is its parent's earlier discovery. "
@@ -257,6 +320,8 @@ class ProjectSearch:
                   "adapter.py": sources["opop_adapter.py"]}
         common.update(observation_files)
         common.update(previous_files)
+        if discovery.get("hardware_profile") is not None:
+            common["hardware-profile.json"] = json.dumps(discovery["hardware_profile"], indent=2)
         common["communication-ownership.json"] = json.dumps(ownership(discovery), indent=2)
         from kernel_optimizer.control.direct_task import TaskSpace
         common["parameter-space.schema.json"] = json.dumps(TaskSpace.model_json_schema(), indent=2)
@@ -517,6 +582,35 @@ class ProjectSearch:
         return result
 
     def resource_feedback(self, candidate, bundle, discovery, *, job_tag=None, evaluation=None):
+        if self.config.project_defaults.decoupled_profiling:
+            from kernel_optimizer.project import hardware_profile as hp_mod
+            feedback_plan = None
+            selected_collectors = []
+            if self.request.profiling.get("feedback_agent_plan", False) and evaluation is not None:
+                feedback_plan = self.plan_collectors(discovery, evaluation=evaluation, revisions=[candidate])
+                selected_collectors = [c for c in feedback_plan["plan"]["collectors"] if c != "nsys"]
+            after_extra = self.collect_extra(candidate, ["nsys", *selected_collectors])
+            after_profile = hp_mod.build_hardware_profile(
+                discovery={**discovery, "revision": candidate.id},
+                nsys_obs=after_extra.get("nsys"),
+                calibration_obs=(discovery.get("extra_collectors") or {}).get("collective_calibration"),
+                ncu_obs=after_extra.get("ncu_kernel"),
+            )
+            delta = hp_mod.profile_delta(discovery.get("hardware_profile"), after_profile)
+            return {
+                "status": "observed" if (after_extra.get("nsys") or {}).get("status") == "observed" else "partial",
+                "profiling_mode": "decoupled_pass2_clean_delta",
+                **({"collection_plan": feedback_plan} if feedback_plan is not None else {}),
+                "hardware_profile_after": after_profile,
+                "hardware_delta": delta,
+                "extra_collectors": {"before": discovery.get("extra_collectors", {}), "after": after_extra},
+                "groups": [],
+                "interpretation": (
+                    "Clean zero-hook Pass-2 before/after hardware delta (no TorchDispatchMode timing distortion). "
+                    "Project gain belongs to the complete bundle; inspect hardware_delta and hardware_profile_after "
+                    "to diagnose residual bottlenecks or revise the mechanism."
+                ),
+            }
         run = self.execute(candidate, (job_tag or bundle.id)+"-profile", "profile")
         if run["status"] != "passed":
             return {"status": "unavailable", "reason": "diagnostic execution failed", "run": run}

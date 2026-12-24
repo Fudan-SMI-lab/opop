@@ -25,6 +25,20 @@ class Proposal(BaseModel):
     requires: list[str] = Field(default_factory=list)
     replaces: list[str] = Field(default_factory=list)
     parameter_space: dict[str, Any] = Field(default_factory=dict)
+    # Optional v8 first-principles cross-resource reasoning fields (non-breaking).
+    resource_axes: list[str] | None = Field(
+        default=None,
+        description="Optional list of universal resource-substitution axes explored: "
+                    "A_eliminate_compress, B_tier_device_shift, C_temporal_overlap, D_amortize_overhead.",
+    )
+    hypothesis_portfolio: list[dict[str, Any]] | None = Field(
+        default=None,
+        description="Optional pre-code comparison of 2-3 distinct-axis candidate mechanisms with quantitative net cost-exchange budgets.",
+    )
+    resource_exchange_budget: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional quantitative estimate of bottleneck savings vs surplus resource cost.",
+    )
 
 
 class CollectionPlan(BaseModel):

@@ -65,24 +65,90 @@ def snapshot(value: Any) -> Any:
 
 
 def compare(actual: Any, expected: Any, quality: dict, path: str = "output") -> dict:
+    """Compare observed candidate output against frozen reference.
+
+    Supports two general modes:
+      - mode="tensor_exact" (default, legacy v6/v7): elementwise assert_close
+        on floats/complex and exact equality on ints/bools/strings.
+      - mode="task_metric" (v8 declarative quality gate): supports general
+        numeric quality metrics (relative_l2, nrmse, max_abs_error,
+        cosine_similarity, scalar_delta) across arbitrary tensor/scalar trees,
+        while preserving exact matching for discrete int/bool/str outputs.
+    """
     import torch
+    mode = str(quality.get("mode", "tensor_exact"))
+    if mode not in {"tensor_exact", "task_metric"}:
+        raise ValueError(f"unsupported quality comparison mode: {mode}")
+    metric_name = str(quality.get("metric", "relative_l2")) if mode == "task_metric" else None
+    eps = float(quality.get("eps", 1e-12))
+
     maximum = 0.0
     count = 0
     current_path = path
+    worst_metric_val: float | None = None
+
+    def _check_float_tensor_metric(a_t, b_t, name):
+        nonlocal worst_metric_val
+        if a_t.shape != b_t.shape:
+            raise AssertionError(f"{name}: tensor shape changed ({tuple(a_t.shape)} vs {tuple(b_t.shape)})")
+        if a_t.dtype != b_t.dtype and quality.get("strict_output_dtype", True):
+            raise AssertionError(f"{name}: external output dtype changed ({a_t.dtype} vs {b_t.dtype})")
+        if not b_t.numel():
+            return
+        af = a_t.detach().cpu().to(torch.float64)
+        bf = b_t.detach().cpu().to(torch.float64)
+        if not torch.isfinite(af).all():
+            raise AssertionError(f"{name}: non-finite values in candidate output")
+        diff = af - bf
+        if metric_name == "relative_l2":
+            denom = max(float(torch.linalg.vector_norm(bf).item()), eps)
+            val = float(torch.linalg.vector_norm(diff).item()) / denom
+            limit = float(quality["max_error"])
+            worst_metric_val = val if worst_metric_val is None else max(worst_metric_val, val)
+            if val > limit:
+                raise AssertionError(f"{name}: relative_l2={val:.6g} exceeds max_error={limit:.6g}")
+        elif metric_name == "nrmse":
+            rmse = float(torch.sqrt(torch.mean(diff * diff)).item())
+            scale = float(torch.std(bf).item()) if bf.numel() > 1 else 0.0
+            if scale <= eps:
+                scale = max(float(torch.sqrt(torch.mean(bf * bf)).item()), eps)
+            val = rmse / scale
+            limit = float(quality["max_error"])
+            worst_metric_val = val if worst_metric_val is None else max(worst_metric_val, val)
+            if val > limit:
+                raise AssertionError(f"{name}: nrmse={val:.6g} exceeds max_error={limit:.6g}")
+        elif metric_name == "max_abs_error":
+            val = float(diff.abs().max().item())
+            limit = float(quality["max_error"])
+            worst_metric_val = val if worst_metric_val is None else max(worst_metric_val, val)
+            if val > limit:
+                raise AssertionError(f"{name}: max_abs_error={val:.6g} exceeds max_error={limit:.6g}")
+        elif metric_name == "cosine_similarity":
+            na = float(torch.linalg.vector_norm(af).item())
+            nb = float(torch.linalg.vector_norm(bf).item())
+            val = float(torch.sum(af * bf).item()) / max(na * nb, eps)
+            min_cos = float(quality["min_cosine"])
+            worst_metric_val = val if worst_metric_val is None else min(worst_metric_val, val)
+            if val < min_cos:
+                raise AssertionError(f"{name}: cosine_similarity={val:.6g} below min_cosine={min_cos:.6g}")
+        else:
+            raise ValueError(f"unsupported tensor task_metric: {metric_name}")
 
     def visit(a, b, name):
-        nonlocal maximum, count, current_path
+        nonlocal maximum, count, current_path, worst_metric_val
         current_path = name
         if isinstance(b, torch.Tensor):
             if not isinstance(a, torch.Tensor):
                 raise AssertionError(f"{name}: tensor structure changed")
             if b.numel() and a.shape == b.shape and (b.is_floating_point() or b.is_complex()):
-                error = float((a.detach().cpu()-b).abs().max())
+                error = float((a.detach().cpu() - b).abs().max())
                 maximum = max(maximum, error) if math.isfinite(error) and maximum is not None else None
             count += b.numel()
             if not b.is_floating_point() and not b.is_complex():
                 if a.dtype != b.dtype or not torch.equal(a.detach().cpu(), b):
                     raise AssertionError(f"{name}: integer/bool tensors must match exactly")
+            elif mode == "task_metric" and metric_name != "scalar_delta":
+                _check_float_tensor_metric(a, b, name)
             else:
                 torch.testing.assert_close(a.detach().cpu(), b, atol=float(quality.get("atol", 0)),
                                            rtol=float(quality.get("rtol", 0)), equal_nan=False)
@@ -97,21 +163,47 @@ def compare(actual: Any, expected: Any, quality: dict, path: str = "output") -> 
             for index, (x, y) in enumerate(zip(a, b, strict=True)):
                 visit(x, y, f"{name}[{index}]")
         elif isinstance(b, float):
-            if not isinstance(a, (int, float)) or not math.isfinite(a) or not math.isfinite(b) or not math.isclose(
-                    a, b, abs_tol=quality.get("atol", 0), rel_tol=quality.get("rtol", 0)):
+            if not isinstance(a, (int, float)) or not math.isfinite(a) or not math.isfinite(b):
+                raise AssertionError(f"{name}: scalar non-finite or wrong type")
+            delta = float(a) - float(b)
+            abs_delta = abs(delta)
+            if mode == "task_metric" and metric_name == "scalar_delta":
+                if "max_delta" in quality:
+                    limit = float(quality["max_delta"])
+                    worst_metric_val = delta if worst_metric_val is None else max(worst_metric_val, delta)
+                    if delta > limit:
+                        raise AssertionError(f"{name}: scalar delta={delta:.6g} exceeds max_delta={limit:.6g}")
+                else:
+                    limit = float(quality.get("max_abs_delta", quality.get("max_error", 0.0)))
+                    worst_metric_val = abs_delta if worst_metric_val is None else max(worst_metric_val, abs_delta)
+                    if abs_delta > limit:
+                        raise AssertionError(f"{name}: |scalar delta|={abs_delta:.6g} exceeds limit={limit:.6g}")
+            elif mode == "task_metric" and metric_name in {"max_abs_error", "relative_l2", "nrmse"}:
+                limit = float(quality["max_error"])
+                val = abs_delta if metric_name == "max_abs_error" else abs_delta / max(abs(float(b)), eps)
+                worst_metric_val = val if worst_metric_val is None else max(worst_metric_val, val)
+                if val > limit:
+                    raise AssertionError(f"{name}: scalar {metric_name}={val:.6g} exceeds max_error={limit:.6g}")
+            elif not math.isclose(a, b, abs_tol=quality.get("atol", 0), rel_tol=quality.get("rtol", 0)):
                 raise AssertionError(f"{name}: scalar differs")
             count += 1
             if maximum is not None:
-                maximum = max(maximum, abs(a-b))
+                maximum = max(maximum, abs_delta)
         elif a != b or type(a) is not type(b):
             raise AssertionError(f"{name}: exact value differs")
         else:
             count += 1
+
+    extra = {"mode": mode, **({"metric": metric_name, "measured_metric": worst_metric_val} if mode == "task_metric" else {})}
     try:
         visit(actual, expected, path)
-        return {"passed": True, "compared_elements": count, "max_abs_error": maximum}
+        if mode == "task_metric":
+            extra["measured_metric"] = worst_metric_val
+        return {"passed": True, "compared_elements": count, "max_abs_error": maximum, **extra}
     except AssertionError as exc:
-        return {"passed": False, "compared_elements": count, "max_abs_error": maximum,
+        if mode == "task_metric":
+            extra["measured_metric"] = worst_metric_val
+        return {"passed": False, "compared_elements": count, "max_abs_error": maximum, **extra,
                 "observation_path": current_path, "atol": quality.get("atol", 0), "rtol": quality.get("rtol", 0),
                 "failure_scope": "first failing observation in comparison traversal, not earliest execution divergence",
                 "error": str(exc)[:2000]}
@@ -433,7 +525,8 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
                             "framework.allocated_bytes": float(torch.cuda.memory_allocated()),
                             "framework.reserved_bytes": float(torch.cuda.memory_reserved()),
                             "framework.lifecycle_peak_allocated_bytes": float(lifecycle_allocated_peak),
-                            "framework.lifecycle_peak_reserved_bytes": float(lifecycle_reserved_peak)})
+                            "framework.lifecycle_peak_reserved_bytes": float(lifecycle_reserved_peak),
+                            "framework.total_memory_bytes": float(torch.cuda.get_device_properties(torch.cuda.current_device()).total_memory)})
         policy_boundary("invoke")
         return result, metrics
 
@@ -497,7 +590,17 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
             binding.tracking = False
         for _ in range(request["warmup"]):
             reset(state); invoke()
-        return nsys_capture(adapter, state, operation, synchronize)
+        options = parameters.get("collector_options") or {}
+        module_nvtx_hooks = bool(options.get("module_nvtx_hooks", True))
+        return nsys_capture(adapter, state, operation, synchronize, module_nvtx_hooks=module_nvtx_hooks)
+    if action == "ncu_profile":
+        from kernel_optimizer.project.ncu import capture as ncu_capture
+        mode("profile")
+        for _, binding in bindings:
+            binding.tracking = False
+        for _ in range(request["warmup"]):
+            reset(state); invoke()
+        return ncu_capture(adapter, state, operation, synchronize)
     if action == "execution_timeline":
         from kernel_optimizer.project.timeline import capture
         mode("measure")
@@ -564,6 +667,20 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
                 failed_records.append(failed_observation_record(
                     context["rank"], "evaluate", "failed_quality_comparison", index,
                     check, reference[index], observed))
+        # Optional held-out multi-input generalization check (prevents fixture overfitting
+        # when candidates fit auxiliary transforms/codecs during setup or warmup).
+        held_out_checks = []
+        held_out_ref_path = Path(parameters.get("reference_dir", context["output"])) / f"held-out-reference-rank-{context['rank']}.pt"
+        if callable(getattr(adapter, "held_out_observations", None)) and held_out_ref_path.is_file():
+            expected_ho = load_reference(held_out_ref_path)
+            actual_ho = adapter.held_out_observations(state, lambda: operation(track=False))
+            for ho_idx, (act_item, exp_item) in enumerate(zip(actual_ho, expected_ho, strict=True)):
+                ho_check = compare(act_item, exp_item, quality, path=f"held_out[{ho_idx}]")
+                held_out_checks.append({"held_out_index": ho_idx, **ho_check})
+                if not ho_check["passed"]:
+                    failed_records.append(failed_observation_record(
+                        context["rank"], "evaluate_held_out", "failed_held_out_generalization", ho_idx,
+                        ho_check, exp_item, act_item))
         observed = None
         coverage = {bundle["id"]: {"counts": dict(binding.counts), "fallbacks": dict(binding.fallbacks),
                                    "required": bundle["expected_calls"], **binding.path_telemetry()} for bundle, binding in bindings}
@@ -573,7 +690,8 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         # gates: every rank reaches this collective, so no rank leaves early
         # for a policy mismatch while another enters the next one.
         policy_ok = scope.ok if scope is not None else True
-        valid = consensus(all(check["passed"] for check in checks) and covered and unchanged and policy_ok)
+        held_out_ok = all(c["passed"] for c in held_out_checks)
+        valid = consensus(all(check["passed"] for check in checks) and held_out_ok and covered and unchanged and policy_ok)
         samples = []
         if valid:
             if invocation_lifetime:
@@ -596,13 +714,16 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         # rank completes the same symmetric path and its own verdict reflects
         # its own evidence.
         policy_final = scope.ok if scope is not None else True
-        evaluation_result = {"valid": valid and policy_final, "checks": checks, "coverage": coverage,
+        evaluation_result = {"valid": valid and policy_final, "checks": checks,
+                             **({"held_out_checks": held_out_checks} if held_out_checks else {}),
+                             "coverage": coverage,
                              "math_policy_unchanged": unchanged,
                              "math_policy_initial": policies,
                              **({"failure": "execution_policy_violated"}
                                 if scope is not None and valid and not policy_final else {}),
                              **({"execution_policy": scope.summary()} if scope is not None else {}),
                              "setup": setup,
+                             "setup_total_ms": round(sum(float(s.get("elapsed_ms") or 0.0) for s in setup), 4),
                              "samples": samples, **(summarize(samples) if samples else {"metrics": {}}),
                              **({"diagnostic_ablation": {"options": ablation, "scope":
                                  "Quality-checked diagnostic; no candidate acceptance. Passthrough omits candidate build and computation; measures site binding, not a deployable candidate."}}
@@ -622,6 +743,10 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         reference.append(snapshot(adapter.observe(state, result)))
     from kernel_optimizer.project.reference_store import save_reference
     save_reference(reference, reference_path)
+    if callable(getattr(adapter, "held_out_observations", None)):
+        held_out_ref = [snapshot(item) for item in adapter.held_out_observations(state, lambda: operation(track=False))]
+        held_out_ref_path = Path(parameters.get("reference_dir", context["output"])) / f"held-out-reference-rank-{context['rank']}.pt"
+        save_reference(held_out_ref, held_out_ref_path)
     reset(state)
     reset_checks = []
     reset_records = []

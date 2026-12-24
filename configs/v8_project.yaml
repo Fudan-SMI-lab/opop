@@ -1,0 +1,40 @@
+# KernelCompass v8 recommended agent-centric project optimization profile.
+# Base model stays GLM-5.3-max for paper-wide single-model consistency.
+# Pass provider credentials via environment variables / external opencode config,
+# never inside this repository YAML.
+
+agents:
+  default_model: zhipuai/glm-5.3#max
+
+opencode:
+  agent: build
+  request_timeout_s: null
+  idle_abort_frac: 0.0
+  memory_abort_frac: 0.92
+  server_env:
+    OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: "131072"
+
+usage:
+  mode: observe_only
+
+project_defaults:
+  optimization_mode: joint
+  decoupled_profiling: true
+  optimizer_evidence_access: true
+  optimizer_diagnostics: true
+  optimizer_diagnostics_budget: 2
+  mechanism_ledger: true
+  evaluator_check: true
+  candidate_target_contract: true
+  execution_policy_contract: false
+  communication_evidence: structured
+  worker_timeout_s: 600.0
+  prompt_versions:
+    optimizer: v8_joint
+    collection-planner: v8
+  profiling:
+    gpu_counters: auto
+    gpu_metrics_frequency: 10000
+    include_host_pcie_calibration: true
+    ncu_launch_count: 2
+    feedback_agent_plan: true
