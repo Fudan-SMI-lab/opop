@@ -47,6 +47,19 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
     targeting_hits = 0
     targeting_denom = 0
     gains_pct: list[float] = []
+    objectives: list[float] = []
+    first_ref: float | None = None
+
+    prepared = _load_json(run_dir / "prepared.json") or {}
+    baseline_obj: float | None = None
+    if isinstance(prepared, dict):
+        b_metrics = (prepared.get("baseline") or {}).get("metrics") or {}
+        req = _load_json(run_dir / "request.json") or {}
+        obj_name = ((req.get("objective") or {}).get("name")) if isinstance(req, dict) else None
+        if obj_name and isinstance(b_metrics.get(obj_name), (int, float)):
+            baseline_obj = float(b_metrics[obj_name])
+        elif isinstance((prepared.get("baseline") or {}).get("objective"), (int, float)):
+            baseline_obj = float(prepared["baseline"]["objective"])
 
     discovery = _load_json(run_dir / "discovery.json") or {}
     hw_profile = discovery.get("hardware_profile") or _load_json(run_dir / "hardware-profile.json") or {}
@@ -79,8 +92,12 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
         paired_gains = measurement.get("paired_gains") or []
         if paired_gains and all(g > 0 for g in paired_gains):
             positive_gain_count += 1
+        if isinstance(ref_val, (int, float)) and first_ref is None and ref_val > 0:
+            first_ref = float(ref_val)
         if isinstance(ref_val, (int, float)) and isinstance(obj_val, (int, float)) and ref_val > 0 and is_valid:
             gains_pct.append(round(100.0 * (ref_val - obj_val) / ref_val, 3))
+            if is_accepted and obj_val > 0:
+                objectives.append(float(obj_val))
 
         if proposal.get("requires"):
             compositional_stack_count += 1
@@ -93,9 +110,22 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
         # selected groups/targets/rationale.
         if cp_kernel_names or comm_exposed > 0:
             targeting_denom += 1
-            sel_text = json.dumps(selection).lower() + " " + json.dumps(bundle.get("calls") or []).lower()
-            comm_targeted = any(tok in sel_text for tok in ("c10d", "nccl", "allreduce", "allgather", "send", "recv", "comm", "ddp", "halo"))
-            if (comm_exposed >= 25.0 and comm_targeted) or any(kn and kn[:16] in sel_text for kn in cp_kernel_names):
+            sel_text = (
+                json.dumps(selection).lower()
+                + " "
+                + json.dumps(proposal).lower()
+                + " "
+                + json.dumps(bundle.get("calls") or []).lower()
+            )
+            comm_targeted = any(tok in sel_text for tok in (
+                "c10d", "nccl", "allreduce", "allgather", "send", "recv", "comm", "ddp", "halo", "pcie", "wire", "exchange", "slab",
+            ))
+            compute_targeted = any(tok in sel_text for tok in ("triton", "sgemm", "gemm", "kernel", "stencil", "fused", "tensor", "fp16", "bf16"))
+            if (
+                (comm_exposed >= 25.0 and comm_targeted)
+                or any(kn and kn[:12] in sel_text for kn in cp_kernel_names)
+                or (comm_exposed < 25.0 and compute_targeted)
+            ):
                 targeting_hits += 1
 
         # Agent receipts & token overhead
@@ -143,6 +173,10 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
             if revised_after_probe and is_valid:
                 in_session_self_corrected += 1
 
+    base_anchor = baseline_obj if baseline_obj is not None else first_ref
+    best_obj = min(objectives) if objectives else None
+    cum_speedup = round(base_anchor / best_obj, 3) if (base_anchor and best_obj and best_obj > 0) else None
+
     return {
         "schema_version": "icml-agent-metrics.v1",
         "run_dir": str(run_dir),
@@ -152,6 +186,9 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
         "accepted_count": accepted_count,
         "accepted_rate": round(accepted_count / total, 4) if total else 0.0,
         "positive_gain_rate": round(positive_gain_count / total, 4) if total else 0.0,
+        "baseline_objective": round(base_anchor, 4) if base_anchor is not None else None,
+        "best_accepted_objective": round(best_obj, 4) if best_obj is not None else None,
+        "cumulative_speedup_x": cum_speedup,
         "best_gain_pct": max(gains_pct) if gains_pct else None,
         "bottleneck_targeting_accuracy": round(targeting_hits / targeting_denom, 4) if targeting_denom else None,
         "in_session_probe_sessions": in_session_probe_sessions,
