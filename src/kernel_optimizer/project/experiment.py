@@ -108,7 +108,7 @@ def resume_round(search, inflight, *, feedback=None, trial_options=None):
     if len(trials) == 1:
         return search.resume_trial(trials[0].name)
     sandboxes = sorted((p for p in (search.output/"sandboxes").glob("*")
-                        if p.name not in inflight["known_sandboxes"] and p.name.startswith(("candidate-", "selection-"))),
+                        if p.name not in inflight["known_sandboxes"] and p.name.startswith(("candidate-", "selection-", "optimizer-"))),
                        key=lambda p: p.stat().st_mtime)
     if not trials and sandboxes:
         return search.resume_generation(sandboxes[-1])

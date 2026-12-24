@@ -1,0 +1,53 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/m3_halo3d",
+  "entry": "sim.py",
+  "files": ["sim.py"],
+  "goal": "Minimize end-to-end step_ms of the 2-GPU 3D coupled reaction-diffusion solver while preserving external float32 output semantics and meeting the NRMSE quality threshold on both the primary and held-out initial conditions.",
+  "objective": {
+    "name": "step_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 2,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "channels": 32,
+    "z_local": 64,
+    "y_size": 256,
+    "x_size": 256,
+    "halo_width": 4,
+    "steps": 6,
+    "dt": 0.015,
+    "primary_case_id": 0,
+    "held_out_case_ids": [1, 2]
+  },
+  "quality": {
+    "mode": "task_metric",
+    "metric": "nrmse",
+    "max_error": 0.01,
+    "held_out_validation": true,
+    "strict_output_dtype": true
+  },
+  "devices": ["0", "1"],
+  "distributed_backend": "nccl",
+  "communication": "auto",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "include_host_pcie_calibration": true,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 2,
+  "repeats": 5,
+  "continuous_steps": 2,
+  "worker_timeout_s": 600.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Run with torch.no_grad() matching sim.py main().",
+    "Primary case uses primary_case_id; held_out_observations must evaluate held_out_case_ids=[1, 2] outside the timer."
+  ]
+}
