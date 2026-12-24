@@ -27,7 +27,10 @@ def _load_json(path: Path) -> Any:
 def summarize_run(run_dir: Path) -> dict[str, Any]:
     run_dir = Path(run_dir)
     trials_root = run_dir / "trials"
-    trial_dirs = sorted([p for p in trials_root.glob("*") if p.is_dir() and (p / "result.json").is_file()]) if trials_root.is_dir() else []
+    trial_dirs = sorted(
+        [p for p in trials_root.glob("*") if p.is_dir() and (p / "result.json").is_file()],
+        key=lambda p: (p / "result.json").stat().st_mtime,
+    ) if trials_root.is_dir() else []
 
     total = len(trial_dirs)
     valid_count = 0
@@ -53,13 +56,16 @@ def summarize_run(run_dir: Path) -> dict[str, Any]:
     prepared = _load_json(run_dir / "prepared.json") or {}
     baseline_obj: float | None = None
     if isinstance(prepared, dict):
-        b_metrics = (prepared.get("baseline") or {}).get("metrics") or {}
         req = _load_json(run_dir / "request.json") or {}
         obj_name = ((req.get("objective") or {}).get("name")) if isinstance(req, dict) else None
-        if obj_name and isinstance(b_metrics.get(obj_name), (int, float)):
-            baseline_obj = float(b_metrics[obj_name])
-        elif isinstance((prepared.get("baseline") or {}).get("objective"), (int, float)):
-            baseline_obj = float(prepared["baseline"]["objective"])
+        ranks_eval = (prepared.get("evaluation") or {}).get("ranks") or []
+        vals = []
+        for rk in ranks_eval:
+            m = (rk.get("result") or {}).get("metrics") or {}
+            if obj_name and isinstance(m.get(obj_name), (int, float)):
+                vals.append(float(m[obj_name]))
+        if vals:
+            baseline_obj = max(vals)
 
     discovery = _load_json(run_dir / "discovery.json") or {}
     hw_profile = discovery.get("hardware_profile") or _load_json(run_dir / "hardware-profile.json") or {}
