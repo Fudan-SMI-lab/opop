@@ -1,0 +1,50 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/m2_qwen_tp2",
+  "entry": "infer_tp2.py",
+  "files": ["infer_tp2.py"],
+  "goal": "Minimize end-to-end prefill_ms of the 2-GPU Tensor-Parallel (TP=2) BF16 Qwen3-4B prefill pass while preserving external BF16 final-token logits and exact greedy next-token predictions.",
+  "objective": {
+    "name": "prefill_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 2,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "mode": "prefill",
+    "weights_dir": "/home/ubuntu/models/Qwen3-4B",
+    "batch_size": 4,
+    "seq_len": 1024,
+    "max_seq": 2048,
+    "dtype": "bfloat16",
+    "seed": 2026
+  },
+  "quality": {
+    "mode": "task_metric",
+    "metric": "relative_l2",
+    "max_error": 0.01,
+    "strict_output_dtype": true
+  },
+  "devices": ["0", "1"],
+  "distributed_backend": "nccl",
+  "communication": "auto",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "include_host_pcie_calibration": true,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 2,
+  "repeats": 5,
+  "continuous_steps": 2,
+  "worker_timeout_s": 600.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Load pretrained Qwen3-4B TP=2 weights once in prepare() under torch.no_grad().",
+    "Observe both final-token BF16 logits and int64 greedy next_tok tensors on rank 0 (and verify identical cross-rank semantics)."
+  ]
+}
