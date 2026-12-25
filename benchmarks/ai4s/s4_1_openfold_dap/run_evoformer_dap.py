@@ -104,7 +104,17 @@ class EvoformerDAP2GPU(nn.Module):
 
 def build_model(device: torch.device | str = "cuda:0") -> EvoformerDAP2GPU:
     torch.manual_seed(2026)
-    return EvoformerDAP2GPU(num_blocks=2, c_m=128, c_z=64).to(device=device, dtype=torch.float32).eval()
+    model = EvoformerDAP2GPU(num_blocks=2, c_m=128, c_z=64).to(device=device, dtype=torch.float32)
+    # AlphaFold2/OpenFold initializes residual output projections (`init="final"`) to exact zeros
+    # for training step 0. Populate realistic non-zero trained-scale weights so inference executes
+    # non-trivial Evoformer MSA/Pair updates rather than a degenerate identity map.
+    with torch.no_grad():
+        for name, p in model.named_parameters():
+            if p.ndim >= 2 and float(p.abs().max().item()) == 0.0:
+                p.normal_(0.0, 0.02)
+            elif p.ndim == 1 and "bias" in name and float(p.abs().max().item()) == 0.0:
+                p.normal_(0.0, 0.005)
+    return model.eval()
 
 
 def make_inputs(
