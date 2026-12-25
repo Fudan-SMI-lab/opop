@@ -1,0 +1,41 @@
+# Table 2 Controlled 2x2 (S x P) Ablation — Arm D: Full Slack S + Resource Slopes P (S=1, P=1)
+agents:
+  default_model: zhipuai/glm-5.3
+
+opencode:
+  launch_cwd: "."
+  agent: build
+  request_timeout_s: null
+  idle_abort_frac: 0.0
+  memory_abort_frac: 0.92
+  server_env:
+    OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: "131072"
+
+usage:
+  mode: observe_only
+
+project_defaults:
+  optimization_mode: joint
+  decoupled_profiling: true
+  optimizer_evidence_access: true
+  optimizer_diagnostics: false
+  mechanism_ledger: false
+  evaluator_check: true
+  candidate_target_contract: true
+  execution_policy_contract: false
+  communication_evidence: structured
+  ablation_arm: D_slack_and_resource_slopes
+  optimizer_check_modes: ["quality"]
+  optimizer_check_no_timing: true
+  parent_probe_observations_path: parent_probe_observations.json
+  worker_timeout_s: 600.0
+  prompt_versions:
+    project-evaluator: v8
+    optimizer: v8_ablation_2x2
+    collection-planner: v8
+  profiling:
+    gpu_counters: auto
+    gpu_metrics_frequency: 10000
+    include_host_pcie_calibration: true
+    agent_plan: false
+    feedback_agent_plan: false

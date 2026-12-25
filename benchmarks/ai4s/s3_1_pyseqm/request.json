@@ -1,0 +1,48 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/ai4s/s3_1_pyseqm",
+  "entry": "run_pyseqm.py",
+  "files": ["run_pyseqm.py"],
+  "goal": "Minimize end-to-end scf_ms of the real open-source LANL PYSEQM PM3 self-consistent field (SCF) electronic structure solver over a batch of 64 molecules while preserving float64 total electronic energy accuracy within 1e-4 eV on primary and held-out molecular conformers.",
+  "objective": {
+    "name": "scf_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 2,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "method": "PM3",
+    "batch_size": 64,
+    "atoms_per_molecule": 9,
+    "scf_eps": 1e-6,
+    "primary_case_id": 0,
+    "held_out_case_ids": [1, 2]
+  },
+  "quality": {
+    "mode": "tensor_exact",
+    "atol": 1e-4,
+    "rtol": 1e-6,
+    "held_out_validation": true
+  },
+  "devices": ["0"],
+  "distributed_backend": null,
+  "communication": "off",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 1,
+  "repeats": 5,
+  "continuous_steps": 2,
+  "worker_timeout_s": 600.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Do NOT wrap run() in torch.no_grad() because PYSEQM Electronic_Structure internally runs autograd during force/SCF setup; match run_pyseqm.py main().",
+    "held_out_observations must evaluate held_out_case_ids=[1, 2] outside the timer."
+  ]
+}

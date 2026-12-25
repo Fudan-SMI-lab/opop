@@ -1,0 +1,51 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/ai4s/s1_1_fno3d",
+  "entry": "run_fno3d.py",
+  "files": ["run_fno3d.py"],
+  "goal": "Minimize end-to-end inference step_ms of the real open-source neuraloperator 3D FNO forward pass while preserving external float32 output semantics and meeting the relative L2 accuracy threshold on both the primary and held-out 3D flow fields.",
+  "objective": {
+    "name": "step_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 2,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "batch_size": 8,
+    "grid_size": 32,
+    "channels": 4,
+    "n_modes": [16, 16, 16],
+    "hidden_channels": 64,
+    "n_layers": 4,
+    "primary_case_id": 0,
+    "held_out_case_ids": [1, 2]
+  },
+  "quality": {
+    "mode": "task_metric",
+    "metric": "relative_l2",
+    "max_error": 0.01,
+    "held_out_validation": true,
+    "strict_output_dtype": true
+  },
+  "devices": ["0"],
+  "distributed_backend": null,
+  "communication": "off",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 2,
+  "repeats": 5,
+  "continuous_steps": 2,
+  "worker_timeout_s": 600.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Run with torch.no_grad() matching run_fno3d.py main().",
+    "held_out_observations must evaluate held_out_case_ids=[1, 2] outside the timer."
+  ]
+}

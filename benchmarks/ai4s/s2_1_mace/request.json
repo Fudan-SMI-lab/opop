@@ -1,0 +1,50 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/ai4s/s2_1_mace",
+  "entry": "run_mace.py",
+  "files": ["run_mace.py"],
+  "goal": "Minimize end-to-end step_ms of the real open-source mace-torch equivariant atomic energy and force (F = -dE/dr) evaluation while preserving external float32 energy and force semantics within strict relative L2 tolerance on both primary and held-out atomic configurations.",
+  "objective": {
+    "name": "step_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 2,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "n_atoms": 512,
+    "box_len": 12.5,
+    "cutoff": 4.2,
+    "hidden_irreps": "64x0e + 64x1o",
+    "correlation": 3,
+    "primary_case_id": 0,
+    "held_out_case_ids": [1, 2]
+  },
+  "quality": {
+    "mode": "task_metric",
+    "metric": "relative_l2",
+    "max_error": 0.005,
+    "held_out_validation": true,
+    "strict_output_dtype": true
+  },
+  "devices": ["0"],
+  "distributed_backend": null,
+  "communication": "off",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 2,
+  "repeats": 5,
+  "continuous_steps": 2,
+  "worker_timeout_s": 600.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Do NOT wrap run() in torch.no_grad() because forces require autograd F = -dE/dr inside MaceForceRunner.forward().",
+    "Observe both energy and forces tensors; held_out_observations must evaluate held_out_case_ids=[1, 2] outside the timer."
+  ]
+}

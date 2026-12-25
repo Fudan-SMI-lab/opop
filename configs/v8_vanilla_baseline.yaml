@@ -1,0 +1,37 @@
+# Fair Vanilla Agent Baseline (same GLM-5.3-max, same OpenCode V1, same quality &
+# paired AB/BA acceptance, same round budget, WITHOUT KernelCompass v8 system pillars:
+# no Pass-2 7-dim Slack Matrix, no 10kHz PMU/NCU, no in-session diagnostics,
+# no 4-axis resource-substitution prompt, no cross-round mechanism ledger).
+agents:
+  default_model: zhipuai/glm-5.3
+
+opencode:
+  launch_cwd: "."
+  agent: build
+  request_timeout_s: null
+  idle_abort_frac: 0.0
+  memory_abort_frac: 0.92
+  server_env:
+    OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: "131072"
+
+usage:
+  mode: observe_only
+
+project_defaults:
+  optimization_mode: joint
+  decoupled_profiling: false
+  optimizer_evidence_access: true
+  optimizer_diagnostics: false
+  mechanism_ledger: false
+  evaluator_check: true
+  candidate_target_contract: true
+  execution_policy_contract: false
+  communication_evidence: raw
+  worker_timeout_s: 600.0
+  prompt_versions:
+    project-evaluator: v8
+    optimizer: v7_joint
+  profiling:
+    gpu_counters: false
+    agent_plan: false
+    feedback_agent_plan: false

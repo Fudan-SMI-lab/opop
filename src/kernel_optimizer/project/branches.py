@@ -67,6 +67,9 @@ def fork_run(source_output, output, *, revision_id=None):
     discovery = source_output / "discovery.json"
     if discovery.exists() and json.loads(discovery.read_text())["revision"] == parent.id:
         shutil.copyfile(discovery, output / "discovery.json")
+        hp = source_output / "hardware-profile.json"
+        if hp.exists():
+            shutil.copyfile(hp, output / "hardware-profile.json")
     store.append("PROJECT_BRANCH_CREATED", {"source_output": str(source_output), "revision": parent.id,
         "source_current_unchanged": revisions.current().id, "reference_revision": prepared["revision"],
         "publication": "isolated experiment; compare against the original source before promotion"})
