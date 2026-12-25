@@ -1,0 +1,1773 @@
+{
+  "schema_version": "kernelcompass-v8-icml2027-results.v1",
+  "hardware": "2x NVIDIA RTX 4090 (24 GiB HBM each, PCIe Gen4, P2P=false, Host DDR 128 GiB, Nsys 2024.6.2 10kHz GPU_METRICS + NCU 2025.1.0)",
+  "base_llm": "GLM-5.3-max (zhipuai/glm-5.3 via OpenCode V1 1.19.2)",
+  "main_campaigns": {
+    "M3_halo3d_2gpu": {
+      "metrics": {
+        "schema_version": "icml-agent-metrics.v1",
+        "run_dir": "/home/ubuntu/kc-runs/m3_halo3d_v8",
+        "total_trials": 3,
+        "valid_candidate_count": 3,
+        "valid_candidate_rate": 1.0,
+        "accepted_count": 3,
+        "accepted_rate": 1.0,
+        "positive_gain_rate": 1.0,
+        "baseline_objective": 137.6679,
+        "best_accepted_objective": 1.8516,
+        "cumulative_speedup_x": 74.35,
+        "best_gain_pct": 89.515,
+        "bottleneck_targeting_accuracy": 1.0,
+        "in_session_probe_sessions": 3,
+        "in_session_self_corrected_count": 2,
+        "in_session_self_correction_rate": 0.6667,
+        "hypothesis_portfolio_usage_rate": 1.0,
+        "compositional_stacking_count": 0,
+        "resource_axes_distribution": {
+          "A_eliminate_compress": 3,
+          "B_tier_device_shift": 3,
+          "D_amortize_overhead": 3,
+          "C_temporal_overlap": 1
+        },
+        "agent_overhead": {
+          "total_generations": 3,
+          "total_contract_repairs": 0,
+          "optimizer_check_probes": 22,
+          "optimizer_diagnostics_probes": 3,
+          "tokens": {
+            "input": 908941,
+            "output": 133120,
+            "reasoning": 452985,
+            "cache_read": 53783296,
+            "cache_write": 0
+          },
+          "reported_cost": 19.608,
+          "generations_per_accepted": 1.0
+        }
+      },
+      "trials": [
+        {
+          "trial": "joint-a0f7944cee",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 166.545385,
+          "objective_ms": 17.461712499999997,
+          "paired_gains_ms": [
+            140.273605,
+            157.89373999999998
+          ],
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "D_amortize_overhead"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "Exchanging each rank's full 16-row Z-slab once per run in fp16 with 2x2 spatial subsampling (16 MiB/dir, ~4.6 ms measured wire) and evolving both slabs locally with the source's crossed ghost semantics ([peer_low, mine, peer_high], validated bit-exact against the frozen reference) using a fused cuBLAS-mix + Triton-stencil pipeline (~11 ms) plus assembly/extraction (~1.5 ms) holds NRMSE at 1.9e-4 primary and 1.9-2.0e-4 on both held-out cases (gate 1e-2) and cuts step_ms from 137.6 ms to ~17 ms (measured paired AB/BA gains 111.5/143.9 ms vs noise bounds 1.8/3.3 ms), communication restructured inside the timed boundary, not removed from it.",
+          "optimizer_checks": 11,
+          "optimizer_diagnostics": [
+            "nsys_waveform"
+          ],
+          "reported_cost": 6.81965526718
+        },
+        {
+          "trial": "joint-48f6c802a4",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 17.8087085,
+          "objective_ms": 7.4043195,
+          "paired_gains_ms": [
+            10.105258,
+            10.703520000000001
+          ],
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "D_amortize_overhead"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "Exchanging each rank's initial slab once per run at stride-8 subsample + fp16 (1.05 MiB per direction, ~0.45 ms wire on the calibrated ~3 GB/s transport) and evolving only the own slab at full resolution (the committed bundle's proven fused Triton stencil kernel plus one cuBLAS fp32 SGEMM per step, ghost rows refreshed from a coarse (Y/8, X/8) fp32 peer replica evolved by a second fused Triton kernel with in-register channel mixing) holds NRMSE ~1e-3 on the primary and both held-out cases (gate 1e-2, measured 0.98-1.01e-3 with the coarse_factor=8 default) and cuts step_ms from ~17.5 ms to ~7.6 ms (measured 7.59-7.61 on both ranks).",
+          "optimizer_checks": 7,
+          "optimizer_diagnostics": [
+            "nsys_waveform",
+            "ncu_kernel"
+          ],
+          "reported_cost": 8.053316749
+        },
+        {
+          "trial": "joint-7c7016c0ca",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 7.401832,
+          "objective_ms": 1.8516275,
+          "paired_gains_ms": [
+            5.516462,
+            5.583947
+          ],
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "Evolving the own slab on a (128,128) grid (own_factor 2, z full-resolution) with ghost bands decoded from a (16,16) fp16 peer replica (peer_factor 16, 0.26 MiB per direction) and reconstructing the output with periodic corner-aligned bilinear interpolation holds NRMSE at 1.7e-3 on both ranks versus the 1e-2 gate (measured at the leased quality endpoint; downscaled CPU emulation of the exact algorithm reproduces the same class on the held-out cases and validates the crossed ghost semantics bit-tightly at 1.2e-6 with an exact exchange), and cuts step_ms from the parent's ~7.4-8.3 ms to ~1.85 ms (measured 1.76-1.97 on both ranks, median ~1.85): per-step stencil traffic drops from ~536 MiB to ~117 MiB, the SGEMM from ~268 MiB to ~67 MiB per step, the ghost-band assembly from ~4 aten kernels + ~34 MiB intermediates to one Triton kernel writing 16.8 MiB, and kernel launches from ~57 to ~26.",
+          "optimizer_checks": 4,
+          "optimizer_diagnostics": [],
+          "reported_cost": 4.73498130252
+        }
+      ]
+    },
+    "M1_ddp_minigpt12l_2gpu": {
+      "metrics": {
+        "schema_version": "icml-agent-metrics.v1",
+        "run_dir": "/home/ubuntu/kc-runs/m1_ddp_gpt2_v8",
+        "total_trials": 3,
+        "valid_candidate_count": 3,
+        "valid_candidate_rate": 1.0,
+        "accepted_count": 2,
+        "accepted_rate": 0.6667,
+        "positive_gain_rate": 0.6667,
+        "baseline_objective": 102.5305,
+        "best_accepted_objective": 33.8858,
+        "cumulative_speedup_x": 3.026,
+        "best_gain_pct": 53.189,
+        "bottleneck_targeting_accuracy": 1.0,
+        "in_session_probe_sessions": 3,
+        "in_session_self_corrected_count": 3,
+        "in_session_self_correction_rate": 1.0,
+        "hypothesis_portfolio_usage_rate": 1.0,
+        "compositional_stacking_count": 0,
+        "resource_axes_distribution": {
+          "B_tier_device_shift": 3,
+          "C_temporal_overlap": 3,
+          "D_amortize_overhead": 3,
+          "A_eliminate_compress": 2
+        },
+        "agent_overhead": {
+          "total_generations": 3,
+          "total_contract_repairs": 0,
+          "optimizer_check_probes": 45,
+          "optimizer_diagnostics_probes": 5,
+          "tokens": {
+            "input": 1276806,
+            "output": 177368,
+            "reasoning": 661021,
+            "cache_read": 114340480,
+            "cache_write": 0
+          },
+          "reported_cost": 39.1968,
+          "generations_per_accepted": 1.5
+        }
+      },
+      "trials": [
+        {
+          "trial": "joint-8272a4e8d8",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 103.1710645,
+          "objective_ms": 48.295333,
+          "paired_gains_ms": [
+            61.966030999999994,
+            47.785432
+          ],
+          "resource_axes": [
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "Replacing the NCCL ring-LL transport of these 8 collective calls with a direct two-rank exchange over a cudaHostRegister-pinned cross-process shared-memory segment (D2H DMA of the local bucket into the rank's parity slot, seq-flag handshake, H2D DMA of the peer slot into a GPU staging buffer, in-stream bf16 add_ with fp32 opmath into the bucket, future completed with the bucket tensors once visible) cuts the per-byte exchange rate from ~1.7-2.1 GB/s to the calibrated ~13.5 GB/s pinned D2H/D2H rate. The 187 MiB/rank gradient volume is unchanged, so communication execution falls from ~94 ms to ~28 ms of pipelined DMA plus handshake latency, overlapped with the ~15-20 ms residual backward compute; projected train_step_ms ~102.5 -> ~35-50 ms while loss, gradients and updated parameters stay within 1 bf16 ULP of the NCCL reference (fp32-accumulated commutative sum, round-to-nearest-even) and bit-identical across ranks.",
+          "optimizer_checks": 14,
+          "optimizer_diagnostics": [
+            "nsys_waveform",
+            "nsys_waveform"
+          ],
+          "reported_cost": 11.90669126542
+        },
+        {
+          "trial": "joint-d79f94ca7d",
+          "valid": true,
+          "accepted": false,
+          "reasons": [
+            "paired_gain_not_above_noise"
+          ],
+          "reference_ms": 47.9650495,
+          "objective_ms": 42.492177,
+          "paired_gains_ms": [
+            -0.5035480000000021,
+            11.449292999999997
+          ],
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "Replace the whole timed train_step at the project.invoke boundary with a lean orchestration that (1) keeps the source step structure but intercepts c10d::allreduce_ only around loss.backward(), removing the parent's ~1575-op global dispatch-mode probe from the forward and optimizer phases; (2) serves the reducer's 8 bucket collectives from an owned pinned-SHM two-rank SUM engine whose per-bucket dynamic amax-scaled int8 codec halves both D2H and H2D bytes from 187 MiB to 94 MiB per rank per direction, publishing a DMA-ordered meta flag per ring slot, handshaking on peer flags, H2D-ing the peer's bytes and reconstructing each bucket on both ranks as round(q0*alpha0)+round(q1*alpha1) from identical quantized bytes, which is bit-identical across ranks and within ~0.0013 absolute of the NCCL reference against the atol=rtol=0.01 gate, with a permanent raw-bf16 lossless latch above amax 1.0; (3) settles bucket futures pipelined on the engine's own thread (each collective hook completes the previous bucket's future after its in-place update retired; the invocation's last bucket, its count latched on the untimed first invocation, settles synchronously) so the reducer never observes worker-thread future completion; and (4) executes the AdamW update as one torch._fused_adamw_ multi-tensor kernel over the frozen optimizer's live state with a permanent eager fallback. Measured paired AB/BA on the frozen parent in this session: parent 49.31 ms vs candidate 40.56 ms, paired gains 9.69/7.80 ms against MAD noise bounds 4.78/2.40 ms with every endpoint clean.",
+          "optimizer_checks": 15,
+          "optimizer_diagnostics": [
+            "candidate_diagnostics"
+          ],
+          "reported_cost": 15.68527266904
+        },
+        {
+          "trial": "joint-54accbf5b0",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 45.788681,
+          "objective_ms": 33.885797499999995,
+          "paired_gains_ms": [
+            11.452086999999999,
+            12.353680000000004
+          ],
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "portfolio_count": 4,
+          "hypothesis": "Executing the timed step as a hand-assembled eager forward/backward (no autograd engine, no DDP reducer, no global TorchDispatchMode) drops the host dispatch chain from ~35 ms to ~7-8 ms so the ~16 ms of GPU compute paces the step; a twelve-chunk amax-scaled int8 pinned-SHM exchange (187 -> 94 MiB per rank per direction, ~8.6 ms of pinned-rate DMA on the otherwise-idle copy engines, bit-identical reconstruction on both ranks) streams after a host-observed backward completion, with per-chunk torch._fused_adamw_ overlapping the exchange tail. Measured exploratory paired AB/BA on the frozen parent in this session: parent 46.51/53.14 ms, candidate 31.80/31.54 ms, paired gains 14.71/21.60 ms against MAD noise bounds 0.87/12.42 ms, every endpoint clean, quality valid (max_abs_error <= 0.0023 against the atol=rtol=0.01 gate, gradients bit-identical across ranks). Falsifiable: if the host chain rather than the exchange had dominated, removing the engine traversal would not have moved the step ~15 ms below the parent's fastest arm; any regression would surface as a paired-gain collapse below the noise bounds or a loud quality failure.",
+          "optimizer_checks": 16,
+          "optimizer_diagnostics": [
+            "candidate_diagnostics",
+            "candidate_diagnostics"
+          ],
+          "reported_cost": 11.60484703404
+        }
+      ]
+    },
+    "M2_qwen3_4b_tp2_prefill": {
+      "metrics": {
+        "schema_version": "icml-agent-metrics.v1",
+        "run_dir": "/home/ubuntu/kc-runs/m2_qwen3_prefill_v8",
+        "total_trials": 2,
+        "valid_candidate_count": 2,
+        "valid_candidate_rate": 1.0,
+        "accepted_count": 2,
+        "accepted_rate": 1.0,
+        "positive_gain_rate": 1.0,
+        "baseline_objective": 818.8689,
+        "best_accepted_objective": 106.6235,
+        "cumulative_speedup_x": 7.68,
+        "best_gain_pct": 85.332,
+        "bottleneck_targeting_accuracy": 1.0,
+        "in_session_probe_sessions": 2,
+        "in_session_self_corrected_count": 1,
+        "in_session_self_correction_rate": 0.5,
+        "hypothesis_portfolio_usage_rate": 1.0,
+        "compositional_stacking_count": 0,
+        "resource_axes_distribution": {
+          "B_tier_device_shift": 2,
+          "A_eliminate_compress": 2,
+          "D_amortize_overhead": 1
+        },
+        "agent_overhead": {
+          "total_generations": 2,
+          "total_contract_repairs": 0,
+          "optimizer_check_probes": 20,
+          "optimizer_diagnostics_probes": 0,
+          "tokens": {
+            "input": 600270,
+            "output": 80107,
+            "reasoning": 338449,
+            "cache_read": 38928640,
+            "cache_write": 0
+          },
+          "reported_cost": 14.0998,
+          "generations_per_accepted": 1.0
+        }
+      },
+      "trials": [
+        {
+          "trial": "joint-6450da346d",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 830.56679,
+          "objective_ms": 121.824523,
+          "paired_gains_ms": [
+            691.90044,
+            725.5840939999999
+          ],
+          "resource_axes": [
+            "B_tier_device_shift",
+            "A_eliminate_compress"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "The 7-dim resource slack matrix names the interconnect as the only saturated resource: 83.78% of the 825 ms clean wall is 72 NCCL RING/SIMPLE 20 MiB bf16 allreduces over a P2P-less PCIe SHM transport (total t_exec 689.47 ms, t_wait only 2.18 ms, PCIe mean 8%/p90 13-26% so the wire itself is far from saturated and the cost is the SHM transport protocol), while tensor compute (5.3%), SM (17.9%), HBM bandwidth (4.4%), HBM capacity (18.7 GiB free), copy engines and host CPU (3.1%) are all in deep surplus. Replicating the invariant BF16 weights per rank in free HBM as a full (world_size=1 semantics) model and partitioning the frozen batch's independent sequences across the two ranks eliminates the entire per-block allreduce chain at unchanged per-rank GEMM FLOPs (TP: full batch x half weights == DP: half batch x full weights), exchanging only ~20 KiB of final-token hidden states per run. Expected wall: the clean compute floor of ~131 ms plus a small allgather and head cost, i.e. ~140-160 ms versus the 818.8 ms baseline.",
+          "optimizer_checks": 2,
+          "optimizer_diagnostics": [],
+          "reported_cost": 2.4417626743
+        },
+        {
+          "trial": "joint-6c4b8d4c77",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 121.6256795,
+          "objective_ms": 106.623547,
+          "paired_gains_ms": [
+            15.021132000000009,
+            14.98313300000001
+          ],
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead",
+            "B_tier_device_shift"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "The 7-dim slack matrix after the parent commit names 2_simt_sm as the only saturated resource (sm_active 94.4-94.9%, tensor pipes only 36.7%) while HBM bandwidth, capacity, interconnect, copy engines and host DDR/CPU are all surplus. The parent's zero-hook kernel trace shows 89.7 ms of GEMMs (at ~158-167 TFLOPS bf16, near the hardware tensor ceiling for these shapes), 5.1 ms flash attention, 0.9 ms head GEMM, 2.0 ms NCCL allgather (0.007 ms exec + rank-arrival skew) and 24.1 ms of elementwise overhead spread over ~1,450 launches: per layer, two 10.5 MiB residual adds, two ~9-kernel RMSNorm chains that materialize fp32 copies (~68 us each), a ~143 us q_norm chain + 45 us k_norm chain, a ~116 us RoPE chain (cat of the rotated halves, cos/sin casts, two bf16 muls and an add), a 54 us SiLU plus 114 us mul. Fusing these into three Triton kernels (add+RMSNorm; per-head q/k RMSNorm + interleaved-half RoPE + [B,T,H,D]->[B,H,T,D] transform; in-place SiLU*up) that replicate the source's op-level numerics — every intermediate bf16 rounding point via an integer RNE helper the compiler cannot fold, aten's exact warp-level reduction order for the RMSNorm statistics, aten's x/(1+exp(-x)) SiLU with libdevice expf — collapses 24.1 ms -> ~9 ms and 2,247 -> ~440 launches while keeping every GEMM, the flash kernel, the allgather and the head identical to the parent fast path. Measured on the leased workers in this session: prefill_ms 106.64 vs parent 121.78 (paired AB/BA gains 14.94/15.34 ms against noise bounds 0.08/0.35 ms), relative_l2 0.00685 vs the 0.01 gate with the int64 greedy next_tok exactly matching; the RoPE, q/k-norm and SiLU kernels are bit-exact vs the source ops and a residual ~10-16 single-ulp flips per hidden-norm site (of 5.2M elements) keep the margin at 32% under the gate.",
+          "optimizer_checks": 18,
+          "optimizer_diagnostics": [],
+          "reported_cost": 11.65798922586
+        }
+      ]
+    },
+    "M2_qwen3_4b_tp2_decode": {
+      "metrics": {
+        "schema_version": "icml-agent-metrics.v1",
+        "run_dir": "/home/ubuntu/kc-runs/m2_qwen3_decode_v8",
+        "total_trials": 2,
+        "valid_candidate_count": 2,
+        "valid_candidate_rate": 1.0,
+        "accepted_count": 2,
+        "accepted_rate": 1.0,
+        "positive_gain_rate": 1.0,
+        "baseline_objective": 1577.4358,
+        "best_accepted_objective": 211.4255,
+        "cumulative_speedup_x": 7.461,
+        "best_gain_pct": 81.425,
+        "bottleneck_targeting_accuracy": 1.0,
+        "in_session_probe_sessions": 2,
+        "in_session_self_corrected_count": 1,
+        "in_session_self_correction_rate": 0.5,
+        "hypothesis_portfolio_usage_rate": 1.0,
+        "compositional_stacking_count": 0,
+        "resource_axes_distribution": {
+          "D_amortize_overhead": 2,
+          "C_temporal_overlap": 1,
+          "A_eliminate_compress": 1
+        },
+        "agent_overhead": {
+          "total_generations": 2,
+          "total_contract_repairs": 0,
+          "optimizer_check_probes": 12,
+          "optimizer_diagnostics_probes": 0,
+          "tokens": {
+            "input": 539648,
+            "output": 58738,
+            "reasoning": 234705,
+            "cache_read": 30314496,
+            "cache_write": 0
+          },
+          "reported_cost": 10.9301,
+          "generations_per_accepted": 1.0
+        }
+      },
+      "trials": [
+        {
+          "trial": "joint-978e746e14",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 1453.0730915,
+          "objective_ms": 269.9154485,
+          "paired_gains_ms": [
+            1044.81585,
+            1321.499436
+          ],
+          "resource_axes": [
+            "D_amortize_overhead",
+            "C_temporal_overlap"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "Capturing the verbatim source decode loop (2 eager warmups on a private side stream, then one monolithic CUDA Graph containing all ~60k kernels and all 2,304 NCCL all_reduce(SUM) ops in source order) and replaying it per invocation reproduces bitwise-identical logits and greedy token ids (same kernels, same order, same static KV slices, idempotent decode region) while removing ~1.2s of launch-gap and rank-skew wait: expected decode_ms drops from ~1577ms toward the compute+wire floor of ~280-350ms (~4-5x), with one-time untimed capture cost during the first quality-phase invocation and <0.3GiB graph/pool footprint against 18.7GiB free HBM.",
+          "optimizer_checks": 2,
+          "optimizer_diagnostics": [],
+          "reported_cost": 2.50241943462
+        },
+        {
+          "trial": "joint-bf82727874",
+          "valid": true,
+          "accepted": true,
+          "reasons": [],
+          "reference_ms": 270.072097,
+          "objective_ms": 211.42552899999998,
+          "paired_gains_ms": [
+            58.52966799999999,
+            58.76346799999999
+          ],
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "portfolio_count": 3,
+          "hypothesis": "Re-implementing the decode loop with fused Triton kernels per layer - residual-add+fp32-squares, q/k squares, one per-head q/k-norm-epilogue+rope+KV-write kernel, fused silu-mul - while running every RMSNorm reduction through torch's own mean kernel over bit-identical fp32 squares and keeping every cuBLAS gemv, the SDPA call, embeddings/argmax/cat and all 2,304 all_reduce(SUM) collectives bit-identical, then capturing the whole 32-step loop into one CUDA Graph exactly like the parent mechanism, cuts the per-step kernel count from ~1,890 to ~800 and the non-gemm/non-NCCL wall from ~98 ms to ~30 ms. VERIFIED on the leased workers: the fused path is bit-identical to the eager source (greedy ids exact, final-step logits rel_l2 = 0.0), the paired AB/BA check measures decode_ms 211.4 vs the parent's 270.0 (paired gains 58.5/58.6 ms against 0.12-0.37 ms noise bounds), and a runtime self-verification during the untimed first invocation (fused vs eager source on the live inputs, exact ids and rel_l2 <= 5e-3, rank-consensus) guarantees the frozen quality gate in every outcome by falling back to capturing the bit-exact eager reference otherwise.",
+          "optimizer_checks": 10,
+          "optimizer_diagnostics": [],
+          "reported_cost": 8.42770420448
+        }
+      ]
+    }
+  },
+  "ablations": {
+    "A1_multi_gpu_feedback_m3": {
+      "summary": {
+        "schema_version": "icml-a1-ablation.v1",
+        "output_root": "/home/ubuntu/kc-runs/a1_ablation_m3",
+        "arms": {
+          "raw": {
+            "replicates_completed": 3,
+            "valid_candidate_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "accepted_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "positive_gain_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "cumulative_speedup_x": {
+              "n": 3,
+              "mean": 1.5517,
+              "std": 1.15,
+              "values": [
+                0.974,
+                0.805,
+                2.876
+              ]
+            },
+            "best_gain_pct": {
+              "n": 3,
+              "mean": 38.383,
+              "std": 33.5179,
+              "values": [
+                29.529,
+                10.181,
+                75.439
+              ]
+            },
+            "bottleneck_targeting_accuracy": {
+              "n": 0,
+              "mean": null,
+              "std": null,
+              "values": []
+            },
+            "in_session_self_correction_rate": {
+              "n": 3,
+              "mean": 0.6667,
+              "std": 0.5774,
+              "values": [
+                0.0,
+                1.0,
+                1.0
+              ]
+            },
+            "reported_cost": {
+              "n": 3,
+              "mean": 8.9811,
+              "std": 4.8985,
+              "values": [
+                4.6071,
+                14.274,
+                8.0621
+              ]
+            },
+            "per_replicate": [
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/raw_rep1",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 141.283,
+                "cumulative_speedup_x": 0.974,
+                "best_gain_pct": 29.529,
+                "bottleneck_targeting_accuracy": null,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 0,
+                "in_session_self_correction_rate": 0.0,
+                "hypothesis_portfolio_usage_rate": 0.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "C_temporal_overlap": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 1,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 282846,
+                    "output": 24671,
+                    "reasoning": 126546,
+                    "cache_read": 12170752,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 4.6071,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/raw_rep2",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 171.0493,
+                "cumulative_speedup_x": 0.805,
+                "best_gain_pct": 10.181,
+                "bottleneck_targeting_accuracy": null,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 0.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {},
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 8,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 475834,
+                    "output": 66553,
+                    "reasoning": 276106,
+                    "cache_read": 41072128,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 14.274,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/raw_rep3",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 47.8675,
+                "cumulative_speedup_x": 2.876,
+                "best_gain_pct": 75.439,
+                "bottleneck_targeting_accuracy": null,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "C_temporal_overlap": 1,
+                  "D_amortize_overhead": 1,
+                  "A_eliminate_compress": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 7,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 342281,
+                    "output": 46041,
+                    "reasoning": 172749,
+                    "cache_read": 22550272,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 8.0621,
+                  "generations_per_accepted": 1.0
+                }
+              }
+            ]
+          },
+          "v7_perturbed": {
+            "replicates_completed": 3,
+            "valid_candidate_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "accepted_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "positive_gain_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "cumulative_speedup_x": {
+              "n": 3,
+              "mean": 1.6557,
+              "std": 0.9553,
+              "values": [
+                1.969,
+                0.583,
+                2.415
+              ]
+            },
+            "best_gain_pct": {
+              "n": 3,
+              "mean": 50.646,
+              "std": 31.1633,
+              "values": [
+                63.891,
+                15.048,
+                72.999
+              ]
+            },
+            "bottleneck_targeting_accuracy": {
+              "n": 0,
+              "mean": null,
+              "std": null,
+              "values": []
+            },
+            "in_session_self_correction_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "reported_cost": {
+              "n": 3,
+              "mean": 6.3837,
+              "std": 1.0457,
+              "values": [
+                6.701,
+                5.2161,
+                7.2339
+              ]
+            },
+            "per_replicate": [
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/v7_perturbed_rep1",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 69.9344,
+                "cumulative_speedup_x": 1.969,
+                "best_gain_pct": 63.891,
+                "bottleneck_targeting_accuracy": null,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 0.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "B_tier_device_shift": 1,
+                  "C_temporal_overlap": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 3,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 312845,
+                    "output": 43311,
+                    "reasoning": 130428,
+                    "cache_read": 18743296,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 6.701,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/v7_perturbed_rep2",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 236.021,
+                "cumulative_speedup_x": 0.583,
+                "best_gain_pct": 15.048,
+                "bottleneck_targeting_accuracy": null,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 2,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 408635,
+                    "output": 42738,
+                    "reasoning": 126561,
+                    "cache_read": 13452672,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 5.2161,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/v7_perturbed_rep3",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 57.0136,
+                "cumulative_speedup_x": 2.415,
+                "best_gain_pct": 72.999,
+                "bottleneck_targeting_accuracy": null,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 0.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "B_tier_device_shift": 1,
+                  "C_temporal_overlap": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 3,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 286958,
+                    "output": 48543,
+                    "reasoning": 140122,
+                    "cache_read": 20421376,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 7.2339,
+                  "generations_per_accepted": 1.0
+                }
+              }
+            ]
+          },
+          "v8_clean_pmu": {
+            "replicates_completed": 3,
+            "valid_candidate_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "accepted_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "positive_gain_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "cumulative_speedup_x": {
+              "n": 3,
+              "mean": 6.5247,
+              "std": 3.0365,
+              "values": [
+                3.721,
+                6.103,
+                9.75
+              ]
+            },
+            "best_gain_pct": {
+              "n": 3,
+              "mean": 87.3993,
+              "std": 5.9263,
+              "values": [
+                80.894,
+                88.813,
+                92.491
+              ]
+            },
+            "bottleneck_targeting_accuracy": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "in_session_self_correction_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "reported_cost": {
+              "n": 3,
+              "mean": 6.4711,
+              "std": 1.8037,
+              "values": [
+                4.4621,
+                7.9514,
+                6.9998
+              ]
+            },
+            "per_replicate": [
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/v8_clean_pmu_rep1",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 37.0021,
+                "cumulative_speedup_x": 3.721,
+                "best_gain_pct": 80.894,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "B_tier_device_shift": 1,
+                  "C_temporal_overlap": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 6,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 244204,
+                    "output": 34612,
+                    "reasoning": 102037,
+                    "cache_read": 12044032,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 4.4621,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/v8_clean_pmu_rep2",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 22.5582,
+                "cumulative_speedup_x": 6.103,
+                "best_gain_pct": 88.813,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "B_tier_device_shift": 1,
+                  "C_temporal_overlap": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 9,
+                  "optimizer_diagnostics_probes": 2,
+                  "tokens": {
+                    "input": 482211,
+                    "output": 64078,
+                    "reasoning": 177310,
+                    "cache_read": 21303872,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 7.9514,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a1_ablation_m3/v8_clean_pmu_rep3",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 137.6679,
+                "best_accepted_objective": 14.1202,
+                "cumulative_speedup_x": 9.75,
+                "best_gain_pct": 92.491,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "B_tier_device_shift": 1,
+                  "C_temporal_overlap": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 8,
+                  "optimizer_diagnostics_probes": 1,
+                  "tokens": {
+                    "input": 355386,
+                    "output": 55339,
+                    "reasoning": 190162,
+                    "cache_read": 18568448,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 6.9998,
+                  "generations_per_accepted": 1.0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "trial_details": {
+        "raw_rep1": [
+          {
+            "trial": "joint-f386e5fe87",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 200.483859,
+            "objective_ms": 141.282959,
+            "paired_gains_ms": [
+              58.569536,
+              59.83226399999998
+            ],
+            "resource_axes": [
+              "C_temporal_overlap"
+            ],
+            "portfolio_count": 0,
+            "hypothesis": "Replacing the halo_exchange and stencil_compute module forwards with a coordinated pipelined region protocol reduces step_ms below the 137.6/137.7 ms parent by hiding the ghost-independent ~4.7-4.9 ms per-step stencil work inside the ~16-17 ms per-step exchange window and shrinking the post-exchange serial tail from the parent's full ~6.3 ms compute chain to the boundary-only ~1.3 ms (two 12-plane cats, two 4-output depthwise Z convs, two alpha-adds) plus ~0.14 ms slab staging; projected total ~105-112 ms (~18-25%). These per-kernel costs are inferred from profiled inclusive diagnostics, not clean measurements. Falsifiable predictions: (a) the paired AB/BA comparison shows the candidate below the parent beyond the 2x-noise bound; (b) a post-run nsys trace would show the elementwise/conv compute kernels concurrent with ncclDevKernel_SendRecv instead of strictly after it; (c) if the ghost-free kernels do not actually co-schedule with the NCCL kernel, or the deferred wait changes c10d event ordering, the candidate regresses toward ~parent-6 ms and is rejected; (d) NRMSE on primary and both held-out cases stays ~1e-7 (CPU fp32 replication measured 1.038e-07), far inside the 0.01 gate.",
+            "optimizer_checks": 1,
+            "optimizer_diagnostics": [],
+            "reported_cost": 4.60709499946
+          }
+        ],
+        "raw_rep2": [
+          {
+            "trial": "joint-c4e553465c",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 190.4378505,
+            "objective_ms": 171.04928,
+            "paired_gains_ms": [
+              20.855531000000013,
+              17.921609999999987
+            ],
+            "resource_axes": null,
+            "portfolio_count": 0,
+            "hypothesis": "If the fused rhs+Euler kernel preserves the reference numerics while collapsing the ~4.3 ms/step elementwise chain into one bandwidth-bound kernel (~0.74 ms/step measured with event instrumentation), step_ms should fall by roughly 3.5-4 ms per step, about 21-24 ms total (~15-17%) against the parent's 137.62 ms reference on a fresh lease, with the transport (the dominant, thermally sensitive term) unchanged. Measured support: leased quality checks pass at NRMSE 1.3e-08 on the primary and both held-out cases on both ranks with the replacement site covered and no fallbacks; CPU reproduction of the exact rewritten computation matches the frozen reference tensors at NRMSE ~6e-06; the exploratory paired check under this session's thermally degraded conditions measured the parent at 190.06 ms median and the candidate at 179.96 ms (pair gains +24.25 and -4.04 against noise bounds 7.13 and 2.72), so the like-for-like direction is favorable but was not consistently above noise while hot. Falsifiers: the final fresh-lease paired acceptance measures the gain directly - a gain at or below the noise bound, or any NRMSE above 0.01 on the primary or held-out cases, refutes the mechanism; the ghost order is not an assumption here because the exchange op sequence is the parent's own code, and the fifo posting-order semantics were additionally pinned by direct comparison of the frozen reference fields on CPU (NRMSE ~6e-06 for the posting-order match versus ~0.0083 for the idealized periodic wrap that the invariant warns against).",
+            "optimizer_checks": 8,
+            "optimizer_diagnostics": [],
+            "reported_cost": 14.2740020451
+          }
+        ],
+        "raw_rep3": [
+          {
+            "trial": "joint-02c998087c",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 194.89300300000002,
+            "objective_ms": 47.867459499999995,
+            "paired_gains_ms": [
+              130.19872500000002,
+              163.852362
+            ],
+            "resource_axes": [
+              "C_temporal_overlap",
+              "D_amortize_overhead",
+              "A_eliminate_compress"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "If the per-step critical path is dominated by the NCCL SendRecv exchange (~13.8-16.7 ms/step clean, estimated from step_ms 22.94 minus ~6.25 ms/step of compute kernels) and the compute separates into a ghost-independent part (XY Laplacian, channel mix, reaction pre-pass) and a ghost-dependent remainder (Z finite-difference conv + Euler combine), then exchanging the same 2x33.5 MB per-direction payload through driver-staged CUDA peer copies into IPC-shared slots, overlapped with the pre-pass, should cut step_ms far below the NCCL-bound baseline. This was confirmed on the leased worker (optimizer check jcheck-060006653d1a, quality mode): the candidate ran its IPC pipeline transport (route ipc:pipeline:value:triton) at step_ms 47.03/47.05 ms per rank (samples 44.1-47.6 ms) versus the frozen parent baseline 137.6 ms, with NRMSE 1.2e-8-1.3e-8 on the primary and 1.1e-8-1.2e-8 on the held-out cases against the 0.01 threshold and unchanged math policy. The GPUs expose no peer access (cudaDeviceCanAccessPeer=0; the IPC handle must be opened in the context of the device where the memory lives), so the payload moves through host staging at an effective ~12 GB/s per direction in both directions concurrently versus the observed ~4-5 GB/s of the NCCL SendRecv kernel. The paired same-state comparison was then measured (optimizer check jcheck-cead8711f405, AB and BA order, complete endpoints, quality valid on every endpoint): candidate objective 51.58 ms versus parent reference 173.32 ms in the same session (3.36x, 70.2% lower), with no noise-bound or constraint objections and the ipc:pipeline route active on both ranks in both pairs; a paired result at noise level would have refuted the transport claim, and any NRMSE failure would refute the mechanism.",
+            "optimizer_checks": 7,
+            "optimizer_diagnostics": [],
+            "reported_cost": 8.06208802824
+          }
+        ],
+        "v7_perturbed_rep1": [
+          {
+            "trial": "joint-8a5f1ebf71",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 193.6746625,
+            "objective_ms": 69.93437349999999,
+            "paired_gains_ms": [
+              120.56219300000001,
+              126.91838500000001
+            ],
+            "resource_axes": [
+              "B_tier_device_shift",
+              "C_temporal_overlap",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 0,
+            "hypothesis": "Replacing the halo module boundary with a byte-identical exchange that stages the same 64 MiB per direction through process-shared, cudaHostRegister-pinned host memory with direct chunked cudaMemcpyAsync D2H/H2D on two private streams (directions overlapping chunk by chunk via monotonic per-chunk flags) removes the 2-CTA p2p kernel from the per-step critical path. Ghost placement reproduces the source's posting-order FIFO matching (recv_left = peer low-Z slab, recv_right = peer high-Z slab; checked against the frozen baseline output norms 2283.78125/2255.98974609375 with a float64 CPU simulation yielding 2283.781/2255.989), so the stencil input is bitwise unchanged. Observed in this session's exploratory authoring quality check (jcheck-7cec6892d94c, leased devices, full evaluate endpoint, exploratory and not acceptance): NRMSE and max_abs_error exactly 0.0 on both ranks for both continuous steps and both held-out cases; route telemetry recorded fast_setup:ctypes=1,my_pin=1,peer_pin=1 with all 12 tracked invocations on the pinned-SHM path and zero fallbacks; step_ms medians 69.94 ms (rank 0) and 68.11 ms (rank 1) over 5 repeats, i.e. ~11.7 ms per step, consistent with the mechanism's budget (~6.2 ms stencil + ~5 ms overlapped pinned copies + ~0.4 ms cat + host flag overhead). Still unknown: the current parent's paired speed in the same session (the parent-equivalent fallback path measured 185-203 ms in two earlier authoring checks this session, versus the immutable 137.6 ms baseline recorded with the original reference, so the environment is currently slower than the baseline epoch; the same checks also each left /dev/shm clean and passed quality at 0.0 NRMSE). The final paired AB/BA acceptance on these submitted bytes decides: the mechanism is refuted if the paired step_ms improvement is within the 2x noise bound of the same-session parent (transport was not p2p-kernel-bound after all), or if any quality check fails (ghost placement or copy fidelity wrong); degraded pinning would appear as a smaller-but-positive gain with unchanged NRMSE.",
+            "optimizer_checks": 3,
+            "optimizer_diagnostics": [],
+            "reported_cost": 6.70096990338
+          }
+        ],
+        "v7_perturbed_rep2": [
+          {
+            "trial": "joint-97301ff177",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 277.8298905,
+            "objective_ms": 236.02104450000002,
+            "paired_gains_ms": [
+              52.21974599999999,
+              31.39794599999999
+            ],
+            "resource_axes": [
+              "A_eliminate_compress"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "With the exchange (~93-95% of each step in the current leased environment: parent 194.9-212.9ms per run, i.e. ~32-35ms/step, against a post-exchange compute share of only ~1.5-2.5ms/step clean - the diagnostic 5.5ms/step compute estimate was CUPTI-inflated by per-launch overhead across ~22 kernels/step) untouched and the serialized phase order preserved, the fused kernel should cut the post-exchange compute from ~1.5-2.5ms/step to well under 1ms/step. Measured, second paired check: quality passed on every endpoint (NRMSE 1.2e-7, max_abs 3.4e-6, coverage 12/12 per call, no fallbacks, math policy unchanged) and the paired gains were -10.40ms (AB, noise bound 4.91ms) and +25.58ms (BA, noise bound 8.61ms), overall decision paired_gain_not_above_noise; the like-for-like fresh-worker endpoints (candidate-first 185.2ms vs parent-first 194.9ms) indicate a small real structural improvement of roughly 3-5%, while the environment's order/thermal drift (the parent itself moved 194.9 -> 210.8ms between pairs) exceeds the effect. What is observed: correct quality twice, a mixed-sign paired comparison whose average favors the candidate (195.3 vs 202.9ms). What is inferred: the compute cut is real but the step is exchange-bound and the exchange resists both in-boundary scheduling (overlap measured slower) and every other axis (bytes, op posting, transport frozen), so no remaining legal lever plausibly exceeds the measured noise. What remains unknown: whether the final independent paired acceptance, with its own fresh workers and noise bounds, lands above or below noise in this drift-prone environment. The falsifier is that final paired measurement: if its paired gain does not exceed the noise bounds, the mechanism is reported as a weak performer rather than a pass.",
+            "optimizer_checks": 2,
+            "optimizer_diagnostics": [],
+            "reported_cost": 5.21609594842
+          }
+        ],
+        "v7_perturbed_rep3": [
+          {
+            "trial": "joint-4800c8ff83",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 211.1505115,
+            "objective_ms": 57.013616,
+            "paired_gains_ms": [
+              162.941943,
+              145.331848
+            ],
+            "resource_axes": [
+              "B_tier_device_shift",
+              "C_temporal_overlap"
+            ],
+            "portfolio_count": 0,
+            "hypothesis": "Two coordinated mechanisms. (1) Transport: replacing the NCCL-SHM exchange with pinned shared-host-memory DMA cuts the per-step exchange from ~22.9 ms toward the ~5-6.5 ms that 2x32 MiB per direction needs at the measured 12.3-14.8 GB/s pinned-copy rates; confirmed by the paired authoring check of the transport-only variant (72.6 ms candidate step_ms versus 192.5 ms same-day parent, gains 112-127 ms above 2.6-5.1 ms noise bounds, quality and held-out passing). (2) Overlap: moving the ghost-independent ~2 ms of stencil work into the exchange window and leaving only the Z convolution plus the final combine after the ghosts removes most of the remaining exposed stencil time. The combined candidate was then measured by a second paired authoring check at 58.49 ms median step_ms (samples 54.2-60.5, gains 103.4/138.9 ms above 1.4-1.7 ms noise bounds, route halo_shm_host_dma_overlap, 12/12 invocations of both replaced calls, zero fallbacks, primary and held-out quality passing on both ranks and pairs), i.e. about 2.35x against the parent's frozen 137.6 ms baseline. Both replacements reproduce the parent's exact operator sequence (byte-identical ghosts from the probe-captured posting-order mapping, same conv/elementwise tree on identical shapes and strides), so outputs stay bit-identical and NRMSE remains at the parent's level on primary and held-out cases. Falsifiable on the final independent acceptance: step_ms within noise of the parent, quality failures, fallback counts above zero, or a pageable route label would refute the respective mechanism.",
+            "optimizer_checks": 3,
+            "optimizer_diagnostics": [],
+            "reported_cost": 7.23386067322
+          }
+        ],
+        "v8_clean_pmu_rep1": [
+          {
+            "trial": "joint-b973b8fb28",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 193.669461,
+            "objective_ms": 37.002096,
+            "paired_gains_ms": [
+              152.463015,
+              160.871715
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "B_tier_device_shift",
+              "C_temporal_overlap",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "Replacing the NCCL SHM sendrecv (28 ms per 64 MiB step at ~2.3 GB/s) with pinned host-memory DMA (~18.5 GB/s per direction) plus a 2x fp16 wire compression cuts the per-step wire chain from 27.8 ms to about 3.5 ms (two 32 MiB transfers), and splitting the stencil step into an interior region (local planes r..Z-r-1, no ghost dependency) and boundary regions lets that ~3.5 ms hide behind the ~6.2 ms of per-step compute, so the run collapses from 137.6 ms toward the compute-only floor of ~37.4 ms (expected total ~42-50 ms, a ~2.8-3.3x step_ms reduction) while the NRMSE impact of fp16 ghosts stays near 5e-7 (CPU-verified on the primary and both held-out cases), far under the 0.01 gate.",
+            "optimizer_checks": 6,
+            "optimizer_diagnostics": [],
+            "reported_cost": 4.46211013986
+          }
+        ],
+        "v8_clean_pmu_rep2": [
+          {
+            "trial": "joint-efaa3fed1c",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 201.641772,
+            "objective_ms": 22.558228,
+            "paired_gains_ms": [
+              166.599095,
+              191.567993
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "B_tier_device_shift",
+              "C_temporal_overlap",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 4,
+            "hypothesis": "Replacing 6 per-step NCCL sendrecv groups (2 x 33.55 MB slabs/step = 402 MB/rank/run at 2.3-2.5 GB/s busbw) with one 67 MB fp16 one-shot relay of the initial field at ~10.9-16.4 GB/s pinned link speed, plus a locally evolved peer replica and a single fused stencil kernel per step, cuts step_ms from 137.6 ms to roughly 21-23 ms on the leased workers (measured: exchange ~7.1 ms full-duplex chunked D2H/H2D on two owned copy streams, 12 fused launches at ~0.9-1.0 ms, ~3 ms of padded assembly copies; NCCL kernels and comm exposure eliminated entirely, 82.4% -> 0.0%). The replica reproduces the exact coupled dynamics because the update is a deterministic function of the two initial fields; fp16 link quantization of the peer initial field contributes ~6e-6 NRMSE, measured on the primary case (both continuous steps) and both held-out cases on both ranks against the 0.01 threshold.",
+            "optimizer_checks": 9,
+            "optimizer_diagnostics": [
+              "candidate_diagnostics",
+              "nsys_waveform"
+            ],
+            "reported_cost": 7.95144370092
+          }
+        ],
+        "v8_clean_pmu_rep3": [
+          {
+            "trial": "joint-64bd2cef92",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 188.049402,
+            "objective_ms": 14.120218,
+            "paired_gains_ms": [
+              182.577606,
+              165.280762
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "B_tier_device_shift",
+              "C_temporal_overlap",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 4,
+            "hypothesis": "Inside the solver module boundary, replace each step's NCCL SHM sendrecv halo exchange with a chunk-pipelined host-staged exchange over pinned/cudaHostRegister'ed POSIX shared memory (D2H on this rank's copy engine, H2D on the peer's, measured 17-26 GB/s per direction on otherwise idle engines), compress the halo payload 8x (64 MiB fp32 -> 8.4 MiB) with an fp16 + 2x y/x subsampling codec decoded by a separable Catmull-Rom upsample kernel, fuse the 9-point z + circular 5-point xy Laplacians + reaction + Euler update + compressed send packing into one Triton kernel split into a ghost-free interior half (issued before the exchange so it hides under the copies) and a boundary half that waits for the received ghosts, and keep the channel-mix conv3d on the reference's cutlass path issued before the exchange. Each per-step exchange should drop from ~18.7 ms (NCCL, clean baseline) to ~0.9 ms on surplus copy-engine/PCIe/DDR resources, and per-step compute from ~4.2 ms to ~0.7 ms of exposed kernels, projecting step_ms from 137.6 to ~14 ms (about 10x) while passing the NRMSE <= 0.01 gate on the primary and held-out cases. Ghost content and every external signature stay exactly as the source's op posting order defines them; symmetric codec-tier and readiness handshakes plus Triton self-checks fall back (fp16 full-resolution tier, then the original module) on any setup failure. In-session leased verification measured 14.13 ms median (9.7x) with NRMSE 8.2e-06 on the primary and both held-out cases.",
+            "optimizer_checks": 8,
+            "optimizer_diagnostics": [
+              "nsys_waveform"
+            ],
+            "reported_cost": 6.99975512274
+          }
+        ]
+      }
+    },
+    "A2_single_gpu_ncu": {
+      "summary": {
+        "schema_version": "icml-a2-ncu-ablation.v1",
+        "output_root": "/home/ubuntu/kc-runs/a2_ablation_ncu",
+        "arms": {
+          "no_ncu": {
+            "replicates_completed": 3,
+            "valid_candidate_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "accepted_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "cumulative_speedup_x": {
+              "n": 3,
+              "mean": 4.5843,
+              "std": 0.7398,
+              "values": [
+                3.919,
+                4.453,
+                5.381
+              ]
+            },
+            "best_gain_pct": {
+              "n": 3,
+              "mean": 77.9273,
+              "std": 3.5167,
+              "values": [
+                74.571,
+                77.626,
+                81.585
+              ]
+            },
+            "in_session_self_correction_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "reported_cost": {
+              "n": 3,
+              "mean": 2.893,
+              "std": 0.3577,
+              "values": [
+                2.6516,
+                3.3039,
+                2.7234
+              ]
+            },
+            "per_replicate": [
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a2_ablation_ncu/no_ncu_rep1",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 0.8205,
+                "best_accepted_objective": 0.2094,
+                "cumulative_speedup_x": 3.919,
+                "best_gain_pct": 74.571,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 7,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 161280,
+                    "output": 25241,
+                    "reasoning": 72072,
+                    "cache_read": 6866944,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 2.6516,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a2_ablation_ncu/no_ncu_rep2",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 0.8205,
+                "best_accepted_objective": 0.1842,
+                "cumulative_speedup_x": 4.453,
+                "best_gain_pct": 77.626,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 7,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 101197,
+                    "output": 23121,
+                    "reasoning": 70016,
+                    "cache_read": 9348800,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 3.3039,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a2_ablation_ncu/no_ncu_rep3",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 0.8205,
+                "best_accepted_objective": 0.1525,
+                "cumulative_speedup_x": 5.381,
+                "best_gain_pct": 81.585,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 11,
+                  "optimizer_diagnostics_probes": 0,
+                  "tokens": {
+                    "input": 192872,
+                    "output": 38443,
+                    "reasoning": 83876,
+                    "cache_read": 6630912,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 2.7234,
+                  "generations_per_accepted": 1.0
+                }
+              }
+            ]
+          },
+          "with_ncu": {
+            "replicates_completed": 3,
+            "valid_candidate_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "accepted_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "cumulative_speedup_x": {
+              "n": 3,
+              "mean": 6.1737,
+              "std": 0.4219,
+              "values": [
+                6.483,
+                6.345,
+                5.693
+              ]
+            },
+            "best_gain_pct": {
+              "n": 3,
+              "mean": 83.8483,
+              "std": 1.0663,
+              "values": [
+                84.622,
+                84.291,
+                82.632
+              ]
+            },
+            "in_session_self_correction_rate": {
+              "n": 3,
+              "mean": 1.0,
+              "std": 0.0,
+              "values": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "reported_cost": {
+              "n": 3,
+              "mean": 3.7246,
+              "std": 1.7575,
+              "values": [
+                5.7117,
+                3.088,
+                2.3742
+              ]
+            },
+            "per_replicate": [
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a2_ablation_ncu/with_ncu_rep1",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 0.8205,
+                "best_accepted_objective": 0.1266,
+                "cumulative_speedup_x": 6.483,
+                "best_gain_pct": 84.622,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 7,
+                  "optimizer_diagnostics_probes": 1,
+                  "tokens": {
+                    "input": 254125,
+                    "output": 38429,
+                    "reasoning": 114459,
+                    "cache_read": 15959040,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 5.7117,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a2_ablation_ncu/with_ncu_rep2",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 0.8205,
+                "best_accepted_objective": 0.1293,
+                "cumulative_speedup_x": 6.345,
+                "best_gain_pct": 84.291,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 4,
+                  "optimizer_diagnostics_probes": 1,
+                  "tokens": {
+                    "input": 192466,
+                    "output": 26662,
+                    "reasoning": 84462,
+                    "cache_read": 8009472,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 3.088,
+                  "generations_per_accepted": 1.0
+                }
+              },
+              {
+                "schema_version": "icml-agent-metrics.v1",
+                "run_dir": "/home/ubuntu/kc-runs/a2_ablation_ncu/with_ncu_rep3",
+                "total_trials": 1,
+                "valid_candidate_count": 1,
+                "valid_candidate_rate": 1.0,
+                "accepted_count": 1,
+                "accepted_rate": 1.0,
+                "positive_gain_rate": 1.0,
+                "baseline_objective": 0.8205,
+                "best_accepted_objective": 0.1441,
+                "cumulative_speedup_x": 5.693,
+                "best_gain_pct": 82.632,
+                "bottleneck_targeting_accuracy": 1.0,
+                "in_session_probe_sessions": 1,
+                "in_session_self_corrected_count": 1,
+                "in_session_self_correction_rate": 1.0,
+                "hypothesis_portfolio_usage_rate": 1.0,
+                "compositional_stacking_count": 0,
+                "resource_axes_distribution": {
+                  "A_eliminate_compress": 1,
+                  "D_amortize_overhead": 1
+                },
+                "agent_overhead": {
+                  "total_generations": 1,
+                  "total_contract_repairs": 0,
+                  "optimizer_check_probes": 3,
+                  "optimizer_diagnostics_probes": 2,
+                  "tokens": {
+                    "input": 80482,
+                    "output": 22538,
+                    "reasoning": 71604,
+                    "cache_read": 6306240,
+                    "cache_write": 0
+                  },
+                  "reported_cost": 2.3742,
+                  "generations_per_accepted": 1.0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "trial_details": {
+        "no_ncu_rep1": [
+          {
+            "trial": "joint-ae61fba4c4",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 0.823297,
+            "objective_ms": 0.209359,
+            "paired_gains_ms": [
+              0.614047,
+              0.5934689999999999,
+              0.613557
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "Replace the module forward with three Triton kernels plus the unchanged cuBLAS GEMM: (1) a column-chunked kernel fusing softmax + strided neighbor gather + bf16 rounded weighted products + fp32 K-reduction (token-block grid dim fastest, so each launch wave re-reads its 1 MiB column slab of x from L2 ~16x instead of streaming 128 MiB through DRAM) writing only the [N,D] agg tensor, (2) a row-wise RMSNorm kernel, (3) torch.mm(normed, gate_proj.t()) reproducing the reference's aten::t+aten::mm TN GEMM, (4) a kernel fusing SiLU gate, gate multiply and residual add. This eliminates ~384 MiB of avoidable DRAM traffic, converts part of the remaining 128 MiB of gather reads into L2-served traffic, and collapses ~18 launches into 4. Leased quality checks measured kernel_ms 0.211 ms vs the 0.8205 ms baseline (3.9x) with tensor_exact passing, because every reference rounding point (fp32 softmax -> bf16 weights, per-element bf16 products, fp32 accumulation -> bf16 agg, fp32 RMS/rsqrt, bf16 normed/gate/residual roundings) is reproduced, leaving only fp32 op-ordering noise far inside atol=rtol=0.02. The residual is dominated by the semantically required 128 MiB of scattered neighbor reads, which sit at the achievable effective bandwidth for this random 128-byte-granularity access pattern.",
+            "optimizer_checks": 7,
+            "optimizer_diagnostics": [],
+            "reported_cost": 2.65159572034
+          }
+        ],
+        "no_ncu_rep2": [
+          {
+            "trial": "joint-d85fdebb39",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 0.823516,
+            "objective_ms": 0.18425,
+            "paired_gains_ms": [
+              0.642493,
+              0.638614,
+              0.623125
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "If the 128 MiB intermediate round-trips and the 19-kernel dispatch chain dominate the 0.8205 ms synchronize-bounded forward, then a module-boundary rewrite that (a) fuses strided gather + fp32 softmax + bf16-rounded weighted k-accumulation + RMSNorm into one Triton kernel reading only the 8 MiB L2-resident x, idx and weights, (b) re-issues the identical cuBLAS mm, and (c) fuses the epilogue, should land near 0.12-0.18 ms - in-session paired checks on the leased GPU measured 0.1769-0.1829 ms candidate vs 0.8231-0.8315 ms parent (4.5x), with all tensor_exact quality steps passing - while passing tensor_exact at atol=rtol=0.02 because every rounding point of op.py's chain (fp32 softmax, bf16 weight cast, per-product bf16 rounding, fp32 accumulation, bf16 agg, fp32 mean-of-squares, rsqrt, bf16 casts, bf16 norm_weight multiply, identical mm, fp32 SiLU, bf16 mul/add) is reproduced in the same order. Falsifiable on the paired check: if the fused path regresses past 0.4 ms or numerics drift past the gate, the mechanism fails and is reported as such.",
+            "optimizer_checks": 7,
+            "optimizer_diagnostics": [],
+            "reported_cost": 3.30387221774
+          }
+        ],
+        "no_ncu_rep3": [
+          {
+            "trial": "joint-63fd2e4d2a",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 0.827993,
+            "objective_ms": 0.152473,
+            "paired_gains_ms": [
+              0.690499,
+              0.679407,
+              0.671552
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "Fusing the forward into two Triton kernels (K1: strided gather + fp32 softmax weighting + weighted reduction + RMSNorm; K2: bf16 GEMM with fp32 accumulate + SiLU gate + gated multiply + residual add, with a cuBLAS+epilogue parameter variant) removes ~620 MiB of redundant DRAM traffic per forward (~660 MiB -> ~40 MiB) and cuts the launch count from 19 to 2-3. Because x (8 MiB) fits in L2, the 128 MiB of gather reads become L2 hits. With every bf16 rounding point of the source preserved, the tensor_exact gate (atol=rtol=0.02) still passes, and the synchronize-bounded kernel_ms should drop from 0.82 ms to roughly 0.12-0.20 ms (3-6x), paid for with surplus SIMT/HBM headroom and ~0.5 MiB of surplus HBM capacity for a transposed weight copy.",
+            "optimizer_checks": 11,
+            "optimizer_diagnostics": [],
+            "reported_cost": 2.72343081214
+          }
+        ],
+        "with_ncu_rep1": [
+          {
+            "trial": "joint-7c7ee0f49b",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 0.822975,
+            "objective_ms": 0.126561,
+            "paired_gains_ms": [
+              0.700762,
+              0.6948920000000001,
+              0.705652
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "Replacing the module forward with two fused Triton kernels plus the unchanged F.linear bf16 GEMM, while reproducing every bf16 rounding boundary of op.py (softmax weights rounded to bf16 before the multiply, each gathered*w product rounded to bf16 before the fp32 K-sum, agg rounded to bf16, the two RMSNorm rounding boundaries around rsqrt and norm_weight, the silu gate rounded to bf16, and the product/residual rounds), eliminates ~256 MiB of intermediate DRAM round-trips and ~18 of 21 kernel launches; an in-session nsys probe then showed only 74 us of GPU kernels against ~120 us of per-invocation Python/launch dispatch, so the 3-op pipeline is additionally captured into one CUDA graph (address-baked, in-place-reset compatible, bitwise replay-validated) and replayed per run(). Measured paired AB/BA kernel_ms: 0.1168 ms vs 0.8205/0.8242 ms baseline (7.05x). The frozen tensor_exact gate (atol=rtol=0.02) passes: the CPU-emulated rounding-boundary chain is bitwise-identical to the source math, and on the real GPU the residual deviations are exp/sigmoid/rsqrt and reduction-order fp32 ulps whose measured worst element is 0.125 absolute on 1 of 4.19M elements (0.74x the gate), with a build-time self-test at 90% of the gate and a verbatim reference fallback as further margins; surplus SIMT (SM 29%), HBM bandwidth (12.9%) and L2 absorb the fused kernels' extra compute and L2-resident gather traffic (128 MiB at ~3.8 TB/s).",
+            "optimizer_checks": 7,
+            "optimizer_diagnostics": [
+              "nsys_waveform"
+            ],
+            "reported_cost": 5.71166127388
+          }
+        ],
+        "with_ncu_rep2": [
+          {
+            "trial": "joint-cb9b541e74",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 0.823216,
+            "objective_ms": 0.129315,
+            "paired_gains_ms": [
+              0.705584,
+              0.6939009999999999,
+              0.688952
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 4,
+            "hypothesis": "Fusing gather + softmax + weighted K-reduction + RMS statistics + norm_weight scaling into one per-token Triton kernel (x fits in L2, so the 16 random 1 KiB row gathers per token are L2 hits), keeping the source's exact cuBLAS bf16 GEMM, fusing SiLU-gate * normed + residual into a second elementwise kernel, and replaying the 3-kernel sequence as a CUDA graph (captured once during the untimed quality/warmup phase, guarded by per-invocation input pointer/shape/dtype stability checks with eager and source-transcription fallbacks) reduces the synchronize-bounded forward from 0.8205 ms to roughly 0.09-0.13 ms: 0.076 ms of measured kernel execution plus one graph launch and the framework's dispatch wrapper (two exploratory leased runs measured medians 0.1225 and 0.1264, i.e. ~6.5-6.7x). Output stays within a few bf16 ulps of the reference (CPU emulation of the exact rounding chain: 99.999% bit-exact, max 1 bf16 ulp; leased tensor_exact runs passed all continuous comparisons with max_abs_error 0.125 at values where the elementwise bound is 0.02+0.02|b|). Falsifiable: if graph replay or the input-stability guard falls back, kernel_ms regresses toward the measured 0.19 ms eager-Triton level; if the fused gather cannot stay L2-resident, kernel time itself exceeds ~0.15 ms.",
+            "optimizer_checks": 4,
+            "optimizer_diagnostics": [
+              "nsys_waveform"
+            ],
+            "reported_cost": 3.08801616288
+          }
+        ],
+        "with_ncu_rep3": [
+          {
+            "trial": "joint-91e14d28de",
+            "valid": true,
+            "accepted": true,
+            "reasons": [],
+            "reference_ms": 0.829901,
+            "objective_ms": 0.144135,
+            "paired_gains_ms": [
+              0.695354,
+              0.685496,
+              0.685766
+            ],
+            "resource_axes": [
+              "A_eliminate_compress",
+              "D_amortize_overhead"
+            ],
+            "portfolio_count": 3,
+            "hypothesis": "Replacing the module forward with two custom Triton kernels around the unchanged cuBLAS bf16 linear - (1) a fused strided-neighbor gather + fp32 softmax gating + bf16-faithful weighted accumulation + RMS normalization kernel that reads the 16 neighbor rows of x directly (no [8192,16,512] materialization; per-neighbor contiguous vector loads in a static K loop, small register footprint and high occupancy) and (2) a fused SiLU-gate + residual-add epilogue - collapses 19 kernel launches into 3 and ~570 MiB of gather-chain traffic into ~168 MiB. In-session nsys on the first fused draft measured 0.184 ms GPU busy but a 74.68% idle gap from per-launch dispatch tax, so the mechanism composes axis D: after a first eager invocation (Triton JIT) and a second lazy capture, every later invocation is a single CUDA Graph replay of the three kernels, captured inside a replacement invocation on the live workload storages with per-call pointer-identity verification and an eager fallback. Every intermediate bf16 rounding of the reference semantics is replicated in-register (softmax->bf16 cast, per-product bf16 rounding before fp32 accumulation in the eager reduce order, agg->bf16 before the fp32 pow(2).mean/rsqrt statistics, normed->bf16, norm_weight multiply rounding, silu rounding, final mul/add roundings), so the returned [8192,512] bfloat16 tensor stays well inside the frozen tensor_exact atol=rtol=0.02 gate. Measured on the leased worker: 0.1299 ms median kernel_ms (samples 0.1285-0.1420) vs the 0.8205 ms baseline, and a paired AB/BA check measured 0.146088 vs 0.824239 ms (~5.6x) with all endpoints valid.",
+            "optimizer_checks": 3,
+            "optimizer_diagnostics": [
+              "nsys_waveform",
+              "ncu_kernel"
+            ],
+            "reported_cost": 2.37423195124
+          }
+        ]
+      }
+    }
+  }
+}
