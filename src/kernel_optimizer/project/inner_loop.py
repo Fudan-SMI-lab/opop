@@ -107,24 +107,25 @@ def tune(coordinator, template, path: Path, space: dict, trials: int):
         if not isinstance(spec, dict) or not all(spec.get(key) for key in ("unit", "kind", "scope")):
             raise ValueError(f"resource metric {name} needs explicit unit, kind and scope")
     resource_fields.pop(coordinator.request.objective["name"], None)
-    for left, right in zip(evaluator.observations, evaluator.observations[1:]):
-        a, b = left["bundle"].parameters, right["bundle"].parameters
-        axes = [name for name in a if a[name] != b.get(name)]
-        if len(axes) == 1:
-            axis = axes[0]
-            response = complete_response(TaskResponse(candidate_id=template.id, axis=axis,
-                a_params=ParamSet(values=a), b_params=ParamSet(values=b), a=left["result"], b=right["result"],
-                unknown_resources=sorted(resource_fields)), objective,
-                isinstance(a[axis], (float, int)) and isinstance(b[axis], (float, int)))
-            responses.append(response.model_dump(mode="json"))
+    from kernel_optimizer.project.project_slopes import compute_single_axis_responses, split_slope_views
+    responses = compute_single_axis_responses(
+        evaluator.observations,
+        objective=objective,
+        resource_fields=resource_fields,
+        candidate_id=template.id,
+    )
+    slope_views = split_slope_views(responses, resource_fields=resource_fields)
     for item in evaluator.observations:
         if item is not selected:
             coordinator.revisions.abort(item["revision"].id, "parameter screening only; not the selected validation candidate")
     receipt = {"engine": "existing TaskSearch + OptunaTPETuner", "measurement_scope": "complete project",
         "resource_fields": resource_fields,
-        "response_interpretation": "Finite differences of observed screening endpoints, not independent causal sensitivities or acceptance evidence. Objective/throughput/workload constants are not automatically labelled resources. Zero resource change is observed, not missing. Kernel counters require separately available diagnostic evidence.",
+        "response_interpretation": "Fixed-partner single-axis finite differences across all observed screening endpoints grouped by frozen partner parameters, not independent causal sensitivities or acceptance evidence. Objective/throughput/workload constants are not automatically labelled resources. Zero resource change is observed, not missing. Kernel counters require separately available diagnostic evidence.",
         "parameter_trials": trials, "space": space, "selected": selected["bundle"].id if selected else None,
-        "stats": [s.model_dump(mode="json") for s in search.stats], "responses": responses,
+        "stats": [s.model_dump(mode="json") for s in search.stats],
+        "responses": responses,
+        "performance_slopes": slope_views["performance_slopes"],
+        "resource_slopes": slope_views["resource_slopes"],
         "observations": [{"bundle": x["bundle"].model_dump(mode="json"), "revision": x["revision"].id,
                           "result": x["result"].model_dump(mode="json"), "constraints": x["constraints"], "run": x["run"],
                           "diagnostic": x["diagnostic"], "candidate_diagnostics": x["candidate_diagnostics"]}

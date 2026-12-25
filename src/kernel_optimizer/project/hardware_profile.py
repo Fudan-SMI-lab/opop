@@ -196,6 +196,32 @@ def _interval_union_ms(spans: list[tuple[int, int]]) -> float:
     return sum(e - s for s, e in _merge_intervals(spans)) / 1e6
 
 
+def _classify_memcpy_kind(row: dict[str, Any]) -> str:
+    """Classify CUPTI_ACTIVITY_KIND_MEMCPY copyKind into canonical direction buckets."""
+    kind = row.get("copyKind")
+    if isinstance(kind, int):
+        # CUPTI_ACTIVITY_MEMCPY_KIND enum values
+        if kind in {1, 3, 6}:  # HtoD, HtoA, AtoD
+            return "h2d"
+        if kind in {2, 4, 7}:  # DtoH, AtoH, DtoA
+            return "d2h"
+        if kind == 8:          # DtoD
+            return "d2d"
+        if kind == 10:         # PtoP
+            return "p2p"
+        return "other"
+    low = str(kind or "").lower()
+    if "htod" in low or "h2d" in low:
+        return "h2d"
+    if "dtoh" in low or "d2h" in low:
+        return "d2h"
+    if "dtod" in low or "d2d" in low:
+        return "d2d"
+    if "ptop" in low or "p2p" in low:
+        return "p2p"
+    return "other"
+
+
 def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
     """Compute lightweight critical-path exposure from zero-hook Nsys rank traces.
 
@@ -247,10 +273,16 @@ def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
             agg["count"] += 1
             agg["total_ms"] += (e - s) / 1e6
 
+        dma_bytes = {"h2d": 0, "d2h": 0, "d2d": 0, "p2p": 0, "other": 0}
+        dma_count = 0
         for m in memcpy:
             s, e = max(win_start, int(m["start"])), min(win_end, int(m["end"]))
             if e > s:
                 memcpy_spans.append((s, e))
+                dma_count += 1
+                b = int(m.get("bytes") or 0)
+                if b > 0:
+                    dma_bytes[_classify_memcpy_kind(m)] += b
 
         # Partition wall timeline cleanly into mutually exclusive critical-path buckets
         # using sweep-line over merged intervals (compute vs comm vs memcpy vs idle/launch-gap).
@@ -263,7 +295,10 @@ def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
 
         active = {"compute": 0, "communication": 0, "memcpy": 0}
         prev_t = win_start
-        cat_ns = {"compute_only": 0, "comm_exposed": 0, "comm_overlapped_compute": 0, "memcpy_exposed": 0, "idle_or_launch_gap": 0}
+        cat_ns = {
+            "compute_only": 0, "comm_exposed": 0, "comm_overlapped_compute": 0,
+            "memcpy_exposed": 0, "memcpy_overlapped_compute": 0, "idle_or_launch_gap": 0,
+        }
         for t, kind, delta in events:
             if t > prev_t:
                 dt = t - prev_t
@@ -271,6 +306,8 @@ def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
                     cat_ns["comm_overlapped_compute"] += dt
                 elif active["communication"] > 0:
                     cat_ns["comm_exposed"] += dt
+                elif active["compute"] > 0 and active["memcpy"] > 0:
+                    cat_ns["memcpy_overlapped_compute"] += dt
                 elif active["compute"] > 0:
                     cat_ns["compute_only"] += dt
                 elif active["memcpy"] > 0:
@@ -287,12 +324,32 @@ def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
         comm_overlap_ms = cat_ns["comm_overlapped_compute"] / 1e6
         compute_only_ms = cat_ns["compute_only"] / 1e6
         memcpy_exposed_ms = cat_ns["memcpy_exposed"] / 1e6
+        memcpy_overlap_ms = cat_ns["memcpy_overlapped_compute"] / 1e6
+        memcpy_union_ms = _interval_union_ms(memcpy_spans)
         idle_gap_ms = cat_ns["idle_or_launch_gap"] / 1e6
+        total_compute_ms = compute_only_ms + comm_overlap_ms + memcpy_overlap_ms
 
         top_kernels = sorted(kernel_totals.values(), key=lambda x: x["total_ms"], reverse=True)[:8]
         for tk in top_kernels:
             tk["total_ms"] = round(tk["total_ms"], 4)
             tk["share_of_wall_pct"] = round(100.0 * tk["total_ms"] / wall_ms, 2) if wall_ms > 0 else 0.0
+
+        mib = float(1024 ** 2)
+        dma_traffic: dict[str, Any] = {
+            "memcpy_count": dma_count,
+            "total_host_dma_mib": round((dma_bytes["h2d"] + dma_bytes["d2h"]) / mib, 4),
+            "memcpy_exposed_ms": round(memcpy_exposed_ms, 4),
+            "memcpy_overlapped_compute_ms": round(memcpy_overlap_ms, 4),
+        }
+        if dma_count > 0:
+            dma_traffic.update({
+                "h2d_mib": round(dma_bytes["h2d"] / mib, 4),
+                "d2h_mib": round(dma_bytes["d2h"] / mib, 4),
+                "d2d_mib": round(dma_bytes["d2d"] / mib, 4),
+                "p2p_mib": round(dma_bytes["p2p"] / mib, 4),
+                "other_mib": round(dma_bytes["other"] / mib, 4),
+                "memcpy_union_ms": round(memcpy_union_ms, 4),
+            })
 
         per_rank_cp.append({
             "rank": rank_id,
@@ -301,11 +358,13 @@ def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
             "comm_exposed_ms": round(comm_exposed_ms, 4),
             "comm_overlapped_compute_ms": round(comm_overlap_ms, 4),
             "memcpy_exposed_ms": round(memcpy_exposed_ms, 4),
+            "memcpy_overlapped_compute_ms": round(memcpy_overlap_ms, 4),
             "idle_or_launch_gap_ms": round(idle_gap_ms, 4),
             "host_sync_ms": round(sync_ms, 4),
             "comm_critical_path_exposure_pct": round(100.0 * comm_exposed_ms / wall_ms, 2) if wall_ms > 0 else 0.0,
-            "compute_exposure_pct": round(100.0 * (compute_only_ms + comm_overlap_ms) / wall_ms, 2) if wall_ms > 0 else 0.0,
+            "compute_exposure_pct": round(100.0 * total_compute_ms / wall_ms, 2) if wall_ms > 0 else 0.0,
             "idle_gap_pct": round(100.0 * idle_gap_ms / wall_ms, 2) if wall_ms > 0 else 0.0,
+            "dma_traffic": dma_traffic,
             "top_kernels": top_kernels,
         })
 
@@ -314,9 +373,11 @@ def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
         "status": "observed",
         "method": "zero-hook Nsys timeline sweep-line + cross-rank collective barrier alignment",
         "shared_cross_rank_nccl_count": shared_nccl_count,
+        "slowest_rank": worst_rank["rank"],
         "max_rank_wall_ms": worst_rank["window_wall_ms"],
         "max_comm_exposure_pct": max(r["comm_critical_path_exposure_pct"] for r in per_rank_cp),
         "max_idle_gap_pct": max(r["idle_gap_pct"] for r in per_rank_cp),
+        "max_host_dma_mib": max(r["dma_traffic"]["total_host_dma_mib"] for r in per_rank_cp),
         "ranks": per_rank_cp,
     }
 
@@ -643,47 +704,80 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
             interconnect_vals = [v for v in (pcie_tx, pcie_rx, pcie_tx_p90, pcie_rx_p90, nvl_tx, nvl_rx) if v is not None]
             interconnect_max = max(interconnect_vals) if interconnect_vals else None
             ce_pct = (wmetrics.get("copy_engine_pct") or {}).get("mean_pct")
-            # Mark interconnect saturated when either sustained/burst PMU util is high (>=70%)
-            # OR communication dominates critical-path exposure (>=50%) on the overall/comm window.
-            interconnect_status = _classify_util(interconnect_max)
-            if interconnect_status != "saturated":
-                if wname in {"project", "communication_span"} and float(cp.get("comm_critical_path_exposure_pct") or 0.0) >= 50.0:
-                    interconnect_status = "saturated"
-                elif wname.startswith("phase:") and nccl_k:
-                    # Purely generic: check if NCCL kernels cover >=50% of this phase's active duration.
-                    w_spans = next((sp for lbl, sp in windows if lbl == wname), [])
-                    w_ms = _interval_union_ms(w_spans)
-                    if w_ms > 0:
-                        nccl_in_phase = []
-                        for k in nccl_k:
-                            ks, ke = int(k["start"]), int(k["end"])
-                            for ps, pe in w_spans:
-                                ov_s, ov_e = max(ks, ps), min(ke, pe)
-                                if ov_e > ov_s:
-                                    nccl_in_phase.append((ov_s, ov_e))
-                        if (_interval_union_ms(nccl_in_phase) / w_ms) >= 0.5:
-                            interconnect_status = "saturated"
+            # Strictly separate wire bandwidth saturation (PMU) from critical-path exposure
+            # and cross-rank wait skew so exposure-bound or DMA-heavy phases are never misread
+            # as link-bandwidth saturation (while preserving `status` compatibility).
+            wire_bw_status = _classify_util(interconnect_max)
+            window_comm_exp_pct: float | None = None
+            if wname in {"project", "communication_span"}:
+                window_comm_exp_pct = cp.get("comm_critical_path_exposure_pct")
+            elif wname.startswith("phase:") and nccl_k:
+                w_spans = next((sp for lbl, sp in windows if lbl == wname), [])
+                w_ms = _interval_union_ms(w_spans)
+                if w_ms > 0:
+                    nccl_in_phase = []
+                    for k in nccl_k:
+                        ks, ke = int(k["start"]), int(k["end"])
+                        for ps, pe in w_spans:
+                            ov_s, ov_e = max(ks, ps), min(ke, pe)
+                            if ov_e > ov_s:
+                                nccl_in_phase.append((ov_s, ov_e))
+                    window_comm_exp_pct = round(100.0 * _interval_union_ms(nccl_in_phase) / w_ms, 2)
 
+            dma_info = cp.get("dma_traffic") or {}
+            dma_host_mib = dma_info.get("total_host_dma_mib")
+            rank_wait_ms = comm_accounting.get("total_t_wait_max_ms")
+            comm_exec_ms = comm_accounting.get("total_t_exec_ms")
+
+            if wire_bw_status == "saturated":
+                interconnect_regime = "wire_saturated"
+            elif (rank_wait_ms is not None and comm_exec_ms is not None
+                  and float(rank_wait_ms) > 0.5 * max(0.001, float(comm_exec_ms))
+                  and float(rank_wait_ms) >= 0.5):
+                interconnect_regime = "wait_skew_dominated"
+            elif window_comm_exp_pct is not None and float(window_comm_exp_pct) >= 50.0:
+                interconnect_regime = "exposure_dominated_not_wire_saturated"
+            elif dma_host_mib is not None and float(dma_host_mib) >= 4.0 and float(dma_info.get("memcpy_exposed_ms") or 0.0) >= 0.5:
+                interconnect_regime = "dma_host_heavy"
+            elif wire_bw_status != "unknown" or window_comm_exp_pct is not None:
+                interconnect_regime = "balanced_or_low"
+            else:
+                interconnect_regime = "unknown"
+
+            interconnect_status = wire_bw_status
+            if interconnect_status != "saturated" and window_comm_exp_pct is not None and float(window_comm_exp_pct) >= 50.0:
+                interconnect_status = "saturated"
+
+            interconnect_dim = {
+                "pcie_tx_pct": pcie_tx, "pcie_rx_pct": pcie_rx,
+                "pcie_tx_p90_pct": pcie_tx_p90, "pcie_rx_p90_pct": pcie_rx_p90,
+                **({"nvlink_tx_pct": nvl_tx, "nvlink_rx_pct": nvl_rx}
+                   if (nvl_tx is not None or nvl_rx is not None) else {}),
+                "calibrated_busbw_gbps": capabilities.get("calibrated_collective_busbw_gbps"),
+                "p2p_available": capabilities.get("p2p_available"),
+                "wire_bw_status": wire_bw_status,
+                "comm_exposure_pct": window_comm_exp_pct,
+                **({"dma_host_mib": dma_host_mib} if (dma_host_mib and float(dma_host_mib) > 0.0) else {}),
+                "interconnect_regime": interconnect_regime,
+                "status": interconnect_status,
+            }
+            ce_dim = {
+                "copy_engine_pct": ce_pct,
+                "comm_wait_max_ms": comm_accounting.get("total_t_wait_max_ms"),
+                "comm_cp_exposure_pct": cp.get("comm_critical_path_exposure_pct"),
+                **({"memcpy_exposed_ms": dma_info.get("memcpy_exposed_ms"),
+                    "memcpy_overlapped_compute_ms": dma_info.get("memcpy_overlapped_compute_ms")}
+                   if dma_info.get("memcpy_count") else {}),
+                "idle_gap_pct": cp.get("idle_gap_pct"),
+                "status": _classify_util(ce_pct),
+            }
             dims = {
                 "1_tensor_compute": {"mean_pct": tensor_pct, "status": _classify_util(tensor_pct)},
                 "2_simt_sm": {"sm_active_pct": sm_pct, "unallocated_warps_pct": unalloc_pct, "status": _classify_util(sm_pct)},
                 "3_hbm_bandwidth": {"dram_read_pct": dram_r, "dram_write_pct": dram_w, "dram_max_pct": dram_max, "status": _classify_util(dram_max)},
                 "4_hbm_capacity": {**hbm, "status": _classify_capacity(hbm.get("used_pct"), hbm.get("free_gib"))},
-                "5_interconnect": {
-                    "pcie_tx_pct": pcie_tx, "pcie_rx_pct": pcie_rx,
-                    "pcie_tx_p90_pct": pcie_tx_p90, "pcie_rx_p90_pct": pcie_rx_p90,
-                    "nvlink_tx_pct": nvl_tx, "nvlink_rx_pct": nvl_rx,
-                    "calibrated_busbw_gbps": capabilities.get("calibrated_collective_busbw_gbps"),
-                    "p2p_available": capabilities.get("p2p_available"),
-                    "status": interconnect_status,
-                },
-                "6_copy_engine_and_wait": {
-                    "copy_engine_pct": ce_pct,
-                    "comm_wait_max_ms": comm_accounting.get("total_t_wait_max_ms"),
-                    "comm_cp_exposure_pct": cp.get("comm_critical_path_exposure_pct"),
-                    "idle_gap_pct": cp.get("idle_gap_pct"),
-                    "status": _classify_util(ce_pct),
-                },
+                "5_interconnect": interconnect_dim,
+                "6_copy_engine_and_wait": ce_dim,
                 "7_host_ddr_and_cpu": {
                     "ddr_available_gib": capabilities.get("host_ddr_available_gib"),
                     "ddr_total_gib": capabilities.get("host_ddr_total_gib"),
@@ -750,14 +844,29 @@ def _enforce_size_budget(profile: dict[str, Any], max_bytes: int = MAX_PROFILE_B
             ncu["kernels"].pop()
             ncu["omitted_kernels"] = int(ncu.get("omitted_kernels", 0)) + 1
 
+    # Trim secondary communication_span first (explicit phase:* windows carry richer semantics),
+    # then drop rank>0 duplicate phase details if still >20 KB, before ever trimming named phases on rank 0.
     matrix = profile.get("resource_slack_matrix")
-    if isinstance(matrix, list):
+    if isinstance(matrix, list) and encoded_len(profile) > max_bytes:
+        for r in matrix:
+            if isinstance(r.get("phases"), list) and len(r["phases"]) > 2:
+                r["phases"] = [p for p in r["phases"] if p.get("window") != "communication_span"]
+                if encoded_len(profile) <= max_bytes:
+                    return profile
+
+    if isinstance(matrix, list) and len(matrix) > 1 and encoded_len(profile) > max_bytes:
+        for r in matrix[1:]:
+            if isinstance(r.get("phases"), list) and len(r["phases"]) > 1:
+                r["phases"] = r["phases"][:1]
+                if encoded_len(profile) <= max_bytes:
+                    return profile
+
+    if isinstance(matrix, list) and encoded_len(profile) > max_bytes:
         for r in matrix:
             if isinstance(r.get("phases"), list):
                 while len(r["phases"]) > 2 and encoded_len(profile) > max_bytes:
                     r["phases"].pop()
 
-    # If still >20 KB on multi-rank runs, drop rank>0 duplicate phase details (rank 0 + worst-rank CP retained).
     if isinstance(matrix, list) and len(matrix) > 1 and encoded_len(profile) > max_bytes:
         profile["resource_slack_matrix"] = matrix[:1]
         profile["resource_slack_matrix_ranks_omitted"] = len(matrix) - 1
@@ -809,7 +918,7 @@ def build_hardware_profile(*, discovery: dict[str, Any],
 
 
 def profile_delta(before: dict[str, Any] | None, after: dict[str, Any] | None) -> dict[str, Any]:
-    """Compute clean Pass-2 hardware deltas between parent (before) and candidate (after)."""
+    """Compute clean Pass-2 per-rank aligned multi-dimensional deltas (before -> after)."""
     if not before or not after:
         return {"status": "unavailable", "reason": "missing before or after hardware profile"}
 
@@ -818,37 +927,110 @@ def profile_delta(before: dict[str, Any] | None, after: dict[str, Any] | None) -
             return None
         return round(float(b) - float(a), 4)
 
-    def _first_proj_dims(prof):
-        mat = prof.get("resource_slack_matrix") or []
-        if not mat:
-            return {}
-        phases = mat[0].get("phases") or []
-        return (phases[0].get("dimensions") or {}) if phases else {}
+    def _rank_phases(prof):
+        out: dict[int, dict[str, dict[str, Any]]] = {}
+        for idx, row in enumerate(prof.get("resource_slack_matrix") or []):
+            rid = int(row.get("rank", idx))
+            out[rid] = {str(p.get("window", f"phase_{i}")): p for i, p in enumerate(row.get("phases") or [])}
+        return out
+
+    def _rank_cp(prof):
+        out: dict[int, dict[str, Any]] = {}
+        for idx, row in enumerate((prof.get("critical_path") or {}).get("ranks") or []):
+            out[int(row.get("rank", idx))] = row
+        return out
+
+    def _slowest_rank(prof):
+        cp = prof.get("critical_path") or {}
+        if cp.get("slowest_rank") is not None:
+            return int(cp["slowest_rank"])
+        ranks = cp.get("ranks") or []
+        if ranks:
+            worst = max(ranks, key=lambda r: float(r.get("window_wall_ms") or 0.0))
+            return int(worst.get("rank", 0))
+        return None
+
+    def _dims_for(phase_map: dict[str, dict[str, Any]], window: str = "project") -> dict[str, Any]:
+        if window in phase_map:
+            return phase_map[window].get("dimensions") or {}
+        if phase_map:
+            return next(iter(phase_map.values())).get("dimensions") or {}
+        return {}
 
     b_cp, a_cp = before.get("critical_path") or {}, after.get("critical_path") or {}
     b_cm, a_cm = before.get("communication_accounting") or {}, after.get("communication_accounting") or {}
-    b_d, a_d = _first_proj_dims(before), _first_proj_dims(after)
+    b_mat, a_mat = _rank_phases(before), _rank_phases(after)
+    b_cp_by_rank, a_cp_by_rank = _rank_cp(before), _rank_cp(after)
+
+    common_ranks = sorted(set(b_mat.keys()) | set(a_mat.keys()) | set(b_cp_by_rank.keys()) | set(a_cp_by_rank.keys()))
+    by_rank: list[dict[str, Any]] = []
+    for rid in common_ranks:
+        bd = _dims_for(b_mat.get(rid, {}), "project")
+        ad = _dims_for(a_mat.get(rid, {}), "project")
+        br = b_cp_by_rank.get(rid) or {}
+        ar = a_cp_by_rank.get(rid) or {}
+        b_dma = br.get("dma_traffic") or {}
+        a_dma = ar.get("dma_traffic") or {}
+        a_proj = a_mat.get(rid, {}).get("project") or (next(iter(a_mat.get(rid, {}).values())) if a_mat.get(rid) else {})
+        by_rank.append({
+            "rank": rid,
+            "delta_wall_ms": _diff(br.get("window_wall_ms"), ar.get("window_wall_ms")),
+            "delta_comm_exposed_ms": _diff(br.get("comm_exposed_ms"), ar.get("comm_exposed_ms")),
+            "delta_comm_cp_exposure_pct": _diff(br.get("comm_critical_path_exposure_pct"), ar.get("comm_critical_path_exposure_pct")),
+            "delta_memcpy_exposed_ms": _diff(br.get("memcpy_exposed_ms"), ar.get("memcpy_exposed_ms")),
+            "delta_memcpy_overlapped_compute_ms": _diff(br.get("memcpy_overlapped_compute_ms"), ar.get("memcpy_overlapped_compute_ms")),
+            "delta_dma_host_mib": _diff(b_dma.get("total_host_dma_mib"), a_dma.get("total_host_dma_mib")),
+            "delta_idle_gap_pct": _diff(br.get("idle_gap_pct"), ar.get("idle_gap_pct")),
+            "delta_tensor_active_pct": _diff((bd.get("1_tensor_compute") or {}).get("mean_pct"),
+                                             (ad.get("1_tensor_compute") or {}).get("mean_pct")),
+            "delta_sm_active_pct": _diff((bd.get("2_simt_sm") or {}).get("sm_active_pct"),
+                                         (ad.get("2_simt_sm") or {}).get("sm_active_pct")),
+            "delta_dram_max_pct": _diff((bd.get("3_hbm_bandwidth") or {}).get("dram_max_pct"),
+                                        (ad.get("3_hbm_bandwidth") or {}).get("dram_max_pct")),
+            "delta_pcie_tx_pct": _diff((bd.get("5_interconnect") or {}).get("pcie_tx_pct"),
+                                       (ad.get("5_interconnect") or {}).get("pcie_tx_pct")),
+            "delta_pcie_rx_pct": _diff((bd.get("5_interconnect") or {}).get("pcie_rx_pct"),
+                                       (ad.get("5_interconnect") or {}).get("pcie_rx_pct")),
+            "delta_nvlink_tx_pct": _diff((bd.get("5_interconnect") or {}).get("nvlink_tx_pct"),
+                                         (ad.get("5_interconnect") or {}).get("nvlink_tx_pct")),
+            "delta_nvlink_rx_pct": _diff((bd.get("5_interconnect") or {}).get("nvlink_rx_pct"),
+                                         (ad.get("5_interconnect") or {}).get("nvlink_rx_pct")),
+            "delta_hbm_peak_gib": _diff((bd.get("4_hbm_capacity") or {}).get("peak_allocated_gib"),
+                                        (ad.get("4_hbm_capacity") or {}).get("peak_allocated_gib")),
+            "after_interconnect_regime": (ad.get("5_interconnect") or {}).get("interconnect_regime"),
+            "after_bottlenecks": a_proj.get("bottleneck_resources", []),
+            "after_surpluses": a_proj.get("surplus_resources", []),
+        })
+
+    slowest_before = _slowest_rank(before)
+    slowest_after = _slowest_rank(after)
+    slowest_switched = (slowest_before is not None and slowest_after is not None and slowest_before != slowest_after)
+    anchor_rank = slowest_after if slowest_after in a_mat else (common_ranks[0] if common_ranks else 0)
+    anchor_after_proj = a_mat.get(anchor_rank, {}).get("project") or (next(iter(a_mat.get(anchor_rank, {}).values())) if a_mat.get(anchor_rank) else {})
+
+    def _mean_rank_field(field: str) -> float | None:
+        vals = [r[field] for r in by_rank if r.get(field) is not None]
+        return round(statistics.mean(vals), 4) if vals else None
 
     return {
         "status": "observed",
-        "units": {"time": "ms", "utilization": "percentage_points", "capacity": "GiB"},
+        "units": {"time": "ms", "payload": "MiB", "utilization": "percentage_points", "capacity": "GiB"},
+        "slowest_rank_before": slowest_before,
+        "slowest_rank_after": slowest_after,
+        "slowest_rank_switched": slowest_switched,
         "delta_wall_ms": _diff(b_cp.get("max_rank_wall_ms"), a_cp.get("max_rank_wall_ms")),
         "delta_comm_exec_ms": _diff(b_cm.get("total_t_exec_ms"), a_cm.get("total_t_exec_ms")),
         "delta_comm_wait_ms": _diff(b_cm.get("total_t_wait_max_ms"), a_cm.get("total_t_wait_max_ms")),
         "delta_comm_cp_exposure_pct": _diff(b_cp.get("max_comm_exposure_pct"), a_cp.get("max_comm_exposure_pct")),
         "delta_idle_gap_pct": _diff(b_cp.get("max_idle_gap_pct"), a_cp.get("max_idle_gap_pct")),
-        "delta_tensor_active_pct": _diff((b_d.get("1_tensor_compute") or {}).get("mean_pct"),
-                                         (a_d.get("1_tensor_compute") or {}).get("mean_pct")),
-        "delta_sm_active_pct": _diff((b_d.get("2_simt_sm") or {}).get("sm_active_pct"),
-                                     (a_d.get("2_simt_sm") or {}).get("sm_active_pct")),
-        "delta_dram_max_pct": _diff((b_d.get("3_hbm_bandwidth") or {}).get("dram_max_pct"),
-                                    (a_d.get("3_hbm_bandwidth") or {}).get("dram_max_pct")),
-        "delta_pcie_tx_pct": _diff((b_d.get("5_interconnect") or {}).get("pcie_tx_pct"),
-                                   (a_d.get("5_interconnect") or {}).get("pcie_tx_pct")),
-        "delta_pcie_rx_pct": _diff((b_d.get("5_interconnect") or {}).get("pcie_rx_pct"),
-                                   (a_d.get("5_interconnect") or {}).get("pcie_rx_pct")),
-        "delta_hbm_peak_gib": _diff((b_d.get("4_hbm_capacity") or {}).get("peak_allocated_gib"),
-                                    (a_d.get("4_hbm_capacity") or {}).get("peak_allocated_gib")),
-        "after_bottlenecks": ((after.get("resource_slack_matrix") or [{}])[0].get("phases") or [{}])[0].get("bottleneck_resources", []),
-        "after_surpluses": ((after.get("resource_slack_matrix") or [{}])[0].get("phases") or [{}])[0].get("surplus_resources", []),
+        "delta_dma_host_mib": _diff(b_cp.get("max_host_dma_mib"), a_cp.get("max_host_dma_mib")),
+        "delta_tensor_active_pct": _mean_rank_field("delta_tensor_active_pct"),
+        "delta_sm_active_pct": _mean_rank_field("delta_sm_active_pct"),
+        "delta_dram_max_pct": _mean_rank_field("delta_dram_max_pct"),
+        "delta_pcie_tx_pct": _mean_rank_field("delta_pcie_tx_pct"),
+        "delta_pcie_rx_pct": _mean_rank_field("delta_pcie_rx_pct"),
+        "delta_hbm_peak_gib": _mean_rank_field("delta_hbm_peak_gib"),
+        "after_bottlenecks": anchor_after_proj.get("bottleneck_resources", []),
+        "after_surpluses": anchor_after_proj.get("surplus_resources", []),
+        "by_rank": by_rank,
     }

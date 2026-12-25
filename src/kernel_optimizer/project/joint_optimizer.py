@@ -80,8 +80,24 @@ def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
     trial_id = "joint-" + uuid4().hex[:10]
     trial_root = search.output / "trials" / trial_id
     trial_root.mkdir(parents=True)
-    common["optimizer-check.json"] = capability(search, parent, allowed_scopes,
-                                                [g["id"] for g in eligible], trial_root)
+    common["optimizer-check.json"] = capability(
+        search, parent, allowed_scopes, [g["id"] for g in eligible], trial_root,
+        allowed_modes=search.config.project_defaults.optimizer_check_modes,
+        no_timing=search.config.project_defaults.optimizer_check_no_timing,
+    )
+    # Attach frozen fixed-partner slope views when supplied (e.g. controlled 2x2
+    # S x P ablation) or derived from prior parameter screening on the parent.
+    probe_path_cfg = search.config.project_defaults.parent_probe_observations_path
+    if probe_path_cfg:
+        from pathlib import Path
+        from kernel_optimizer.project.project_slopes import build_slope_views_from_probe_records
+        p = Path(probe_path_cfg)
+        if not p.is_absolute():
+            p = search.output / p
+        probe_payload = json.loads(p.read_text(encoding="utf-8"))
+        slope_views = build_slope_views_from_probe_records(probe_payload)
+        common["performance-slopes.json"] = json.dumps(slope_views["performance_slopes"], indent=2)
+        common["resource-slopes.json"] = json.dumps(slope_views["resource_slopes"], indent=2)
     prompt = load_prompt(search.config, "optimizer")
     if search.config.project_defaults.optimizer_diagnostics:
         from kernel_optimizer.project import optimizer_diagnostics

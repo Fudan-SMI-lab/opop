@@ -19,8 +19,9 @@ class ProjectAgents:
     def generate(self, role: str, inputs: dict[str, str | bytes], instructions: str,
                  outputs: tuple[str, ...], feedback: str | None = None,
                  validator: Callable[[Path], None] | None = None) -> tuple[Path, dict]:
-        from kernel_optimizer.project.evidence_view import role_inputs
+        from kernel_optimizer.project.evidence_view import apply_ablation_arm, role_inputs
         inputs, feedback = role_inputs(self.runtime.cfg, role, inputs, feedback)
+        inputs, feedback = apply_ablation_arm(self.runtime.cfg, role, inputs, feedback)
         # v7 opt-in indexed evidence access: applied ONLY to fresh ordinary
         # optimizer delivery, AFTER the structured/raw evidence view, so the
         # indexed datasets are exactly the surviving complete datasets and a

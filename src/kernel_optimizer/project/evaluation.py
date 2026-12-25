@@ -650,7 +650,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         write_json(destination, observed)
         return {"valid": True, "discovery": str(destination), "coverage": observed["coverage"],
                 "call_sites": len(observed["calls"]), "groups": len(observed["groups"])}
-    if action in {"evaluate", "binding_ablation"}:
+    if action in {"evaluate", "evaluate_quality_only", "binding_ablation"}:
         from kernel_optimizer.project.reference_store import load_reference
         reference = load_reference(reference_path)
         reset(state)
@@ -667,20 +667,54 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
                 failed_records.append(failed_observation_record(
                     context["rank"], "evaluate", "failed_quality_comparison", index,
                     check, reference[index], observed))
-        # Optional held-out multi-input generalization check (prevents fixture overfitting
-        # when candidates fit auxiliary transforms/codecs during setup or warmup).
+        # Strict consensus-checked held-out multi-input generalization gate (prevents
+        # fixture overfitting when candidates fit auxiliary transforms/codecs, and never
+        # silently passes when held_out_validation=true has missing/empty/asymmetric data).
         held_out_checks = []
+        held_out_failure = None
+        held_out_required = bool(quality.get("held_out_validation"))
         held_out_ref_path = Path(parameters.get("reference_dir", context["output"])) / f"held-out-reference-rank-{context['rank']}.pt"
-        if callable(getattr(adapter, "held_out_observations", None)) and held_out_ref_path.is_file():
+        has_ho_callback = callable(getattr(adapter, "held_out_observations", None))
+        has_ho_ref = held_out_ref_path.is_file()
+        any_ho_present = not consensus(not (has_ho_callback or has_ho_ref))
+        can_run_ho = consensus(has_ho_callback and has_ho_ref)
+        if can_run_ho:
             expected_ho = load_reference(held_out_ref_path)
-            actual_ho = adapter.held_out_observations(state, lambda: operation(track=False))
-            for ho_idx, (act_item, exp_item) in enumerate(zip(actual_ho, expected_ho, strict=True)):
-                ho_check = compare(act_item, exp_item, quality, path=f"held_out[{ho_idx}]")
-                held_out_checks.append({"held_out_index": ho_idx, **ho_check})
-                if not ho_check["passed"]:
-                    failed_records.append(failed_observation_record(
-                        context["rank"], "evaluate_held_out", "failed_held_out_generalization", ho_idx,
-                        ho_check, exp_item, act_item))
+            expected_ho_valid = isinstance(expected_ho, (list, tuple)) and len(expected_ho) > 0
+            if consensus(expected_ho_valid):
+                actual_ho = adapter.held_out_observations(state, lambda: operation(track=False))
+                if not isinstance(actual_ho, (list, tuple)) or len(actual_ho) == 0:
+                    held_out_failure = "empty_held_out_observations"
+                elif len(actual_ho) != len(expected_ho):
+                    held_out_failure = f"held_out_count_mismatch: got {len(actual_ho)}, expected {len(expected_ho)}"
+                else:
+                    for ho_idx, (act_item, exp_item) in enumerate(zip(actual_ho, expected_ho, strict=True)):
+                        # Verify explicit sample IDs when held-out entries are keyed dicts.
+                        id_mismatch = None
+                        if isinstance(exp_item, dict):
+                            for id_key in ("sample_id", "id"):
+                                if id_key in exp_item:
+                                    if not isinstance(act_item, dict) or act_item.get(id_key) != exp_item.get(id_key):
+                                        id_mismatch = f"held_out[{ho_idx}].{id_key}: got {act_item.get(id_key) if isinstance(act_item, dict) else None!r}, expected {exp_item.get(id_key)!r}"
+                                        break
+                        if id_mismatch is not None:
+                            ho_check = {"passed": False, "reason": id_mismatch}
+                        else:
+                            ho_check = compare(act_item, exp_item, quality, path=f"held_out[{ho_idx}]")
+                        held_out_checks.append({"held_out_index": ho_idx, **ho_check})
+                        if not ho_check["passed"]:
+                            failed_records.append(failed_observation_record(
+                                context["rank"], "evaluate_held_out", "failed_held_out_generalization", ho_idx,
+                                ho_check, exp_item, act_item))
+            else:
+                held_out_failure = "empty_held_out_reference"
+        elif held_out_required or any_ho_present:
+            if not has_ho_callback:
+                held_out_failure = "missing_held_out_observations_callback"
+            elif not has_ho_ref:
+                held_out_failure = "missing_held_out_reference_file"
+            else:
+                held_out_failure = "asymmetric_held_out_setup_across_ranks"
         observed = None
         coverage = {bundle["id"]: {"counts": dict(binding.counts), "fallbacks": dict(binding.fallbacks),
                                    "required": bundle["expected_calls"], **binding.path_telemetry()} for bundle, binding in bindings}
@@ -690,10 +724,15 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         # gates: every rank reaches this collective, so no rank leaves early
         # for a policy mismatch while another enters the next one.
         policy_ok = scope.ok if scope is not None else True
-        held_out_ok = all(c["passed"] for c in held_out_checks)
+        if held_out_required or any_ho_present:
+            held_out_ok = (can_run_ho and held_out_failure is None
+                           and len(held_out_checks) > 0
+                           and all(c["passed"] for c in held_out_checks))
+        else:
+            held_out_ok = True
         valid = consensus(all(check["passed"] for check in checks) and held_out_ok and covered and unchanged and policy_ok)
         samples = []
-        if valid:
+        if valid and action != "evaluate_quality_only":
             if invocation_lifetime:
                 result = None
             mode("measure")
@@ -716,6 +755,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         policy_final = scope.ok if scope is not None else True
         evaluation_result = {"valid": valid and policy_final, "checks": checks,
                              **({"held_out_checks": held_out_checks} if held_out_checks else {}),
+                             **({"held_out_failure": held_out_failure} if held_out_failure is not None else {}),
                              "coverage": coverage,
                              "math_policy_unchanged": unchanged,
                              "math_policy_initial": policies,
@@ -743,8 +783,23 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         reference.append(snapshot(adapter.observe(state, result)))
     from kernel_optimizer.project.reference_store import save_reference
     save_reference(reference, reference_path)
-    if callable(getattr(adapter, "held_out_observations", None)):
-        held_out_ref = [snapshot(item) for item in adapter.held_out_observations(state, lambda: operation(track=False))]
+    held_out_required = bool(quality.get("held_out_validation"))
+    has_ho_callback = callable(getattr(adapter, "held_out_observations", None))
+    all_have_ho = consensus(has_ho_callback)
+    any_have_ho = not consensus(not has_ho_callback)
+    if held_out_required and not all_have_ho:
+        return {"valid": False, "failure": "missing_held_out_observations_callback",
+                **({"execution_policy": scope.summary()} if scope is not None else {})}
+    if any_have_ho and not all_have_ho:
+        return {"valid": False, "failure": "asymmetric_held_out_observations_callback",
+                **({"execution_policy": scope.summary()} if scope is not None else {})}
+    if all_have_ho:
+        raw_ho = adapter.held_out_observations(state, lambda: operation(track=False))
+        ho_nonempty = isinstance(raw_ho, (list, tuple)) and len(raw_ho) > 0
+        if not consensus(ho_nonempty):
+            return {"valid": False, "failure": "empty_held_out_observations",
+                    **({"execution_policy": scope.summary()} if scope is not None else {})}
+        held_out_ref = [snapshot(item) for item in raw_ho]
         held_out_ref_path = Path(parameters.get("reference_dir", context["output"])) / f"held-out-reference-rank-{context['rank']}.pt"
         save_reference(held_out_ref, held_out_ref_path)
     reset(state)

@@ -22,7 +22,7 @@ from kernel_optimizer.runtime.execution import write_json
 _MODES = ("quality", "paired")
 
 
-def capability(search, parent, allowed_scopes, eligible_groups, trial_root):
+def capability(search, parent, allowed_scopes, eligible_groups, trial_root, *, allowed_modes=None, no_timing=False):
     """Publish a fixed context without provider settings or credentials.
 
     The context freezes run, parent, request/discovery hashes and the eligible
@@ -31,9 +31,14 @@ def capability(search, parent, allowed_scopes, eligible_groups, trial_root):
     own sandbox, so a check can never silently reuse a previous attempt's bytes
     or a scope policy from another trial.
     """
+    modes = tuple(allowed_modes) if allowed_modes is not None else _MODES
+    if not modes or any(m not in _MODES for m in modes):
+        raise ValueError(f"allowed_modes must be a non-empty subset of {list(_MODES)}, got {modes!r}")
     context = trial_root / "optimizer-check-context.json"
     value = {"run": str(search.output), "parent": parent.id,
              "allowed_scopes": list(allowed_scopes), "eligible_groups": list(eligible_groups),
+             "allowed_modes": list(modes),
+             "no_timing": bool(no_timing),
              "request_sha256": hashlib.sha256((search.output / "request.json").read_bytes()).hexdigest(),
              "discovery_sha256": hashlib.sha256((search.output / "discovery.json").read_bytes()).hexdigest()}
     write_json(context, value)
@@ -45,11 +50,18 @@ def capability(search, parent, allowed_scopes, eligible_groups, trial_root):
     bootstrap = ("import runpy, sys; "
                  f"sys.path.insert(0, {source_root!r}); "
                  f"runpy.run_module({__name__!r}, run_name='__main__')")
+    mode_docs = {
+        "quality": (
+            "Run the saved files through the existing leased full-quality correctness & coverage check only (timing withheld)."
+            if no_timing else
+            "Run the saved files through the existing leased full-quality evaluate endpoint once, with the dynamic selection validated before execution."
+        ),
+        "paired": "Run original full-quality evaluate endpoints in AB then BA order against the SAME frozen current parent, with the existing paired decision/noise/anchor logic.",
+    }
     return json.dumps({"command": [sys.executable, "-c", bootstrap, "--context", str(context.resolve()),
                                    "--candidate", "."],
                        "parameters": "Optional --parameters JSON object; provide every declared parameter explicitly.",
-                       "modes": {"quality": "Run the saved files through the existing leased full-quality evaluate endpoint once, with the dynamic selection validated before execution.",
-                                 "paired": "Run original full-quality evaluate endpoints in AB then BA order against the SAME frozen current parent, with the existing paired decision/noise/anchor logic."},
+                       "modes": {m: mode_docs[m] for m in modes},
                        "purpose": "Query real leased execution for the exact saved selection/candidate/proposal bytes during one joint optimizer session. "
                                   "Validates scope, group membership, effect closure, bundle inheritance, exact parameter domains and the frozen parent before any worker runs. "
                                   "No publication, no collectors, no parameter search, no acceptance, no retry loop.",
@@ -82,6 +94,9 @@ def check(context_path: Path, generated: Path, parameters: dict, mode: str = "qu
     if mode not in _MODES:
         raise ValueError(f"optimizer check mode must be one of {list(_MODES)}")
     context = json.loads(context_path.read_bytes())
+    allowed_modes = tuple(context.get("allowed_modes") or _MODES)
+    if mode not in allowed_modes:
+        raise ValueError(f"optimizer check mode {mode!r} is disabled for this trial (allowed: {list(allowed_modes)})")
     search = ProjectSearch(AppConfig(), Path(context["run"]))
     parent = search.revisions.current()
     if parent.id != context["parent"]:
@@ -131,13 +146,25 @@ def check(context_path: Path, generated: Path, parameters: dict, mode: str = "qu
         bundle = bundle.model_copy(update={"parameters": parameters})
         revision = search.revisions.stage(bundle)
         if mode == "quality":
-            run = search.execute(revision, ident, "evaluate")
+            no_timing = bool(context.get("no_timing", False))
+            eval_action = "evaluate_quality_only" if no_timing else "evaluate"
+            run = search.execute(revision, ident, eval_action)
             write_json(root / "worker-result.json", run)
+            ranks_ev = [_rank_evidence(r) for r in run.get("ranks", [])]
+            if no_timing:
+                for row in ranks_ev:
+                    row["metrics"] = None
+                    row["samples"] = None
+                    row["metric_samples"] = None
+                    row["setup"] = None
+                exec_summary = {"failure": run.get("failure"), "timing_withheld": True}
+            else:
+                exec_summary = {"failure": run.get("failure"), "wall_s": run.get("wall_s"),
+                                "lease_wait_s": run.get("lease_wait_s")}
             record.update(status=run["status"], quality_valid=valid_run(run), revision=revision.id,
                           worker_result=str(root / "worker-result.json"),
-                          execution={"failure": run.get("failure"), "wall_s": run.get("wall_s"),
-                                     "lease_wait_s": run.get("lease_wait_s")},
-                          ranks=[_rank_evidence(r) for r in run.get("ranks", [])])
+                          execution=exec_summary,
+                          ranks=ranks_ev)
         else:
             pair_count = int(search.request.objective.get("paired_repeats", 2))
             if pair_count < 2:

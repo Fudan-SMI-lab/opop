@@ -892,6 +892,27 @@ class ProjectDefaults(StrictConfig):
     # v8 cross-round mechanism diversity & post-commit residual refresh.
     # Default false preserves legacy feedback routing.
     mechanism_ledger: bool = False
+    # v8.1 controlled 2x2 (S x P) ablation delivery switch.
+    # Default "none" preserves exact v8 behavior. When set to one of the four
+    # ablation arms, all four arms share identical raw measurements, identical
+    # fixed-partner performance slopes (dJ/dtheta), and identical 4-axis prompt,
+    # toggling ONLY explicit slack summary (S) and paired resource slopes (P).
+    ablation_arm: Literal[
+        "none",
+        "A_raw_perf_slopes",
+        "B_slack_only",
+        "C_resource_slopes_only",
+        "D_slack_and_resource_slopes",
+    ] = "none"
+    # Restrict authoring optimizer-check modes (e.g. ["quality"] during controlled
+    # ablation so arms cannot replace missing S/P with in-session timing probes).
+    optimizer_check_modes: list[Literal["quality", "paired"]] = Field(default_factory=lambda: ["quality", "paired"])
+    # When true, optimizer-check --mode quality verifies correctness/coverage only
+    # and withholds timing/latency samples so ablation arms cannot probe timing in-session.
+    optimizer_check_no_timing: bool = False
+    # Optional path to a frozen parent fixed-partner probe table JSON so all 4
+    # ablation arms start from byte-identical fixed-partner observations.
+    parent_probe_observations_path: str | None = None
 
 
 class AppConfig(StrictConfig):
