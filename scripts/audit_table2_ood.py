@@ -274,16 +274,27 @@ def main() -> int:
     z_local = u_global.shape[1] // world
     u_local = u_global[:, rank * z_local : (rank + 1) * z_local].contiguous()
 
+    wl = request.get("workload") or {}
+    channels = int(wl.get("channels", 32))
+    halo_width = int(wl.get("halo_width", 4))
+    steps = int(wl.get("steps", 6))
+    dt = float(wl.get("dt", 0.015))
+    diff_coeff = float(wl.get("diff_coeff", 0.12))
+    import inspect
+    solver_kwargs = {"channels": channels, "halo_width": halo_width, "steps": steps, "dt": dt}
+    if "diff_coeff" in inspect.signature(sim_ref.HaloSolver3D.__init__).parameters:
+        solver_kwargs["diff_coeff"] = diff_coeff
+
     with torch.no_grad():
-        solver_1gpu = sim_ref.HaloSolver3D(channels=32, halo_width=4, steps=6, dt=0.015).to(device).eval()
+        solver_1gpu = sim_ref.HaloSolver3D(**solver_kwargs).to(device).eval()
         u_g = u_global.clone()
-        r = 4
-        for _ in range(6):
+        r = halo_width
+        for _ in range(steps):
             pad = torch.cat([u_g[:, -r:], u_g, u_g[:, :r]], dim=1)
             u_g = solver_1gpu.stencil(pad)
         ref_local = u_g[:, rank * z_local : (rank + 1) * z_local].contiguous()
 
-        solver_2gpu = sim_ref.HaloSolver3D(channels=32, halo_width=4, steps=6, dt=0.015).to(device).eval()
+        solver_2gpu = sim_ref.HaloSolver3D(**solver_kwargs).to(device).eval()
         base_ms, base_out = _bench_2gpu(lambda: solver_2gpu(u_local), warmup=2, repeats=5)
         base_err = _nrmse(base_out, ref_local)
 
