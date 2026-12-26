@@ -674,10 +674,10 @@ def main() -> int:
         evo_cfg = EvolutionConfig(
             task_sys_msg=spec["sys_msg"],
             patch_types=["diff", "full"],
-            patch_type_probs=[0.6, 0.4],
+            patch_type_probs=[0.2, 0.8],
             num_generations=args.generations,
-            max_patch_attempts=3,
-            max_patch_resamples=2,
+            max_patch_attempts=2,
+            max_patch_resamples=1,
             job_type="local",
             language="python",
             llm_models=[args.model_id],
