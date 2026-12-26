@@ -17,8 +17,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-from openevolve import OpenEvolve
-from openevolve.config import Config
+try:
+    from openevolve import OpenEvolve
+    from openevolve.config import Config
+except ImportError:
+    OpenEvolve = None  # type: ignore[assignment]
+    Config = None  # type: ignore[assignment]
 
 
 # ---------------------------------------------------------------------------
