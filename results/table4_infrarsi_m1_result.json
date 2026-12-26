@@ -1,0 +1,2124 @@
+{
+ "schema": "infrarsi-run-v1",
+ "run_id": "m1-ddp-gpt2-2gpu-20261226-103121",
+ "run_dir": "/home/ubuntu/kc-runs/table4_infrarsi_m1/m1-ddp-gpt2-2gpu-20261226-103121",
+ "project": {
+  "name": "m1-ddp-gpt2-2gpu",
+  "root": "/tmp/m1_infrarsi_work",
+  "knobs": [
+   "bucket_cap_mb",
+   "compile_mode",
+   "fused_adamw",
+   "gradient_as_bucket_view",
+   "nccl_buffsize",
+   "nccl_p2p_disable",
+   "static_graph",
+   "torch_compile"
+  ],
+  "gpus": 2,
+  "world": 2,
+  "steps": 12,
+  "window": [
+   5,
+   12
+  ],
+  "tolerance": 0.01,
+  "mutable": [
+   "train_step_mod.py"
+  ],
+  "frozen": [
+   "run_m1_infrarsi.py"
+  ],
+  "signals": "log",
+  "execution": "local"
+ },
+ "manifest": "/tmp/m1_infrarsi_work/infrarsi.yaml",
+ "tolerance": 0.01,
+ "verifier": {
+  "kind": "Verifier",
+  "tolerance": 0.01,
+  "required": [
+   "completes",
+   "same_workload",
+   "loss_within_tolerance"
+  ],
+  "disabled": [],
+  "memory_cap_gib": 24
+ },
+ "reference": {
+  "config": {
+   "bucket_cap_mb": 25,
+   "gradient_as_bucket_view": false,
+   "static_graph": false,
+   "fused_adamw": false,
+   "torch_compile": false,
+   "compile_mode": "default",
+   "nccl_p2p_disable": "0",
+   "nccl_buffsize": 4194304
+  },
+  "attempt_id": "a3118a5b25988",
+  "valid": true,
+  "step_time": 0.11620532449887833,
+  "reasons": [],
+  "coverage": {
+   "checked": 8,
+   "applicable": 11,
+   "unchecked": [
+    "same_data",
+    "same_model",
+    "grad_norm_within_tolerance"
+   ]
+  },
+  "checks": [
+   {
+    "id": "completes",
+    "status": "pass",
+    "detail": "12/12 updates, exit 0"
+   },
+   {
+    "id": "no_errors",
+    "status": "pass",
+    "detail": "no error lines, finite loss and gradient norm"
+   },
+   {
+    "id": "memory_cap",
+    "status": "pass",
+    "detail": "peak 1.6 GiB vs cap 24.0 GiB"
+   },
+   {
+    "id": "same_workload",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "same_data",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "optimizer_steps",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "same_model",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "frozen_files",
+    "status": "pass",
+    "detail": "1 frozen files unchanged"
+   },
+   {
+    "id": "loss_within_tolerance",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "grad_norm_within_tolerance",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "timing_consistent",
+    "status": "pass",
+    "detail": "measured on InfraRSI's clock (0.1162 s/update); the codebase reports no step time to cross-check"
+   },
+   {
+    "id": "precision",
+    "status": "info",
+    "detail": "not reported"
+   }
+  ],
+  "step_time_source": "clock",
+  "rsd_window": 0.03483174814461448,
+  "log": "/home/ubuntu/kc-runs/table4_infrarsi_m1/m1-ddp-gpt2-2gpu-20261226-103121/attempts/m1-ddp-gpt2-2gpu-20261226-103121/c0-reference-a3118a5b/train.log",
+  "phases": {
+   "unit": "ms",
+   "mean_ms": {
+    "compute": 77.573,
+    "comm": 30.202,
+    "optimizer": 2.659
+   },
+   "top": [
+    "compute",
+    "comm",
+    "optimizer"
+   ],
+   "coverage": "3 profiled updates",
+   "step_ms": 124.522,
+   "share": {
+    "compute": 0.623,
+    "comm": 0.2425,
+    "optimizer": 0.0214
+   },
+   "residual_ms": 14.088,
+   "source": "profile"
+  },
+  "step_log": null,
+  "log_tail": [
+   "W1226 18:31:23.182000 684175 torch/distributed/run.py:851] ",
+   "W1226 18:31:23.182000 684175 torch/distributed/run.py:851] *****************************************",
+   "W1226 18:31:23.182000 684175 torch/distributed/run.py:851] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. ",
+   "W1226 18:31:23.182000 684175 torch/distributed/run.py:851] *****************************************",
+   "/home/ubuntu/venvs/v7/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.",
+   "  return func(*args, **kwargs)",
+   "step 1 | optim_step 1 | loss 9.187500 | grad_norm 0.635331 | lr 1.000000e-04 | tokens 4096 | step_ms 366.085 | mem 1.07GiB",
+   "step 2 | optim_step 2 | loss 9.187500 | grad_norm 0.629222 | lr 1.000000e-04 | tokens 4096 | step_ms 115.062 | mem 1.65GiB",
+   "step 3 | optim_step 3 | loss 9.187500 | grad_norm 0.620039 | lr 1.000000e-04 | tokens 4096 | step_ms 109.377 | mem 1.65GiB",
+   "step 4 | optim_step 4 | loss 9.187500 | grad_norm 0.616784 | lr 1.000000e-04 | tokens 4096 | step_ms 107.953 | mem 1.65GiB",
+   "step 5 | optim_step 5 | loss 9.187500 | grad_norm 0.611022 | lr 1.000000e-04 | tokens 4096 | step_ms 114.957 | mem 1.65GiB",
+   "step 6 | optim_step 6 | loss 9.187500 | grad_norm 0.605352 | lr 1.000000e-04 | tokens 4096 | step_ms 109.978 | mem 1.65GiB",
+   "step 7 | optim_step 7 | loss 9.187500 | grad_norm 0.599653 | lr 1.000000e-04 | tokens 4096 | step_ms 109.752 | mem 1.65GiB",
+   "step 8 | optim_step 8 | loss 9.187500 | grad_norm 0.594175 | lr 1.000000e-04 | tokens 4096 | step_ms 110.259 | mem 1.65GiB",
+   "step 9 | optim_step 9 | loss 9.125000 | grad_norm 0.591123 | lr 1.000000e-04 | tokens 4096 | step_ms 106.744 | mem 1.65GiB",
+   "step 10 | optim_step 10 | loss 9.187500 | grad_norm 0.579652 | lr 1.000000e-04 | tokens 4096 | step_ms 111.460 | mem 1.65GiB",
+   "step 11 | optim_step 11 | loss 9.187500 | grad_norm 0.578061 | lr 1.000000e-04 | tokens 4096 | step_ms 109.577 | mem 1.65GiB",
+   "step 12 | optim_step 12 | loss 9.187500 | grad_norm 0.572460 | lr 1.000000e-04 | tokens 4096 | step_ms 115.196 | mem 1.65GiB",
+   "training done"
+  ],
+  "gpu_hours": 0.005086944444444444,
+  "loss_repeat": {
+   "noise": 0.002779562828690131,
+   "updates": 8,
+   "tolerance": 0.01,
+   "repeat": 0.0,
+   "draws_vary": false,
+   "paired": false
+  }
+ },
+ "interconnect": {
+  "intra": "pcie"
+ },
+ "outcome": "improved",
+ "strategy": "bcomp",
+ "promotion": {
+  "promoted": "c5",
+  "config": {
+   "bucket_cap_mb": 100,
+   "gradient_as_bucket_view": false,
+   "static_graph": false,
+   "fused_adamw": false,
+   "torch_compile": false,
+   "compile_mode": "default",
+   "nccl_p2p_disable": "0",
+   "nccl_buffsize": 4194304
+  },
+  "overlay": {},
+  "tried": [
+   {
+    "candidate": "c5",
+    "step_time": 0.11124859862320591,
+    "items": [
+     {
+      "id": "speed_reproduces",
+      "status": "pass",
+      "detail": "re-run speedup x1.047 vs required > x1.037 (noise margin)",
+      "evidence": {
+       "speedup": 1.0471202758012956,
+       "margin": 0.036777229815025514
+      }
+     },
+     {
+      "id": "resume_continues",
+      "status": "unchecked",
+      "detail": "no checkpoint commands configured"
+     },
+     {
+      "id": "eval_matches",
+      "status": "unchecked",
+      "detail": "no eval command (or no checkpoint commands) configured"
+     },
+     {
+      "id": "user_tests",
+      "status": "unchecked",
+      "detail": "no test commands in the manifest"
+     }
+    ],
+    "passed": true,
+    "rescore": [
+     "ac563c15a57c1",
+     "ad331df99f45a"
+    ],
+    "rerun_vs_screen": {
+     "screen": 0.11124859862320591,
+     "rerun": 0.1132885771257861,
+     "log_ratio": 0.01817,
+     "beyond_margin": false
+    },
+    "reference_repeat": 0.02062,
+    "reference_repeat_loss_deviation": 0.0,
+    "candidate_repeat_loss_deviation": 0.0
+   }
+  ],
+  "gpu_hours": 0.009681388888888889,
+  "ref_offsets": [
+   0.0206234799062608
+  ],
+  "speedup": 1.0471202758012956,
+  "base": {}
+ },
+ "experience": null,
+ "research": {
+  "ablate": [],
+  "phase_cap": false
+ },
+ "accounting": {
+  "basis": "closed-form, per GPU, +-25 %; ideal update = model FLOPs at the GPUs' None matrix throughput (no communication, no recompute)",
+  "memory_gib": 8.27,
+  "capacity_gib": 24,
+  "margin_gib": 15.73,
+  "terms_gib": {
+   "weights_grads_optimizer": 1.46,
+   "activations": 0.28,
+   "logits": 0.02,
+   "cuda_nccl_outside_allocator": 1.5,
+   "allocator_slack": 5.0
+  },
+  "ideal_update_s": null,
+  "tflops_basis": null,
+  "measured_update_s": 0.11620532449887833,
+  "mfu": null,
+  "notes": [
+   "tokens per update unknown (workload.global_batch_tokens): no FLOPs, no MFU"
+  ]
+ },
+ "knob_phases": {},
+ "search": {
+  "stop_reason": "budget:screens",
+  "used": {
+   "screens": 10,
+   "llm_tokens": 275813,
+   "llm_usd": 0.0,
+   "gpu_hours": 0.06901305555555555,
+   "wall_seconds": 1628.46,
+   "accounting_complete": false
+  },
+  "budget": {
+   "screens": 10,
+   "llm_tokens": 9007199254740991,
+   "wall_seconds": 5400.0,
+   "gpu_hours": 9007199254740991.0,
+   "llm_usd": null,
+   "scoring_reserve_screens": 0.0,
+   "target_speedup": null,
+   "target_mfu": null
+  },
+  "selected": "c0",
+  "selected_step_time": 0.11620532449887833,
+  "invalid_proposals": {},
+  "verifier": {
+   "calls": 0,
+   "vetoes": 0,
+   "errors": 0
+  },
+  "accounting_complete": false,
+  "stop_numbers": null,
+  "noise": {
+   "mode": "measured",
+   "sigma_pair": 0.025705,
+   "pairs": [
+    0.015063
+   ],
+   "split_halves": [
+    -0.001098,
+    -0.021352,
+    -0.025504,
+    -0.000471,
+    0.035155,
+    -0.005951,
+    0.003093,
+    -0.007519,
+    -0.00366
+   ],
+   "split_halves_plain": [
+    0.003475,
+    -0.02853,
+    -0.012755,
+    -0.01352,
+    0.017636,
+    -0.000977,
+    -0.003486,
+    -0.008997,
+    -0.003561
+   ],
+   "split_halves_robust": [
+    -0.001098,
+    -0.021352,
+    -0.025504,
+    -0.000471,
+    0.035155,
+    -0.005951,
+    0.003093,
+    -0.007519,
+    -0.00366
+   ]
+  },
+  "rechecks": null,
+  "stop_rule": null,
+  "job_gpu_hours": null,
+  "design": null,
+  "code_review": {
+   "verdict": null,
+   "summary": "the reply was cut at the output limit (16000 tokens) before its JSON ended: a reasoning model's thinking counts: raise llm.max_tokens or limit its reasoning (llm.extra_body); the call's time budget (300 s, llm.timeout_s) ended the retries (transport error: TimeoutError: The read operation timed out)",
+   "findings": []
+  },
+  "residual": {
+   "posterior_top": [
+    {
+     "value": "bucket_cap_mb=10",
+     "gain_pct": 3.61
+    },
+    {
+     "value": "bucket_cap_mb=100",
+     "gain_pct": 3.42
+    },
+    {
+     "value": "torch_compile=true",
+     "gain_pct": 3.41
+    },
+    {
+     "value": "gradient_as_bucket_view=true",
+     "gain_pct": 1.68
+    },
+    {
+     "value": "bucket_cap_mb=5",
+     "gain_pct": 1.56
+    },
+    {
+     "value": "bucket_cap_mb=50",
+     "gain_pct": 0.0
+    }
+   ],
+   "observations": 10,
+   "queued_patches": 0
+  },
+  "remembered": 10,
+  "ledger": [
+   {
+    "id": "uniform|1",
+    "kind": "uniform",
+    "mechanism": "bucket_cap_mb=1 + static_graph=True + fused_adamw=True + nccl_p2p_disable=1 + nccl_buffsize=2097152",
+    "change": {
+     "bucket_cap_mb": 1,
+     "static_graph": true,
+     "fused_adamw": true,
+     "nccl_p2p_disable": "1",
+     "nccl_buffsize": 2097152
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 0.0,
+    "sigma_pct": 11.18,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.7 +- 6.5 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "slower",
+    "candidate": "c1",
+    "measured_gain_pct": -18.55,
+    "why": "aborted: slower than the incumbent"
+   },
+   {
+    "id": "draw|2",
+    "kind": "draw",
+    "mechanism": "bucket_cap_mb=100 + nccl_p2p_disable=1",
+    "change": {
+     "bucket_cap_mb": 100,
+     "nccl_p2p_disable": "1"
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": -3.64,
+    "sigma_pct": 6.74,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.8 +- 3.9 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c2",
+    "measured_gain_pct": 3.39
+   },
+   {
+    "id": "ledger|3",
+    "kind": "ledger",
+    "mechanism": "bucket_cap_mb=100 + nccl_buffsize=8388608",
+    "change": {
+     "bucket_cap_mb": 100,
+     "nccl_buffsize": 8388608
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 3.68,
+    "sigma_pct": 6.1,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger's best untried configuration (x1.037 predicted, P 1.00); the ledger: 1.7 +- 3.5 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c3",
+    "measured_gain_pct": -0.04
+   },
+   {
+    "id": "ledger|4",
+    "kind": "ledger",
+    "mechanism": "bucket_cap_mb=5 + nccl_p2p_disable=1",
+    "change": {
+     "bucket_cap_mb": 5,
+     "nccl_p2p_disable": "1"
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 0.19,
+    "sigma_pct": 5.84,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger's best untried configuration (x1.002 predicted, P 1.00); the ledger: 1.8 +- 3.4 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "slower",
+    "candidate": "c4",
+    "measured_gain_pct": -4.23,
+    "why": "aborted: slower than the incumbent"
+   },
+   {
+    "id": "draw|5",
+    "kind": "draw",
+    "mechanism": "bucket_cap_mb=100",
+    "change": {
+     "bucket_cap_mb": 100
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 3.26,
+    "sigma_pct": 2.72,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.8 +- 1.5 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c5",
+    "measured_gain_pct": 4.46
+   },
+   {
+    "id": "draw|6",
+    "kind": "draw",
+    "mechanism": "bucket_cap_mb=5 + torch_compile=True + compile_mode=reduce-overhead",
+    "change": {
+     "bucket_cap_mb": 5,
+     "torch_compile": true,
+     "compile_mode": "reduce-overhead"
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": -1.95,
+    "sigma_pct": 7.77,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.7 +- 4.2 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c6",
+    "measured_gain_pct": 1.93
+   },
+   {
+    "id": "draw|7",
+    "kind": "draw",
+    "mechanism": "bucket_cap_mb=100 + torch_compile=True + nccl_p2p_disable=1 + nccl_buffsize=8388608",
+    "change": {
+     "bucket_cap_mb": 100,
+     "torch_compile": true,
+     "nccl_p2p_disable": "1",
+     "nccl_buffsize": 8388608
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 0.48,
+    "sigma_pct": 4.87,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.7 +- 2.4 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c7",
+    "measured_gain_pct": -0.63
+   },
+   {
+    "id": "draw|8",
+    "kind": "draw",
+    "mechanism": "bucket_cap_mb=100 + compile_mode=reduce-overhead",
+    "change": {
+     "bucket_cap_mb": 100,
+     "compile_mode": "reduce-overhead"
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 6.23,
+    "sigma_pct": 3.49,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.7 +- 1.3 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c8",
+    "measured_gain_pct": -2.86
+   },
+   {
+    "id": "draw|9",
+    "kind": "draw",
+    "mechanism": "gradient_as_bucket_view=True + nccl_p2p_disable=1",
+    "change": {
+     "gradient_as_bucket_view": true,
+     "nccl_p2p_disable": "1"
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": -2.35,
+    "sigma_pct": 5.29,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.7 +- 3.0 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c9",
+    "measured_gain_pct": -0.73
+   },
+   {
+    "id": "draw|10",
+    "kind": "draw",
+    "mechanism": "bucket_cap_mb=10 + gradient_as_bucket_view=True + torch_compile=True + compile_mode=reduce-overhead + nccl_p2p_disable=1",
+    "change": {
+     "bucket_cap_mb": 10,
+     "gradient_as_bucket_view": true,
+     "torch_compile": true,
+     "compile_mode": "reduce-overhead",
+     "nccl_p2p_disable": "1"
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": -2.38,
+    "sigma_pct": 5.76,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 1.7 +- 3.0 GiB per GPU, the line 23.5 of 24",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c10",
+    "measured_gain_pct": 2.81
+   }
+  ],
+  "bundle_numerics": [],
+  "doctor_repeat_loss_deviation": 0.0,
+  "llm_calls": 5,
+  "llm_errors": [
+   "the reply was cut at the output limit (8000 tokens) before its JSON ended: a reasoning model's thinking counts: raise llm.max_tokens or limit its reasoning (llm.extra_body); the call's time budget (300 s, llm.timeout_s) ended the retries (transport error: TimeoutError: The read operation timed out)",
+   "the reply was cut at the output limit (16000 tokens) before its JSON ended: a reasoning model's thinking counts: raise llm.max_tokens or limit its reasoning (llm.extra_body); the call's time budget (300 s, llm.timeout_s) ended the retries (transport error: TimeoutError: The read operation timed out)",
+   "the reply was cut at the output limit (16000 tokens) before its JSON ended: a reasoning model's thinking counts: raise llm.max_tokens or limit its reasoning (llm.extra_body); the call's time budget (300 s, llm.timeout_s) ended the retries (transport error: TimeoutError: The read operation timed out)",
+   "the reply was cut at the output limit (16000 tokens) before its JSON ended: a reasoning model's thinking counts: raise llm.max_tokens or limit its reasoning (llm.extra_body); the call's time budget (300 s, llm.timeout_s) ended the retries (transport error: TimeoutError: The read operation timed out)",
+   "the reply was cut at the output limit (16000 tokens) before its JSON ended: a reasoning model's thinking counts: raise llm.max_tokens or limit its reasoning (llm.extra_body); the call's time budget (300 s, llm.timeout_s) ended the retries (transport error: TimeoutError: The read operation timed out)"
+  ],
+  "bcomp": {
+   "name": "bcomp",
+   "wcs_off": [],
+   "prior": {
+    "source": "flat",
+    "values": 13,
+    "known": 0,
+    "declared_memory": 0,
+    "pairs": [],
+    "configs": [],
+    "dropped": 0,
+    "top": [],
+    "notes": ""
+   },
+   "table": {
+    "legal": 1152,
+    "whole": true,
+    "cap": 50000
+   },
+   "counts": {
+    "prior_config": 0,
+    "rescue_probes": 0,
+    "calibrations": 0,
+    "infeasible": 0,
+    "unsure": 0,
+    "probe_first": 0,
+    "partner_probes": 0,
+    "thompson": 0,
+    "greedy": 0,
+    "coverage": 0,
+    "patches": 0,
+    "diversity_filtered": 0,
+    "jitter_thrash": 0,
+    "unprobed_skipped": 0,
+    "blocked_values": 0
+   },
+   "llm_calls": 10,
+   "llm_calls_max": 10,
+   "picks": [
+    {
+     "id": "uniform|1",
+     "kind": "uniform",
+     "screens_done": 0,
+     "mechanism": "bucket_cap_mb=1 + static_graph=True + fused_adamw=True + nccl_p2p_disable=1 + nccl_buffsize=2097152",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 0.0,
+     "outcome": "slower",
+     "gain_vs_reference_pct": -18.55
+    },
+    {
+     "id": "draw|2",
+     "kind": "draw",
+     "screens_done": 1,
+     "mechanism": "bucket_cap_mb=100 + nccl_p2p_disable=1",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": -3.64,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 3.39
+    },
+    {
+     "id": "ledger|3",
+     "kind": "ledger",
+     "screens_done": 2,
+     "mechanism": "bucket_cap_mb=100 + nccl_buffsize=8388608",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 3.68,
+     "outcome": "measured",
+     "gain_vs_reference_pct": -0.04
+    },
+    {
+     "id": "ledger|4",
+     "kind": "ledger",
+     "screens_done": 3,
+     "mechanism": "bucket_cap_mb=5 + nccl_p2p_disable=1",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 0.19,
+     "outcome": "slower",
+     "gain_vs_reference_pct": -4.23
+    },
+    {
+     "id": "draw|5",
+     "kind": "draw",
+     "screens_done": 4,
+     "mechanism": "bucket_cap_mb=100",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 3.26,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 4.46
+    },
+    {
+     "id": "draw|6",
+     "kind": "draw",
+     "screens_done": 5,
+     "mechanism": "bucket_cap_mb=5 + torch_compile=True + compile_mode=reduce-overhead",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": -1.95,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 1.93
+    },
+    {
+     "id": "draw|7",
+     "kind": "draw",
+     "screens_done": 6,
+     "mechanism": "bucket_cap_mb=100 + torch_compile=True + nccl_p2p_disable=1 + nccl_buffsize=8388608",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 0.48,
+     "outcome": "measured",
+     "gain_vs_reference_pct": -0.63
+    },
+    {
+     "id": "draw|8",
+     "kind": "draw",
+     "screens_done": 7,
+     "mechanism": "bucket_cap_mb=100 + compile_mode=reduce-overhead",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 6.23,
+     "outcome": "measured",
+     "gain_vs_reference_pct": -2.86
+    },
+    {
+     "id": "draw|9",
+     "kind": "draw",
+     "screens_done": 8,
+     "mechanism": "gradient_as_bucket_view=True + nccl_p2p_disable=1",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": -2.35,
+     "outcome": "measured",
+     "gain_vs_reference_pct": -0.73
+    },
+    {
+     "id": "draw|10",
+     "kind": "draw",
+     "screens_done": 9,
+     "mechanism": "bucket_cap_mb=10 + gradient_as_bucket_view=True + torch_compile=True + compile_mode=reduce-overhead + nccl_p2p_disable=1",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": -2.38,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 2.81
+    }
+   ],
+   "runs": {
+    "c1": {
+     "kind": "slower",
+     "origin": "bcomp",
+     "status": "aborted",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -18.55
+    },
+    "c2": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 3.39
+    },
+    "c3": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -0.04
+    },
+    "c4": {
+     "kind": "slower",
+     "origin": "bcomp",
+     "status": "aborted",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -4.23
+    },
+    "c5": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 4.46
+    },
+    "c6": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 1.93
+    },
+    "c7": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -0.63
+    },
+    "c8": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -2.86
+    },
+    "c9": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -0.73
+    },
+    "c10": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 2.81
+    }
+   },
+   "failures": [],
+   "pairs": [],
+   "patches": {},
+   "chain": [],
+   "inert": [],
+   "from_store": [],
+   "posterior": [
+    {
+     "value": "bucket_cap_mb=10",
+     "gain_pct": 3.61,
+     "sd_pct": 2.81
+    },
+    {
+     "value": "bucket_cap_mb=100",
+     "gain_pct": 3.42,
+     "sd_pct": 1.4
+    },
+    {
+     "value": "torch_compile=true",
+     "gain_pct": 3.41,
+     "sd_pct": 2.07
+    },
+    {
+     "value": "gradient_as_bucket_view=true",
+     "gain_pct": 1.68,
+     "sd_pct": 2.21
+    },
+    {
+     "value": "bucket_cap_mb=5",
+     "gain_pct": 1.56,
+     "sd_pct": 2.2
+    },
+    {
+     "value": "bucket_cap_mb=50",
+     "gain_pct": 0.0,
+     "sd_pct": 5.0
+    },
+    {
+     "value": "nccl_p2p_disable=\"1\"",
+     "gain_pct": -2.12,
+     "sd_pct": 1.65
+    },
+    {
+     "value": "nccl_buffsize=8388608",
+     "gain_pct": -3.95,
+     "sd_pct": 1.96
+    },
+    {
+     "value": "bucket_cap_mb=1",
+     "gain_pct": -3.98,
+     "sd_pct": 4.43
+    },
+    {
+     "value": "static_graph=true",
+     "gain_pct": -3.98,
+     "sd_pct": 4.43
+    },
+    {
+     "value": "fused_adamw=true",
+     "gain_pct": -3.98,
+     "sd_pct": 4.43
+    },
+    {
+     "value": "nccl_buffsize=2097152",
+     "gain_pct": -3.98,
+     "sd_pct": 4.43
+    },
+    {
+     "value": "compile_mode=\"reduce-overhead\"",
+     "gain_pct": -4.03,
+     "sd_pct": 1.98
+    }
+   ],
+   "ledger": {
+    "capacity_gib": 24.0,
+    "margin": 0.98,
+    "basis": 14,
+    "terms": [],
+    "dropped_terms": [],
+    "observations": {
+     "exact": 11
+    },
+    "fits": 11,
+    "moved_most": [
+     {
+      "name": "reference",
+      "kind": "intercept",
+      "prior_gib": 14.4,
+      "fitted": 1.745
+     },
+     {
+      "name": "bucket_cap_mb=10",
+      "kind": "value",
+      "prior_gib": 0.0,
+      "fitted": 0.135
+     },
+     {
+      "name": "bucket_cap_mb=5",
+      "kind": "value",
+      "prior_gib": 0.0,
+      "fitted": -0.098
+     },
+     {
+      "name": "bucket_cap_mb=1",
+      "kind": "value",
+      "prior_gib": 0.0,
+      "fitted": 0.023
+     },
+     {
+      "name": "static_graph=true",
+      "kind": "value",
+      "prior_gib": 0.0,
+      "fitted": 0.023
+     },
+     {
+      "name": "fused_adamw=true",
+      "kind": "value",
+      "prior_gib": 0.0,
+      "fitted": 0.023
+     },
+     {
+      "name": "nccl_buffsize=2097152",
+      "kind": "value",
+      "prior_gib": 0.0,
+      "fitted": 0.023
+     },
+     {
+      "name": "gradient_as_bucket_view=true",
+      "kind": "value",
+      "prior_gib": 0.0,
+      "fitted": -0.017
+     }
+    ]
+   },
+   "ladder": {
+    "short_rung": false,
+    "probe_below": 0.5,
+    "promote_z": 1.0,
+    "lowfi_share": 0.5,
+    "code_reserve": 0.2,
+    "counts": {
+     "probe_first": 0,
+     "short": 0,
+     "promoted": 0,
+     "not_promoted": 0,
+     "lowfi_capped": 0
+    },
+    "transfers": [],
+    "promotions": [],
+    "account": {
+     "by_fidelity": {
+      "full": {
+       "runs": 10,
+       "gpu_hours": 0.069
+      }
+     },
+     "lowfi_gpu_hours": 0.0,
+     "lowfi_share_of_gpu_hours": 0.0,
+     "allowance_gpu_hours": 0.0381,
+     "note": "Probes and short runs are not counted as screens; their GPU-hours are counted in the search's GPU-hours (at most 50% of the screens' GPU-hours by the low-fidelity allowance). Base f1.1: the code proofs' probes are paid first by the code-probe pool (at most 4 per arm, outside the low-fidelity allowance), then as in f1.0 by the allowance's code share (CODE_RESERVE, the knob side's unspent part borrowed); three lines: code_pool_gpu_hours, code_share_gpu_hours, knob_lowfi_gpu_hours.",
+     "code_share_allowance_gpu_hours": 0.0076,
+     "knob_allowance_gpu_hours": 0.0305,
+     "code_pool_gpu_hours": 0,
+     "code_pool_probes": 0,
+     "code_share_gpu_hours": 0,
+     "code_share_probes": 0,
+     "knob_lowfi_gpu_hours": 0.0
+    },
+    "pool": true,
+    "borrow": true,
+    "allowance_basis": "LOWFI_SHARE x the screens x the mean full run (no GPU-hour cap)",
+    "probe_below_base": 0.7,
+    "probe_ratio": {
+     "value": 0.874,
+     "source": "the reference run's start share (no valid probe yet)",
+     "max": 0.6,
+     "rule_on": true,
+     "applies": true
+    },
+    "code_pool": {
+     "max": 4,
+     "used": 0,
+     "left": 4,
+     "gpu_hours": 0,
+     "probes": []
+    },
+    "code_share": {
+     "probes": 0,
+     "gpu_hours": 0,
+     "last": []
+    }
+   },
+   "screens_by_purpose": {
+    "draw": 7,
+    "ledger": 1
+   },
+   "rounds": [],
+   "archive": [],
+   "rejected": [],
+   "tail": {
+    "members": [],
+    "accepted": [],
+    "diagnostic_screens": 0,
+    "history": [],
+    "done": true
+   },
+   "llm_usd_max": 8.0,
+   "code_screens": 0,
+   "code_asks": 2,
+   "finalist": {
+    "base": "f1.1",
+    "caps": {
+     "rate_screens": 10,
+     "calls": 10,
+     "usd": 8.0,
+     "asks": 10,
+     "history_rows": 40,
+     "code_probes": 4
+    },
+    "probe_accounting": {
+     "code_pool": true,
+     "code_probes_used": 0,
+     "code_probes_max": 4,
+     "code_share_probes": 0,
+     "probe_below": 0.5,
+     "probe_ratio": 0.874
+    },
+    "parts_off": [],
+    "asks": [
+     {
+      "screens_done": 1,
+      "left": 9,
+      "why": "no knob candidate is predicted at max(2 %, 2 sigma_pair) or more with P >= 0.5",
+      "sent": true,
+      "calls": [
+       2,
+       8
+      ],
+      "queued": [],
+      "history_rows": 1
+     },
+     {
+      "screens_done": 4,
+      "left": 6,
+      "why": "no knob candidate is predicted at max(2 %, 2 sigma_pair) or more with P >= 0.5",
+      "sent": true,
+      "calls": [
+       8,
+       10
+      ],
+      "queued": [],
+      "history_rows": 4
+     }
+    ],
+    "asks_made": 2,
+    "protected_screens": [
+     6,
+     7,
+     8,
+     9,
+     10
+    ],
+    "held_back_by": null,
+    "code_idle": false,
+    "counts": {
+     "held_by_knob_side": 0,
+     "knob_calls_held": 0,
+     "combo_probed": 0,
+     "combo_refused": 0,
+     "floor_reads": 0,
+     "derived": 0,
+     "derived_dropped": 0,
+     "protected_asks": 0,
+     "s6_refused": 0,
+     "s6_code_asks": 0,
+     "s6_no_knob": 0,
+     "s6_patches_dropped": 0
+    },
+    "ledger_line": 23.52,
+    "transfer": {
+     "proven": 0,
+     "inert": 0,
+     "from": {
+      "brief": 0,
+      "packs": 0
+     },
+     "target_env": {
+      "card_gib": 24.0,
+      "params_b": 0.098
+     },
+     "notes": [
+      "no transfer brief (no experience plan: no home read)"
+     ]
+    },
+    "isolated_blame": [],
+    "oom_combinations": [],
+    "probe_thrash": [],
+    "fixes": {},
+    "inert_shown": [],
+    "s6": {
+     "oom_streak": 0,
+     "max_streak": 0,
+     "active": false,
+     "banned_patches": []
+    },
+    "v4": {
+     "version": "v4",
+     "applies": false,
+     "parts_off": [],
+     "counts": {
+      "floor_refused": 0,
+      "floor_to_code": 0,
+      "floor_lifted": 0,
+      "empty_to_code": 0,
+      "reasks": 0,
+      "slim_reasks": 0,
+      "stack_tests": 0,
+      "stack_adopted": 0,
+      "stack_dropped": 0,
+      "repeat_lifted": 0,
+      "slow_start_probes": 0,
+      "store_probes": 0,
+      "store_held": 0,
+      "test_kept": 0,
+      "fix_calls": 0
+     },
+     "floor": [],
+     "code_screens": [],
+     "stack": {
+      "pending": [],
+      "tests": []
+     },
+     "repriced_calls": [],
+     "spec_caps": {},
+     "fix_calls": {
+      "max": 0,
+      "per_screen": 0,
+      "pending": [],
+      "calls": []
+     },
+     "notes": []
+    }
+   },
+   "bcomp": {
+    "version": "v2",
+    "off": [],
+    "knob_screens": 5,
+    "schedule": "code track open: screens 6-10 are the code track's (v1)",
+    "starts": {
+     "experience": {
+      "state": "none"
+     },
+     "guide": {
+      "state": "none"
+     },
+     "uniform": {
+      "state": "consumed",
+      "id": "uniform|1",
+      "outcome": "aborted",
+      "candidate": "c1",
+      "change": {
+       "bucket_cap_mb": 1,
+       "static_graph": true,
+       "fused_adamw": true,
+       "nccl_p2p_disable": "1",
+       "nccl_buffsize": 2097152
+      }
+     }
+    },
+    "config_screens": [
+     "ledger",
+     "ledger"
+    ],
+    "screens": [
+     {
+      "screen": 1,
+      "by": "uniform",
+      "id": "uniform|1",
+      "candidate": "c1",
+      "outcome": "slower",
+      "why": "the first new draw of the legal table with the arm's seed (the control start)"
+     },
+     {
+      "screen": 2,
+      "by": "draw",
+      "id": "draw|2",
+      "candidate": "c2",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screen": 3,
+      "by": "ledger",
+      "id": "ledger|3",
+      "candidate": "c3",
+      "outcome": "ok",
+      "why": "the ledger's best untried configuration (x1.037 predicted, P 1.00)"
+     },
+     {
+      "screen": 4,
+      "by": "ledger",
+      "id": "ledger|4",
+      "candidate": "c4",
+      "outcome": "slower",
+      "why": "the ledger's best untried configuration (x1.002 predicted, P 1.00)"
+     },
+     {
+      "screen": 5,
+      "by": "draw",
+      "id": "draw|5",
+      "candidate": "c5",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screen": 6,
+      "by": "draw",
+      "id": "draw|6",
+      "candidate": "c6",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screen": 7,
+      "by": "draw",
+      "id": "draw|7",
+      "candidate": "c7",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screen": 8,
+      "by": "draw",
+      "id": "draw|8",
+      "candidate": "c8",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screen": 9,
+      "by": "draw",
+      "id": "draw|9",
+      "candidate": "c9",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screen": 10,
+      "by": "draw",
+      "id": "draw|10",
+      "candidate": "c10",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     }
+    ],
+    "completions": [],
+    "challenges": [],
+    "contrarian": [],
+    "escapes": [],
+    "feedback": {
+     "needs_saver": [],
+     "excluded": [],
+     "conflicts": [],
+     "queue": [],
+     "dropped": []
+    },
+    "revisions": {
+     "calls": 0,
+     "max": 2,
+     "failures_seen": 0,
+     "log": []
+    },
+    "admissibility": {
+     "refused": 0,
+     "last": []
+    },
+    "explore": {
+     "version": "x1.1",
+     "off": [],
+     "limits": {
+      "contrarian": 2,
+      "repair": 2,
+      "stall": 2,
+      "radius_max": 3,
+      "revise": 2
+     },
+     "screens": {
+      "contrarian": 0,
+      "escape": 0,
+      "repair": 0
+     },
+     "counts": {
+      "contrarian": 0,
+      "escape": 0,
+      "repair": 0,
+      "warm_restarts": 0,
+      "restart_no_base": 0,
+      "momentum": 0,
+      "refused_repeat": 0,
+      "refused_trust": 0,
+      "refused_tabu": 0,
+      "matched": 0
+     },
+     "stall": {
+      "stalled": false,
+      "radius": 1,
+      "stalled_screens": 0,
+      "counting": false,
+      "full_screens": 10,
+      "best_gain_pct": 0.0,
+      "best_run": "c0",
+      "warm_restart_at": 4,
+      "improvements": [],
+      "momentum": null
+     },
+     "attribution": {
+      "off": false,
+      "needs_saver": [],
+      "excluded": [],
+      "conflicts": [],
+      "failures": 0
+     },
+     "decisions": [],
+     "refused": []
+    },
+    "steps": [
+     {
+      "screens_done": 0,
+      "pick": "experience start: nothing to propose"
+     },
+     {
+      "screens_done": 0,
+      "pick": "guide start: nothing to propose"
+     },
+     {
+      "screens_done": 0,
+      "pick": "uniform",
+      "id": "uniform|1",
+      "why": "the first new draw of the legal table with the arm's seed (the control start)"
+     },
+     {
+      "screens_done": 1,
+      "pick": "code ask",
+      "why": "the knob side has nothing to propose"
+     },
+     {
+      "screens_done": 1,
+      "pick": "draw",
+      "id": "draw|2",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screens_done": 2,
+      "pick": "ledger",
+      "id": "ledger|3",
+      "why": "the ledger's best untried configuration (x1.037 predicted, P 1.00)"
+     },
+     {
+      "screens_done": 3,
+      "pick": "ledger",
+      "id": "ledger|4",
+      "why": "the ledger's best untried configuration (x1.002 predicted, P 1.00)"
+     },
+     {
+      "screens_done": 4,
+      "pick": "code ask",
+      "why": "the knob side has nothing to propose"
+     },
+     {
+      "screens_done": 4,
+      "pick": "draw",
+      "id": "draw|5",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screens_done": 5,
+      "pick": "draw",
+      "id": "draw|6",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screens_done": 6,
+      "pick": "draw",
+      "id": "draw|7",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screens_done": 7,
+      "pick": "draw",
+      "id": "draw|8",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screens_done": 8,
+      "pick": "draw",
+      "id": "draw|9",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screens_done": 9,
+      "pick": "draw",
+      "id": "draw|10",
+      "why": "the feasibility-weighted draw"
+     }
+    ],
+    "notes": [
+     "no run pack in the experience: no experience start"
+    ]
+   }
+  }
+ },
+ "candidates": [
+  {
+   "id": "c0",
+   "parent": null,
+   "kind": "start",
+   "origin": "start",
+   "status": "screened",
+   "change": null,
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11620532449887833,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": null,
+   "config_digest": "f36c0ebe4f23ccedf48f02e06cf0c14680a3222e1367014e4d6170d26921f2b4",
+   "overlay_digest": null,
+   "attempt_id": "a3118a5b25988",
+   "rationale": "search start (ED or FR)",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c1",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "aborted",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     1
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "nccl_p2p_disable": [
+     "0",
+     "1"
+    ],
+    "static_graph": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": false,
+   "step_time": 0.1426704430001943,
+   "peak_reserved_gib": 1.84,
+   "reasons": [
+    "completes: exit code -15, 10/12 updates"
+   ],
+   "screen_index": 0,
+   "failed_checks": [
+    "completes"
+   ],
+   "config_digest": "c86690fbf03c652244c6aec7735ce0e2b8234c3caaaf75db04ffd66cd60c0dd8",
+   "overlay_digest": null,
+   "attempt_id": "a0a9b24a70aed",
+   "rationale": "bucket_cap_mb=1 + static_graph=True + fused_adamw=True + nccl_p2p_disable=1 + nccl_buffsize=2097152",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c2",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "nccl_p2p_disable": [
+     "0",
+     "1"
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11239527962607099,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": 1,
+   "config_digest": "ec3e3593eff2419828314468dab8d665dd862a211397178993ffe4045a6ecd6e",
+   "overlay_digest": null,
+   "attempt_id": "ab0134be372e1",
+   "rationale": "bucket_cap_mb=100 + nccl_p2p_disable=1",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c3",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "nccl_buffsize": [
+     4194304,
+     8388608
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11625639874910121,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": 2,
+   "config_digest": "5b0f3698318540045e6eab8521549515604dec445f4263fa501211de413b9da2",
+   "overlay_digest": null,
+   "attempt_id": "aeb7fb2eefd29",
+   "rationale": "bucket_cap_mb=100 + nccl_buffsize=8388608",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c4",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "aborted",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     5
+    ],
+    "nccl_p2p_disable": [
+     "0",
+     "1"
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": false,
+   "step_time": 0.12133530566643458,
+   "peak_reserved_gib": 1.65,
+   "reasons": [
+    "completes: exit code -15, 10/12 updates"
+   ],
+   "screen_index": 3,
+   "failed_checks": [
+    "completes"
+   ],
+   "config_digest": "9a6389039880b733d66008fe41dfcc4673d6911df714d5682c01dfd40f32e3f0",
+   "overlay_digest": null,
+   "attempt_id": "a32cc4311f62b",
+   "rationale": "bucket_cap_mb=5 + nccl_p2p_disable=1",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c5",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11124859862320591,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": 4,
+   "config_digest": "1d96c74de91a33f2aeb38b76ea9765fbf404fe0d24d6fa0a8a300a0186323caa",
+   "overlay_digest": null,
+   "attempt_id": "a76b420d6c563",
+   "rationale": "bucket_cap_mb=100",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c6",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     5
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11400171900095302,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 5,
+   "config_digest": "6b1552de9ba4407ac80a68e4341706902e157f962b4d9aab26e56e7096eefae8",
+   "overlay_digest": null,
+   "attempt_id": "a9abe392863f3",
+   "rationale": "bucket_cap_mb=5 + torch_compile=True + compile_mode=reduce-overhead",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c7",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "nccl_buffsize": [
+     4194304,
+     8388608
+    ],
+    "nccl_p2p_disable": [
+     "0",
+     "1"
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11694074649858521,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": 6,
+   "config_digest": "36c15c6ce2ec24108e9514226a502060f7b2dc6b20d4cd32e4404c82cab24f0f",
+   "overlay_digest": null,
+   "attempt_id": "a706e476c7504",
+   "rationale": "bucket_cap_mb=100 + torch_compile=True + nccl_p2p_disable=1 + nccl_buffsize=8388608",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c8",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11962782737464295,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": 7,
+   "config_digest": "8c1aa2fe531a4b35f2fc7be40f1b463753b0f34508e40569624f9df6f730e9ca",
+   "overlay_digest": null,
+   "attempt_id": "a951cae09cd4c",
+   "rationale": "bucket_cap_mb=100 + compile_mode=reduce-overhead",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c9",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_p2p_disable": [
+     "0",
+     "1"
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11705484862613957,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": 8,
+   "config_digest": "7530d7ce1be1ea2a65d1b3b578980f12bf43ae3e86395200e5fe743f56f948b6",
+   "overlay_digest": null,
+   "attempt_id": "a96f02176c79a",
+   "rationale": "gradient_as_bucket_view=True + nccl_p2p_disable=1",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c10",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     10
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_p2p_disable": [
+     "0",
+     "1"
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11303109000073164,
+   "peak_reserved_gib": 1.63,
+   "reasons": [],
+   "screen_index": 9,
+   "config_digest": "23f20e0963b1ab42e29e4a453ef139ccfb62b42f328aca9c2e3641455efeef03",
+   "overlay_digest": null,
+   "attempt_id": "ab1eeff0949bd",
+   "rationale": "bucket_cap_mb=10 + gradient_as_bucket_view=True + torch_compile=True + compile_mode=reduce-overhead + nccl_p2p_disable=1",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  }
+ ],
+ "screens": [
+  {
+   "index": 0,
+   "candidate_id": "c1",
+   "kind": "L0",
+   "attempt_id": "a0a9b24a70aed",
+   "fidelity": "full",
+   "aborted": true,
+   "valid": false,
+   "step_time": 0.1426704430001943,
+   "reasons": [
+    "completes: exit code -15, 10/12 updates"
+   ],
+   "gpu_hours": 0.004330833333333333,
+   "wall_seconds": 8.028,
+   "cum": {
+    "screens": 1,
+    "llm_tokens": 35017,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.004330833333333333,
+    "wall_seconds": 308.308,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.1,
+    "llm_tokens": 3.8876679653299115e-12,
+    "gpu_hours": 4.808190882480783e-19,
+    "wall_seconds": 0.05709405835092184
+   },
+   "best_valid": "c0",
+   "best_step_time": 0.11620532449887833
+  },
+  {
+   "index": 1,
+   "candidate_id": "c2",
+   "kind": "L0",
+   "attempt_id": "ab0134be372e1",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11239527962607099,
+   "reasons": [],
+   "gpu_hours": 0.004751944444444444,
+   "wall_seconds": 8.767,
+   "cum": {
+    "screens": 2,
+    "llm_tokens": 212683,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.009082777777777776,
+    "wall_seconds": 1217.572,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.2,
+    "llm_tokens": 2.361255635463522e-11,
+    "gpu_hours": 1.0083909016442603e-18,
+    "wall_seconds": 0.22547624758999854
+   },
+   "best_valid": "c2",
+   "best_step_time": 0.11239527962607099
+  },
+  {
+   "index": 2,
+   "candidate_id": "c3",
+   "kind": "L0",
+   "attempt_id": "aeb7fb2eefd29",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11625639874910121,
+   "reasons": [],
+   "gpu_hours": 0.006051388888888889,
+   "wall_seconds": 11.101,
+   "cum": {
+    "screens": 3,
+    "llm_tokens": 212683,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.015134166666666666,
+    "wall_seconds": 1228.718,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.3,
+    "llm_tokens": 2.361255635463522e-11,
+    "gpu_hours": 1.680230029184789e-18,
+    "wall_seconds": 0.2275403065772197
+   },
+   "best_valid": "c2",
+   "best_step_time": 0.11239527962607099
+  },
+  {
+   "index": 3,
+   "candidate_id": "c4",
+   "kind": "L0",
+   "attempt_id": "a32cc4311f62b",
+   "fidelity": "full",
+   "aborted": true,
+   "valid": false,
+   "step_time": 0.12133530566643458,
+   "reasons": [
+    "completes: exit code -15, 10/12 updates"
+   ],
+   "gpu_hours": 0.003668611111111111,
+   "wall_seconds": 6.806,
+   "cum": {
+    "screens": 4,
+    "llm_tokens": 212683,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.018802777777777776,
+    "wall_seconds": 1235.571,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.4,
+    "llm_tokens": 2.361255635463522e-11,
+    "gpu_hours": 2.0875276815799126e-18,
+    "wall_seconds": 0.22880936621907125
+   },
+   "best_valid": "c2",
+   "best_step_time": 0.11239527962607099
+  },
+  {
+   "index": 4,
+   "candidate_id": "c5",
+   "kind": "L0",
+   "attempt_id": "a76b420d6c563",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11124859862320591,
+   "reasons": [],
+   "gpu_hours": 0.005611388888888889,
+   "wall_seconds": 10.306,
+   "cum": {
+    "screens": 5,
+    "llm_tokens": 275813,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.024414166666666664,
+    "wall_seconds": 1546.138,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.5,
+    "llm_tokens": 3.0621394309093837e-11,
+    "gpu_hours": 2.7105169960369343e-18,
+    "wall_seconds": 0.2863218248087031
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.11124859862320591
+  },
+  {
+   "index": 5,
+   "candidate_id": "c6",
+   "kind": "L0",
+   "attempt_id": "a9abe392863f3",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11400171900095302,
+   "reasons": [],
+   "gpu_hours": 0.015021111111111112,
+   "wall_seconds": 27.248,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 275813,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.03943527777777778,
+    "wall_seconds": 1573.508,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.6,
+    "llm_tokens": 3.0621394309093837e-11,
+    "gpu_hours": 4.378195337137767e-18,
+    "wall_seconds": 0.2913902906970341
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.11124859862320591
+  },
+  {
+   "index": 6,
+   "candidate_id": "c7",
+   "kind": "L0",
+   "attempt_id": "a706e476c7504",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11694074649858521,
+   "reasons": [],
+   "gpu_hours": 0.009785,
+   "wall_seconds": 17.825,
+   "cum": {
+    "screens": 7,
+    "llm_tokens": 275813,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.04922027777777778,
+    "wall_seconds": 1591.548,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.7,
+    "llm_tokens": 3.0621394309093837e-11,
+    "gpu_hours": 5.464548566733483e-18,
+    "wall_seconds": 0.2947311583646256
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.11124859862320591
+  },
+  {
+   "index": 7,
+   "candidate_id": "c8",
+   "kind": "L0",
+   "attempt_id": "a951cae09cd4c",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11962782737464295,
+   "reasons": [],
+   "gpu_hours": 0.004369166666666666,
+   "wall_seconds": 8.071,
+   "cum": {
+    "screens": 8,
+    "llm_tokens": 275813,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.053589444444444446,
+    "wall_seconds": 1599.842,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.8,
+    "llm_tokens": 3.0621394309093837e-11,
+    "gpu_hours": 5.949623509909291e-18,
+    "wall_seconds": 0.29626700538148054
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.11124859862320591
+  },
+  {
+   "index": 8,
+   "candidate_id": "c9",
+   "kind": "L0",
+   "attempt_id": "a96f02176c79a",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11705484862613957,
+   "reasons": [],
+   "gpu_hours": 0.004451388888888888,
+   "wall_seconds": 8.224,
+   "cum": {
+    "screens": 9,
+    "llm_tokens": 275813,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.05804083333333333,
+    "wall_seconds": 1608.187,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.9,
+    "llm_tokens": 3.0621394309093837e-11,
+    "gpu_hours": 6.443826953509795e-18,
+    "wall_seconds": 0.29781232527018464
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.11124859862320591
+  },
+  {
+   "index": 9,
+   "candidate_id": "c10",
+   "kind": "L0",
+   "attempt_id": "ab1eeff0949bd",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11303109000073164,
+   "reasons": [],
+   "gpu_hours": 0.010972222222222222,
+   "wall_seconds": 19.964,
+   "cum": {
+    "screens": 10,
+    "llm_tokens": 275813,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.06901305555555555,
+    "wall_seconds": 1628.372,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 1.0,
+    "llm_tokens": 3.0621394309093837e-11,
+    "gpu_hours": 7.661988327751286e-18,
+    "wall_seconds": 0.3015502892209258
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.11124859862320591
+  }
+ ],
+ "gpu_contention": [],
+ "cost": {
+  "reference_gpu_hours": 0.005086944444444444,
+  "search_gpu_hours": 0.06901305555555555,
+  "promotion_gpu_hours": 0.009681388888888889,
+  "profile_gpu_hours": 0.005325833333333333,
+  "llm_tokens": 275813,
+  "llm_usd": 0.0,
+  "llm_usd_known": false
+ }
+}
