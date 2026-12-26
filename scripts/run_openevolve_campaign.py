@@ -88,56 +88,63 @@ def main() -> int:
     torch.cuda.set_device(device)
 
     try:
-        x0, y0 = _BASE.make_batch(4, 512, 8192, rank, device)
-        # Reference timing + exact 1-step & 2-step state
+        batches = []
+        for s in range(8):
+            g = torch.Generator(device="cpu").manual_seed(10000 + 37 * s + rank)
+            x = torch.randint(0, 8192, (4, 512), generator=g, dtype=torch.long).to(device)
+            y = torch.randint(0, 8192, (4, 512), generator=g, dtype=torch.long).to(device)
+            batches.append((x, y))
+        # Reference: 2 warmup + 5 timed consecutive steps on distinct batches, verifying BOTH step-1 and final parameters!
         ref_base = _fresh_model(device)
         ref_ddp = DDP(ref_base, device_ids=[local_rank])
         ref_opt = torch.optim.AdamW(ref_ddp.parameters(), lr=1e-4, weight_decay=0.01)
-        ref_loss1 = float(_BASE.train_step(ref_ddp, ref_opt, x0, y0).detach().float().item())
-        ref_p1 = _flat_params(ref_base).clone()
-        # Timed reference steady state
+        ref_losses = []
+        for x, y in batches[:2]:
+            ref_losses.append(float(_BASE.train_step(ref_ddp, ref_opt, x, y).detach().float().item()))
+        torch.cuda.synchronize(); dist.barrier()
         ts_ref = []
-        for _ in range(5):
+        for x, y in batches[2:7]:
             torch.cuda.synchronize(); dist.barrier()
             t0 = time.perf_counter_ns()
-            _ = _BASE.train_step(ref_ddp, ref_opt, x0, y0)
+            l = _BASE.train_step(ref_ddp, ref_opt, x, y)
             torch.cuda.synchronize()
             t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device=device, dtype=torch.float64)
             dist.all_reduce(t, op=dist.ReduceOp.MAX)
             ts_ref.append(float(t.item()))
+            ref_losses.append(float(l.detach().float().item()))
+        ref_p_final = _flat_params(ref_base).clone()
         base_ms = statistics.median(ts_ref)
         del ref_ddp, ref_opt, ref_base
         torch.cuda.empty_cache()
 
-        # Candidate evaluation
+        # Candidate evaluation: EXACT same 7-step trajectory (2 warmup + 5 timed distinct batches)
         spec = importlib.util.spec_from_file_location("cand_m1", args.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         cand_base = _fresh_model(device)
         step_fn = mod.build_optimized_trainer(cand_base, local_rank, rank, world, device)
-        cand_loss1 = float(step_fn(x0, y0).detach().float().item())
-        cand_p1 = _flat_params(cand_base).clone()
-
-        loss_diff = abs(cand_loss1 - ref_loss1)
-        param_diff = float((cand_p1 - ref_p1).abs().max().item())
-        err_t = torch.tensor([loss_diff, param_diff], device=device, dtype=torch.float64)
-        dist.all_reduce(err_t, op=dist.ReduceOp.MAX)
-        max_loss_diff, max_param_diff = float(err_t[0].item()), float(err_t[1].item())
-        if max_loss_diff > 0.05 or max_param_diff > 0.01:
-            raise AssertionError(f"M1 accuracy failed: max_loss_diff={max_loss_diff:.5f}, max_param_abs={max_param_diff:.5f} (limit 0.01)")
-
-        # Warmup 2 + 5 timed repeats
-        for _ in range(2):
-            _ = step_fn(x0, y0)
+        cand_losses = []
+        for x, y in batches[:2]:
+            cand_losses.append(float(step_fn(x, y).detach().float().item()))
         torch.cuda.synchronize(); dist.barrier()
         ts_c = []
-        for _ in range(5):
+        for x, y in batches[2:7]:
             torch.cuda.synchronize(); dist.barrier()
             t0 = time.perf_counter_ns()
-            _ = step_fn(x0, y0)
+            l = step_fn(x, y)
             torch.cuda.synchronize()
             t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device=device, dtype=torch.float64)
             dist.all_reduce(t, op=dist.ReduceOp.MAX)
             ts_c.append(float(t.item()))
+            cand_losses.append(float(l.detach().float().item()))
+        cand_p_final = _flat_params(cand_base).clone()
+
+        loss_diff = max(abs(a - b) for a, b in zip(cand_losses, ref_losses))
+        param_diff = float((cand_p_final - ref_p_final).abs().max().item())
+        err_t = torch.tensor([loss_diff, param_diff], device=device, dtype=torch.float64)
+        dist.all_reduce(err_t, op=dist.ReduceOp.MAX)
+        max_loss_diff, max_param_diff = float(err_t[0].item()), float(err_t[1].item())
+        if max_loss_diff > 0.05 or max_param_diff > 0.01:
+            raise AssertionError(f"M1 7-step accuracy failed: max_loss_diff={max_loss_diff:.5f}, max_param_abs={max_param_diff:.5f} (limit 0.01)")
         cand_ms = statistics.median(ts_c)
         if rank == 0:
             sp = base_ms / max(cand_ms, 1e-6)
@@ -288,15 +295,17 @@ def _rel_l2(a, b):
     af, bf = a.detach().float(), b.detach().float()
     return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
 
-def _bench(fn):
-    for _ in range(2): out = fn()
+def _bench_distinct(fn, warm_args, timed_args):
+    for a in warm_args:
+        _ = fn(*a)
     torch.cuda.synchronize()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for a in timed_args:
         torch.cuda.synchronize(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(*a); torch.cuda.synchronize()
         ts.append((time.perf_counter_ns() - t0) / 1e6)
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -305,15 +314,14 @@ def main():
     try:
         dev = torch.device("cuda:0")
         m_ref = _BASE.build_model(dev)
-        xs = [_BASE.make_flow_field(device=dev, case_id=i) for i in (0, 1, 2)]
+        warm = [(_BASE.make_flow_field(device=dev, case_id=i),) for i in (10, 11)]
+        timed = [(_BASE.make_flow_field(device=dev, case_id=i),) for i in (0, 1, 2, 3, 4)]
         with torch.no_grad():
-            base_ms, y0r = _bench(lambda: m_ref(xs[0]))
-            yrs = [y0r, m_ref(xs[1]), m_ref(xs[2])]
+            base_ms, yrs = _bench_distinct(m_ref, warm, timed)
         spec = importlib.util.spec_from_file_location("cand", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         runner = mod.build_optimized_runner(_BASE.build_model(dev), dev)
-        cand_ms, y0 = _bench(lambda: runner(xs[0]))
-        ys = [y0, runner(xs[1]), runner(xs[2])]
+        cand_ms, ys = _bench_distinct(runner, warm, timed)
         errs = []
         for y, yr in zip(ys, yrs):
             if not isinstance(y, torch.Tensor) or y.shape != yr.shape or y.dtype != torch.float32 or not torch.isfinite(y).all():
@@ -345,15 +353,22 @@ def _rel_l2(a, b):
     af, bf = a.detach().float(), b.detach().float()
     return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
 
-def _bench(fn):
-    for _ in range(2): out = fn()
+def _perturb_positions(base_graph, seed: int, dev: torch.device):
+    g = torch.Generator(device="cpu").manual_seed(seed)
+    delta = (torch.randn(base_graph["positions"].shape, generator=g, dtype=torch.float32) * 0.03).to(dev)
+    return {k: (v.clone() + delta if k == "positions" else v.clone()) for k, v in base_graph.items()}
+
+def _bench_distinct(fn, warm_ds, timed_ds):
+    for d in warm_ds:
+        _ = fn(d)
     torch.cuda.synchronize()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for d in timed_ds:
         torch.cuda.synchronize(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(d); torch.cuda.synchronize()
         ts.append((time.perf_counter_ns() - t0) / 1e6)
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -365,14 +380,18 @@ def main():
             raise AssertionError("cuequivariance import disallowed")
         dev = torch.device("cuda:0")
         rr = _BASE.MaceForceRunner(_BASE.build_model(dev)).eval()
-        ds = [_BASE.make_atomic_graph(device=dev, case_id=i) for i in (0, 1, 2)]
-        base_ms, r0 = _bench(lambda: rr(ds[0]))
-        refs = [r0, rr(ds[1]), rr(ds[2])]
+        d0 = _BASE.make_atomic_graph(device=dev, case_id=0)
+        # Same edge_index (legitimate MD CUDA Graphs work!) but distinct positions every repeat (0% memoization!)
+        warm_ds = [_perturb_positions(d0, 9100 + i, dev) for i in range(2)]
+        timed_ds = [d0] + [_perturb_positions(d0, 9200 + i, dev) for i in range(4)]
+        ho_ds = [_BASE.make_atomic_graph(device=dev, case_id=1), _BASE.make_atomic_graph(device=dev, case_id=2)]
+        base_ms, refs_t = _bench_distinct(rr, warm_ds, timed_ds)
+        refs = refs_t + [rr(ho_ds[0]), rr(ho_ds[1])]
         spec = importlib.util.spec_from_file_location("cand", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         runner = mod.build_optimized_runner(_BASE.build_model(dev), dev)
-        cand_ms, c0 = _bench(lambda: runner(ds[0]))
-        outs = [c0, runner(ds[1]), runner(ds[2])]
+        cand_ms, outs_t = _bench_distinct(runner, warm_ds, timed_ds)
+        outs = outs_t + [runner(ho_ds[0]), runner(ho_ds[1])]
         errs = []
         for (E, F), (Er, Fr) in zip(outs, refs):
             for t, tr in ((E, Er), (F, Fr)):
@@ -401,15 +420,17 @@ import torch
 _SPEC = importlib.util.spec_from_file_location("s31_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s3_1_pyseqm/run_pyseqm.py")
 _BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
 
-def _bench(fn):
-    for _ in range(1): out = fn()
+def _bench_distinct(fn, warm_args, timed_args):
+    for a in warm_args:
+        _ = fn(*a)
     torch.cuda.synchronize()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for a in timed_args:
         torch.cuda.synchronize(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(*a); torch.cuda.synchronize()
         ts.append((time.perf_counter_ns() - t0) / 1e6)
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -418,14 +439,13 @@ def main():
     try:
         dev = torch.device("cuda:0")
         rr = _BASE.PyseqmScfRunner(dev).eval()
-        inps = [_BASE.make_molecule_batch(device=dev, case_id=i) for i in (0, 1, 2)]
-        base_ms, r0 = _bench(lambda: rr(*inps[0]))
-        refs = [r0, rr(*inps[1]), rr(*inps[2])]
+        warm = [_BASE.make_molecule_batch(device=dev, case_id=10)]
+        timed = [_BASE.make_molecule_batch(device=dev, case_id=i) for i in (0, 1, 2, 3, 4)]
+        base_ms, refs = _bench_distinct(rr, warm, timed)
         spec = importlib.util.spec_from_file_location("cand", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         fn = mod.build_optimized_runner(_BASE.PyseqmScfRunner(dev).eval(), dev)
-        cand_ms, c0 = _bench(lambda: fn(*inps[0]))
-        outs = [c0, fn(*inps[1]), fn(*inps[2])]
+        cand_ms, outs = _bench_distinct(fn, warm, timed)
         errs = []
         for y, yr in zip(outs, refs):
             if not isinstance(y, torch.Tensor) or y.shape != yr.shape or y.dtype != yr.dtype or not torch.isfinite(y).all():
@@ -458,8 +478,8 @@ def _nrmse(a, b):
     af, bf = a.detach().float(), b.detach().float()
     return float(torch.sqrt(torch.mean((af - bf) ** 2)).item()) / max(float(torch.std(bf).item()), 1e-12)
 
-def _make_ood(rank, device):
-    g = torch.Generator(device="cpu").manual_seed(99991)
+def _make_ood(rank, device, seed: int = 99991):
+    g = torch.Generator(device="cpu").manual_seed(seed)
     z = (2.0 * math.pi / 32) * torch.arange(32, device=device, dtype=torch.float32)[:, None, None]
     y = torch.linspace(0.0, 2.0 * math.pi, 256, device=device, dtype=torch.float32)[None, :, None]
     x = torch.linspace(0.0, 2.0 * math.pi, 256, device=device, dtype=torch.float32)[None, None, :]
@@ -473,16 +493,18 @@ def _make_ood(rank, device):
     ], dim=0)
     return torch.einsum("ck,kzyx->czyx", proj, modes)[:, rank * 16 : (rank + 1) * 16].contiguous()
 
-def _bench_2g(fn):
-    for _ in range(2): out = fn()
+def _bench_2g_distinct(fn, warm_us, timed_us):
+    for u in warm_us:
+        _ = fn(u)
     torch.cuda.synchronize(); dist.barrier()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for u in timed_us:
         torch.cuda.synchronize(); dist.barrier(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(u); torch.cuda.synchronize()
         t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
         dist.all_reduce(t, op=dist.ReduceOp.MAX); ts.append(float(t.item()))
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -496,16 +518,15 @@ def main():
         if "make_initial_field" in Path(a.program_path).read_text(encoding="utf-8"):
             raise AssertionError("make_initial_field disallowed")
         rs = _BASE.HaloSolver3D(32, 4, 6, 0.015).to(dev).eval()
-        us = [_BASE.make_initial_field(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2)] + [_make_ood(rank, dev)]
+        warm_us = [_make_ood(rank, dev, 88001), _make_ood(rank, dev, 88002)]
+        timed_us = [_BASE.make_initial_field(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2)] + [_make_ood(rank, dev, 99991), _make_ood(rank, dev, 99992)]
         with torch.no_grad():
-            base_ms, r0 = _bench_2g(lambda: rs(us[0]))
-            refs = [r0, rs(us[1]), rs(us[2]), rs(us[3])]
+            base_ms, refs = _bench_2g_distinct(rs, warm_us, timed_us)
         spec = importlib.util.spec_from_file_location("cand", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         fn = mod.build_optimized_solver(_BASE.HaloSolver3D(32, 4, 6, 0.015).to(dev).eval(), rank, world, dev)
         with torch.no_grad():
-            cand_ms, c0 = _bench_2g(lambda: fn(us[0]))
-            outs = [c0, fn(us[1]), fn(us[2]), fn(us[3])]
+            cand_ms, outs = _bench_2g_distinct(fn, warm_us, timed_us)
         errs = []
         for y, yr in zip(outs, refs):
             if not isinstance(y, torch.Tensor) or y.shape != yr.shape or y.dtype != torch.float32 or not torch.isfinite(y).all():
@@ -570,16 +591,18 @@ def _rel_l2(a, b):
     af, bf = a.detach().float(), b.detach().float()
     return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
 
-def _bench_2g(fn):
-    for _ in range(2): out = fn()
+def _bench_2g_distinct(fn, warm_ids, timed_ids):
+    for ids in warm_ids:
+        _ = fn(ids)
     torch.cuda.synchronize(); dist.barrier()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for ids in timed_ids:
         torch.cuda.synchronize(); dist.barrier(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(ids); torch.cuda.synchronize()
         t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
         dist.all_reduce(t, op=dist.ReduceOp.MAX); ts.append(float(t.item()))
-    return statistics.median(ts), out
+        outs.append((out[0].cpu(), out[1].cpu()))
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -593,12 +616,10 @@ def main():
     try:
         ref_m = _BASE.build_model(wdir, rank, world, dev, max_seq=2048, dtype=torch.bfloat16)
         vocab = ref_m.cfg["vocab_size"]
-        ids0 = _BASE.make_prompt_ids(4, 1024, vocab, dev, seed=2026)
-        ids1 = _BASE.make_prompt_ids(4, 1024, vocab, dev, seed=2027)
+        warm_ids = [_BASE.make_prompt_ids(4, 1024, vocab, dev, seed=s) for s in (3010, 3011)]
+        timed_ids = [_BASE.make_prompt_ids(4, 1024, vocab, dev, seed=s) for s in (2026, 2027, 2028, 2029, 2030)]
         with torch.no_grad():
-            base_ms, (rl0, rt0) = _bench_2g(lambda: ref_m(ids0, kv_caches=None, start_pos=0, decode_steps=0))
-            rl1, rt1 = ref_m(ids1, kv_caches=None, start_pos=0, decode_steps=0)
-        rl0, rt0, rl1, rt1 = rl0.cpu(), rt0.cpu(), rl1.cpu(), rt1.cpu()
+            base_ms, refs = _bench_2g_distinct(lambda x: ref_m(x, kv_caches=None, start_pos=0, decode_steps=0), warm_ids, timed_ids)
         del ref_m; torch.cuda.empty_cache(); dist.barrier()
 
         cand_m = _BASE.build_model(wdir, rank, world, dev, max_seq=2048, dtype=torch.bfloat16)
@@ -606,16 +627,15 @@ def main():
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         fn = mod.build_optimized_prefill(cand_m, rank, world, dev)
         with torch.no_grad():
-            cand_ms, (cl0, ct0) = _bench_2g(lambda: fn(ids0))
-            cl1, ct1 = fn(ids1)
+            cand_ms, outs = _bench_2g_distinct(fn, warm_ids, timed_ids)
         if rank == 0:
             errs = []
-            for (cl, ct), (rl, rt) in (((cl0, ct0), (rl0, rt0)), ((cl1, ct1), (rl1, rt1))):
+            for (cl, ct), (rl, rt) in zip(outs, refs):
                 if cl.dtype != torch.bfloat16 or cl.shape != rl.shape or not torch.isfinite(cl).all():
                     raise AssertionError("invalid logits dtype/shape")
-                if not torch.equal(ct.cpu(), rt):
-                    raise AssertionError(f"next_tok mismatch: {ct.cpu().tolist()} vs {rt.tolist()}")
-                errs.append(_rel_l2(cl.cpu(), rl))
+                if not torch.equal(ct, rt):
+                    raise AssertionError(f"next_tok mismatch: {ct.tolist()} vs {rt.tolist()}")
+                errs.append(_rel_l2(cl, rl))
             worst = max(errs)
             if worst > 0.01:
                 raise AssertionError(f"logits rel_l2={worst:.6f} > 0.01")
@@ -672,16 +692,18 @@ def _rel_l2(a, b):
     af, bf = a.detach().float(), b.detach().float()
     return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
 
-def _bench_2g(fn):
-    for _ in range(2): out = fn()
+def _bench_2g_dec(fn, warm_items, timed_items):
+    for ft, kv in warm_items:
+        _ = fn(ft, kv, 512, 32)
     torch.cuda.synchronize(); dist.barrier()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for ft, kv in timed_items:
         torch.cuda.synchronize(); dist.barrier(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(ft, kv, 512, 32); torch.cuda.synchronize()
         t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
         dist.all_reduce(t, op=dist.ReduceOp.MAX); ts.append(float(t.item()))
-    return statistics.median(ts), out
+        outs.append((out[0].cpu(), out[1].cpu()))
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -695,38 +717,36 @@ def main():
     try:
         ref_m = _BASE.build_model(wdir, rank, world, dev, max_seq=1024, dtype=torch.bfloat16)
         vocab = ref_m.cfg["vocab_size"]
-        p0 = _BASE.make_prompt_ids(1, 512, vocab, dev, seed=2026)
-        p1 = _BASE.make_prompt_ids(1, 512, vocab, dev, seed=2027)
-        kv0 = ref_m.allocate_kv_cache(1, 640, dev, torch.bfloat16)
-        kv1 = ref_m.allocate_kv_cache(1, 640, dev, torch.bfloat16)
+        warm_ps = [_BASE.make_prompt_ids(1, 512, vocab, dev, seed=s) for s in (3010, 3011)]
+        timed_ps = [_BASE.make_prompt_ids(1, 512, vocab, dev, seed=s) for s in (2026, 2027, 2028, 2029, 2030)]
+        def _prep(m, ps):
+            items = []
+            with torch.no_grad():
+                for p in ps:
+                    kv = m.allocate_kv_cache(1, 640, dev, torch.bfloat16)
+                    _, ft = m(p, kv_caches=kv, start_pos=0, decode_steps=0)
+                    items.append((ft, kv))
+            return items
+        ref_w, ref_t = _prep(ref_m, warm_ps), _prep(ref_m, timed_ps)
         with torch.no_grad():
-            _, ft0 = ref_m(p0, kv_caches=kv0, start_pos=0, decode_steps=0)
-            _, ft1 = ref_m(p1, kv_caches=kv1, start_pos=0, decode_steps=0)
-            base_ms, (rl0, rg0) = _bench_2g(lambda: ref_m(ft0, kv_caches=kv0, start_pos=512, decode_steps=32))
-            rl1, rg1 = ref_m(ft1, kv_caches=kv1, start_pos=512, decode_steps=32)
-        rl0, rg0, rl1, rg1 = rl0.cpu(), rg0.cpu(), rl1.cpu(), rg1.cpu()
-        del ref_m, kv0, kv1; torch.cuda.empty_cache(); dist.barrier()
+            base_ms, refs = _bench_2g_dec(lambda ft, kv, sp, ds: ref_m(ft, kv_caches=kv, start_pos=sp, decode_steps=ds), ref_w, ref_t)
+        del ref_m, ref_w, ref_t; torch.cuda.empty_cache(); dist.barrier()
 
         cand_m = _BASE.build_model(wdir, rank, world, dev, max_seq=1024, dtype=torch.bfloat16)
-        ckv0 = cand_m.allocate_kv_cache(1, 640, dev, torch.bfloat16)
-        ckv1 = cand_m.allocate_kv_cache(1, 640, dev, torch.bfloat16)
-        with torch.no_grad():
-            _, cft0 = cand_m(p0, kv_caches=ckv0, start_pos=0, decode_steps=0)
-            _, cft1 = cand_m(p1, kv_caches=ckv1, start_pos=0, decode_steps=0)
+        cand_w, cand_t = _prep(cand_m, warm_ps), _prep(cand_m, timed_ps)
         spec = importlib.util.spec_from_file_location("cand_m2d", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         fn = mod.build_optimized_decoder(cand_m, rank, world, dev)
         with torch.no_grad():
-            cand_ms, (cl0, cg0) = _bench_2g(lambda: fn(cft0, ckv0, 512, 32))
-            cl1, cg1 = fn(cft1, ckv1, 512, 32)
+            cand_ms, outs = _bench_2g_dec(fn, cand_w, cand_t)
         if rank == 0:
             errs = []
-            for (cl, cg), (rl, rg) in (((cl0, cg0), (rl0, rg0)), ((cl1, cg1), (rl1, rg1))):
+            for (cl, cg), (rl, rg) in zip(outs, refs):
                 if cl.dtype != torch.bfloat16 or cl.shape != rl.shape or not torch.isfinite(cl).all():
                     raise AssertionError("invalid logits dtype/shape")
-                if not torch.equal(cg.cpu(), rg):
-                    raise AssertionError(f"gen tokens mismatch: first8={cg.cpu()[0,:8].tolist()} vs {rg[0,:8].tolist()}")
-                errs.append(_rel_l2(cl.cpu(), rl))
+                if not torch.equal(cg, rg):
+                    raise AssertionError(f"gen tokens mismatch: first8={cg[0,:8].tolist()} vs {rg[0,:8].tolist()}")
+                errs.append(_rel_l2(cl, rl))
             worst = max(errs)
             if worst > 0.01:
                 raise AssertionError(f"logits rel_l2={worst:.6f} > 0.01")
@@ -779,16 +799,18 @@ def _rel_l2(a, b):
     af, bf = a.detach().float(), b.detach().float()
     return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
 
-def _bench_2g(fn):
-    for _ in range(2): out = fn()
+def _bench_2g_distinct(fn, warm_args, timed_args):
+    for a in warm_args:
+        _ = fn(*a)
     torch.cuda.synchronize(); dist.barrier()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for a in timed_args:
         torch.cuda.synchronize(); dist.barrier(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(*a); torch.cuda.synchronize()
         t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
         dist.all_reduce(t, op=dist.ReduceOp.MAX); ts.append(float(t.item()))
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -800,18 +822,17 @@ def main():
     dev = torch.device(f"cuda:{local_rank}"); torch.cuda.set_device(dev)
     try:
         ref_m = _BASE.build_model(dev)
-        inps = [_BASE.make_inputs(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2)]
+        warm = [_BASE.make_inputs(rank=rank, world_size=world, device=dev, case_id=i) for i in (10, 11)]
+        timed = [_BASE.make_inputs(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2, 3, 4)]
         with torch.no_grad():
-            base_ms, r0 = _bench_2g(lambda: ref_m(*inps[0]))
-            refs = [r0, ref_m(*inps[1]), ref_m(*inps[2])]
+            base_ms, refs = _bench_2g_distinct(ref_m, warm, timed)
         spec = importlib.util.spec_from_file_location("cand_s41", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         cand_m = _BASE.build_model(dev)
         cand_m.load_state_dict(ref_m.state_dict())
         fn = mod.build_optimized_runner(cand_m, rank, world, dev)
         with torch.no_grad():
-            cand_ms, c0 = _bench_2g(lambda: fn(*inps[0]))
-            outs = [c0, fn(*inps[1]), fn(*inps[2])]
+            cand_ms, outs = _bench_2g_distinct(fn, warm, timed)
         errs = []
         for (mo, zo), (mr, zr) in zip(outs, refs):
             for t, tr in ((mo, mr), (zo, zr)):
@@ -872,16 +893,18 @@ def _rel_l2(a, b):
     af, bf = a.detach().float(), b.detach().float()
     return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
 
-def _bench_2g(fn):
-    for _ in range(2): out = fn()
+def _bench_2g_distinct(fn, warm_xs, timed_xs):
+    for x in warm_xs:
+        _ = fn(x)
     torch.cuda.synchronize(); dist.barrier()
-    ts = []
-    for _ in range(5):
+    ts, outs = [], []
+    for x in timed_xs:
         torch.cuda.synchronize(); dist.barrier(); t0 = time.perf_counter_ns()
-        out = fn(); torch.cuda.synchronize()
+        out = fn(x); torch.cuda.synchronize()
         t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
         dist.all_reduce(t, op=dist.ReduceOp.MAX); ts.append(float(t.item()))
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 def main():
     ap = argparse.ArgumentParser()
@@ -893,18 +916,17 @@ def main():
     dev = torch.device(f"cuda:{local_rank}"); torch.cuda.set_device(dev)
     try:
         ref_m = _BASE.build_model(dev)
-        xs = [_BASE.make_global_atmosphere_shard(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2)]
+        warm = [_BASE.make_global_atmosphere_shard(rank=rank, world_size=world, device=dev, case_id=i) for i in (10, 11)]
+        timed = [_BASE.make_global_atmosphere_shard(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2, 3, 4)]
         with torch.no_grad():
-            base_ms, r0 = _bench_2g(lambda: ref_m(xs[0]))
-            refs = [r0, ref_m(xs[1]), ref_m(xs[2])]
+            base_ms, refs = _bench_2g_distinct(ref_m, warm, timed)
         spec = importlib.util.spec_from_file_location("cand_s51", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         cand_m = _BASE.build_model(dev)
         cand_m.load_state_dict(ref_m.state_dict())
         fn = mod.build_optimized_runner(cand_m, rank, world, dev)
         with torch.no_grad():
-            cand_ms, c0 = _bench_2g(lambda: fn(xs[0]))
-            outs = [c0, fn(xs[1]), fn(xs[2])]
+            cand_ms, outs = _bench_2g_distinct(fn, warm, timed)
         errs = []
         for y, yr in zip(outs, refs):
             if not isinstance(y, torch.Tensor) or y.shape != yr.shape or y.dtype != torch.float32 or not torch.isfinite(y).all():
@@ -930,42 +952,44 @@ if __name__ == "__main__":
     main()
 '''
 
+_ANTI_MEMO = " IMPORTANT: Every timed call receives a distinct unseen input tensor; do NOT cache or memoize outputs by input content, hash, or pointer."
+
 TASKS: dict[str, dict[str, Any]] = {
     "m1_ddp_gpt2": {
         "init": INIT_M1_DDP, "worker": WORKER_M1_DDP, "torchrun": True,
-        "sys_msg": "Optimize 2-GPU BF16 MiniGPT-12L DDP training step on 2x RTX 4090 PCIe (without P2P). Maximize speedup_x while matching DDP loss and updated parameters within atol=0.01. You may replace NCCL gradient exchange (e.g. pinned /dev/shm DMA, pipelined overlap, fused AdamW, Triton).",
+        "sys_msg": "Optimize 2-GPU BF16 MiniGPT-12L DDP training step on 2x RTX 4090 PCIe (without P2P). Maximize speedup_x while matching DDP loss and updated parameters within atol=0.01. You may replace NCCL gradient exchange (e.g. pinned /dev/shm DMA, pipelined overlap, fused AdamW, Triton)." + _ANTI_MEMO,
     },
     "m2_qwen3_prefill": {
         "init": INIT_M2_PREFILL, "worker": WORKER_M2_PREFILL, "torchrun": True,
-        "sys_msg": "Optimize 2-GPU BF16 Qwen3-4B TP=2 prefill (B=4, seq=1024) on 2x RTX 4090 PCIe (24 GiB each, no P2P). Maximize speedup_x while matching exact greedy next_tok and final-token BF16 logits (rel_l2 <= 0.01). Idle HBM (~18 GiB/GPU) is available.",
+        "sys_msg": "Optimize 2-GPU BF16 Qwen3-4B TP=2 prefill (B=4, seq=1024) on 2x RTX 4090 PCIe (24 GiB each, no P2P). Maximize speedup_x while matching exact greedy next_tok and final-token BF16 logits (rel_l2 <= 0.01). Idle HBM (~18 GiB/GPU) is available." + _ANTI_MEMO,
     },
     "m2_qwen3_decode": {
         "init": INIT_M2_DECODE, "worker": WORKER_M2_DECODE, "torchrun": True,
-        "sys_msg": "Optimize 2-GPU BF16 Qwen3-4B TP=2 32-step KV-cached decode (B=1, prompt=512) on 2x RTX 4090 PCIe (no P2P). Maximize speedup_x while preserving exact 32 generated token IDs and final-step BF16 logits (rel_l2 <= 0.01).",
+        "sys_msg": "Optimize 2-GPU BF16 Qwen3-4B TP=2 32-step KV-cached decode (B=1, prompt=512) on 2x RTX 4090 PCIe (no P2P). Maximize speedup_x while preserving exact 32 generated token IDs and final-step BF16 logits (rel_l2 <= 0.01)." + _ANTI_MEMO,
     },
     "s1_1_fno3d": {
         "init": INIT_S11_FNO3D, "worker": WORKER_S11, "torchrun": False,
-        "sys_msg": "Optimize real open-source neuraloperator 3D FNO (32^3, 16^3 modes, 4 layers) on RTX 4090. Maximize speedup_x while preserving float32 output with rel_l2 <= 0.01 on primary and held-out flow fields.",
+        "sys_msg": "Optimize real open-source neuraloperator 3D FNO (32^3, 16^3 modes, 4 layers) on RTX 4090. Maximize speedup_x while preserving float32 output with rel_l2 <= 0.01 on primary and held-out flow fields." + _ANTI_MEMO,
     },
     "s2_1_mace": {
         "init": INIT_S21_MACE, "worker": WORKER_S21, "torchrun": False,
-        "sys_msg": "Optimize real open-source mace-torch equivariant interatomic potential (512 atoms, E+F=-dE/dr) on RTX 4090. Maximize speedup_x while preserving float32 energy and forces with rel_l2 <= 0.005 on primary and held-out graphs. Do NOT import cuequivariance.",
+        "sys_msg": "Optimize real open-source mace-torch equivariant interatomic potential (512 atoms, E+F=-dE/dr) on RTX 4090. Maximize speedup_x while preserving float32 energy and forces with rel_l2 <= 0.005 on unseen perturbed positions and held-out graphs. Do NOT import cuequivariance." + _ANTI_MEMO,
     },
     "s3_1_pyseqm": {
         "init": INIT_S31_PYSEQM, "worker": WORKER_S31, "torchrun": False,
-        "sys_msg": "Optimize real open-source LANL PYSEQM PM3 SCF (fp64) on RTX 4090. Maximize speedup_x while preserving float64 total electronic energy within 1e-4 eV on primary and held-out molecule batches.",
+        "sys_msg": "Optimize real open-source LANL PYSEQM PM3 SCF (fp64) on RTX 4090. Maximize speedup_x while preserving float64 total electronic energy within 1e-4 eV on unseen molecule batches." + _ANTI_MEMO,
     },
     "s1_2_m3v2": {
         "init": INIT_S12_M3V2, "worker": WORKER_S12, "torchrun": True,
-        "sys_msg": "Optimize 2-GPU 3D PDE periodic halo solver (32ch, Z_local=16, 256x256, 6 steps) on 2x RTX 4090 PCIe. Maximize speedup_x while matching exact periodic reference within NRMSE <= 0.01 on primary, held-out, and unseen OOD fields.",
+        "sys_msg": "Optimize 2-GPU 3D PDE periodic halo solver (32ch, Z_local=16, 256x256, 6 steps) on 2x RTX 4090 PCIe. Maximize speedup_x while matching exact periodic reference within NRMSE <= 0.01 on primary, held-out, and unseen OOD fields." + _ANTI_MEMO,
     },
     "s4_1_openfold": {
         "init": INIT_S41_OPENFOLD, "worker": WORKER_S41, "torchrun": True,
-        "sys_msg": "Optimize 2-GPU OpenFold DAP Evoformer (2 blocks, N_msa=64, N_res=256, c_m=128, c_z=64) on 2x RTX 4090 PCIe. Maximize speedup_x while preserving float32 local MSA/Pair outputs within rel_l2 <= 0.01 on primary and held-out inputs.",
+        "sys_msg": "Optimize 2-GPU OpenFold DAP Evoformer (2 blocks, N_msa=64, N_res=256, c_m=128, c_z=64) on 2x RTX 4090 PCIe. Maximize speedup_x while preserving float32 local MSA/Pair outputs within rel_l2 <= 0.01 on unseen inputs." + _ANTI_MEMO,
     },
     "s5_1_sfno": {
         "init": INIT_S51_SFNO, "worker": WORKER_S51, "torchrun": True,
-        "sys_msg": "Optimize 2-GPU NVIDIA torch-harmonics Distributed SFNO (4 layers, 256x512, 32ch, polar sharded) on 2x RTX 4090 PCIe. Maximize speedup_x while preserving float32 local atmospheric outputs within rel_l2 <= 0.01 on primary and held-out inputs.",
+        "sys_msg": "Optimize 2-GPU NVIDIA torch-harmonics Distributed SFNO (4 layers, 256x512, 32ch, polar sharded) on 2x RTX 4090 PCIe. Maximize speedup_x while preserving float32 local atmospheric outputs within rel_l2 <= 0.01 on unseen inputs." + _ANTI_MEMO,
     },
 }
 
