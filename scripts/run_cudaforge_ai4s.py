@@ -222,7 +222,7 @@ def audit_best_candidate(task: str, task_py: Path, cand_py: Path) -> dict[str, A
         b = ref_mod._BASE
         warm_cases = [list(b.make_molecule_batch(device=dev, case_id=10))]
         timed_cases = [list(b.make_molecule_batch(device=dev, case_id=i)) for i in (0, 1, 2, 3, 4)]
-        use_nograd = True
+        use_nograd = False
 
     ctx = torch.no_grad if use_nograd else torch.enable_grad
     with ctx():
@@ -281,6 +281,7 @@ def main() -> int:
     env["OPENAI_BASE_URL"] = args.api_base
     env["KC_GLM53_API_KEY"] = api_key
     env["CUDA_VISIBLE_DEVICES"] = "0"
+    env["PYTHONPATH"] = str(args.cudaforge_dir.resolve())
 
     for task in args.tasks:
         tdir = out_root / task
