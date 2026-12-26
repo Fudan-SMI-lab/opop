@@ -159,6 +159,28 @@ def patch_cudaforge_repo(cf_root: Path) -> None:
     if old_bin in ncu_txt:
         ncu_p.write_text(ncu_txt.replace(old_bin, 'conda_bin: str = str(Path(sys.executable).parent)'), encoding="utf-8")
 
+    spec_p = cf_root / "prompts" / "hardware" / "gpu_specs.py"
+    spec_txt = spec_p.read_text(encoding="utf-8")
+    if '"RTX 4090":' not in spec_txt:
+        rtx_entry = '''GPU_SPEC_INFO = {
+    "RTX 4090": {
+        "GPU Architecture": "Ada Lovelace (SM 8.9, 128 SMs)",
+        "GPU Memory": "24GB GDDR6X",
+        "Memory Bandwidth": "1008 GB/s",
+        "L2 Cache": "72 MB",
+        "FP32 TFLOPS": "82.6",
+        "FP64 TFLOPS": "1.29",
+        "TF32 Tensor Core TFLOPS": "165.2 (330.3 with sparsity)",
+        "FP16 Tensor Core TFLOPS": "330.3 (660.6 with sparsity)",
+        "BF16 Tensor Core TFLOPS": "330.3 (660.6 with sparsity)",
+        "Register File Size": "64K 32-bit registers per SM",
+        "Maximum number of registers per thread": "255",
+        "Maximum number of thread blocks per SM": "24",
+        "Shared memory capacity per SM": "100 KB",
+        "Maximum shared memory per thread block": "99 KB",
+    },'''
+        spec_p.write_text(spec_txt.replace("GPU_SPEC_INFO = {", rtx_entry, 1), encoding="utf-8")
+
 
 def _rel_l2(a: torch.Tensor, b: torch.Tensor) -> float:
     af, bf = a.detach().float(), b.detach().float()
