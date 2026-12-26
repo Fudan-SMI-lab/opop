@@ -1,0 +1,181 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4090",
+  "world_size": 2,
+  "torch_version": "2.11.0+cu128",
+  "nccl_version": [
+    2,
+    28,
+    9
+  ],
+  "m1": {
+    "champion_repo_sha256": "17bbf2e9e80f7b489e0d131f7194ada6f235f602d036847d0ada885fcb4418f8",
+    "champion_run_sha256": null,
+    "sha256_exact_match": null,
+    "force_raw_bf16_in_source": true,
+    "ref_loss_step1": 9.1875,
+    "source_ddp_baseline": {
+      "median_ms": 102.2203,
+      "samples_ms": [
+        103.0156,
+        102.2203,
+        102.6273,
+        101.4353,
+        101.0406
+      ],
+      "peak_hbm_gib": 1.6479
+    },
+    "tuned_ddp_fused_adamw": {
+      "median_ms": 98.9123,
+      "samples_ms": [
+        100.2241,
+        98.9123,
+        100.7465,
+        98.4732,
+        97.8714
+      ],
+      "peak_hbm_gib": 1.6515
+    },
+    "tuned_ddp_torch_compile": {
+      "median_ms": 98.4215,
+      "samples_ms": [
+        98.1007,
+        98.8768,
+        98.4215,
+        99.4165,
+        94.7801
+      ],
+      "peak_hbm_gib": 1.6503,
+      "cold_compile_ms": 17326.1
+    }
+  },
+  "m2": {
+    "prefill": {
+      "source_tp2_eager": {
+        "median_ms": 845.4269,
+        "samples_ms": [
+          845.3055,
+          845.4269,
+          846.735,
+          851.679,
+          841.5654
+        ],
+        "peak_hbm_gib": 4.3257
+      },
+      "native_replicated_dp2": {
+        "median_ms": 121.9617,
+        "samples_ms": [
+          121.9414,
+          121.9989,
+          121.9617,
+          121.959,
+          123.782
+        ],
+        "peak_hbm_gib": 7.7289,
+        "cold_load_ms": 26510.33,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.004923
+      },
+      "native_replicated_dp2_compile": {
+        "median_ms": 104.8038,
+        "samples_ms": [
+          104.6468,
+          104.8038,
+          104.5809,
+          104.8684,
+          105.7375
+        ],
+        "peak_hbm_gib": 7.703,
+        "cold_compile_ms": 30723.7,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.004846
+      }
+    },
+    "decode": {
+      "source_tp2_eager": {
+        "median_ms": 1239.598,
+        "samples_ms": [
+          1239.598,
+          1239.4026,
+          1239.6789,
+          1240.2842,
+          1239.4248
+        ],
+        "peak_hbm_gib": 4.228
+      },
+      "pure_distributed_cuda_graph_tp2": {
+        "median_ms": 271.4797,
+        "samples_ms": [
+          271.554,
+          271.518,
+          271.4637,
+          271.4797,
+          271.4435
+        ],
+        "peak_hbm_gib": 4.2354,
+        "cold_capture_ms": 3870.4,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.0
+      },
+      "r2_archived_audit": {}
+    }
+  },
+  "m3": {
+    "boundary_global_periodic_check": {
+      "m3_orig_world2_max_abs_err_vs_1gpu_global": 0.016268,
+      "m3_orig_world2_nrmse_vs_1gpu_global": 0.005888,
+      "m3_v2_world2_max_abs_err_vs_1gpu_global": 0.0,
+      "m3_v2_world2_nrmse_vs_1gpu_global": 0.0,
+      "m3_v2_exact_match": true
+    },
+    "m3_v2_baselines": {
+      "source_exact_periodic": {
+        "median_ms": 166.4609,
+        "samples_ms": [
+          166.4609,
+          165.032,
+          167.0446,
+          164.2507,
+          170.9154
+        ],
+        "peak_hbm_gib": 2.0908
+      },
+      "torch_compile": {
+        "median_ms": 151.5191,
+        "samples_ms": [
+          151.7529,
+          151.5191,
+          152.3035,
+          149.7235,
+          149.7084
+        ],
+        "peak_hbm_gib": 2.0889,
+        "cold_compile_ms": 1289.79
+      },
+      "simple_2x_spatial_downsample": {
+        "median_ms": 39.789,
+        "samples_ms": [
+          40.4459,
+          40.5784,
+          39.789,
+          38.7296,
+          39.3227
+        ],
+        "peak_hbm_gib": 1.5117,
+        "nrmse_primary": 0.026323,
+        "nrmse_ho1": 0.026017,
+        "nrmse_ho2": 0.026395
+      }
+    },
+    "m3_orig_direct_abba_champion_audit": {
+      "orig_direct_median_ms": 166.1689,
+      "champ_direct_median_ms": 166.4342,
+      "direct_speedup": 1.0,
+      "champ_cold_setup_and_jit_ms": 175.41,
+      "champ_peak_hbm_gib": 3.4659,
+      "nrmse_primary": 0.0,
+      "nrmse_ho1": 0.0,
+      "nrmse_ho2": 0.0,
+      "nrmse_unseen_high_freq_stress": 0.0
+    }
+  }
+}

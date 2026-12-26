@@ -1,0 +1,32 @@
+schema: infrarsi-project-v1
+name: m1-ddp-gpt2-2gpu
+launch:
+  command: "/home/ubuntu/venvs/v7/bin/torchrun --nproc_per_node=2 --master_port=29711 run_m1_infrarsi.py --config {config} --steps {steps}"
+  timeout_s: 300
+config:
+  file: config.yaml
+knobs:
+  bucket_cap_mb: {type: int, choices: [1, 5, 10, 25, 50, 100], path: ddp.bucket_cap_mb}
+  gradient_as_bucket_view: {type: bool, path: ddp.gradient_as_bucket_view}
+  static_graph: {type: bool, path: ddp.static_graph}
+  fused_adamw: {type: bool, path: optim.fused_adamw}
+  torch_compile: {type: bool, path: runtime.torch_compile}
+  compile_mode: {type: str, choices: [default, reduce-overhead], path: runtime.compile_mode}
+  nccl_p2p_disable: {type: str, choices: ["0", "1"], path: runtime.nccl_p2p_disable}
+  nccl_buffsize: {type: int, choices: [2097152, 4194304, 8388608], path: runtime.nccl_buffsize}
+code:
+  mutable: [train_step_mod.py]
+  frozen: [run_m1_infrarsi.py]
+  readable: [config.yaml, run_m1_infrarsi.py]
+workload:
+  steps: 12
+  window: [5, 12]
+hardware:
+  gpus: 2
+  memory_gib: 24
+verify:
+  tolerance: 0.01
+search:
+  budget:
+    screens: 10
+    wall_hours: 1.5

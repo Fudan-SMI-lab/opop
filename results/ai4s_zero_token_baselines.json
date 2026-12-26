@@ -1,0 +1,142 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4090",
+  "world_size": 2,
+  "tasks": {
+    "s1_1_fno3d": {
+      "gpus": 1,
+      "eager": {
+        "median_ms": 17.3122,
+        "samples_ms": [
+          17.3334,
+          17.3122,
+          17.3071,
+          17.4921,
+          17.3038
+        ],
+        "peak_hbm_gib": 0.8132
+      },
+      "torch_compile": {
+        "median_ms": 15.8228,
+        "samples_ms": [
+          15.8323,
+          16.0799,
+          15.8197,
+          15.8163,
+          15.8228
+        ],
+        "peak_hbm_gib": 1.0837,
+        "cold_compile_ms": 6628.46,
+        "rel_l2": 0.046322
+      }
+    },
+    "s2_1_mace": {
+      "gpus": 1,
+      "n_atoms": 512,
+      "n_edges": 27608,
+      "eager": {
+        "median_ms": 21.5828,
+        "samples_ms": [
+          21.8943,
+          21.4982,
+          21.5828,
+          21.5546,
+          21.8958
+        ],
+        "peak_hbm_gib": 0.6538
+      },
+      "cuequivariance_expert": {
+        "layout": "ir_mul",
+        "group": "O3_e3nn",
+        "conv_fusion": true,
+        "eager_median_ms": 18.7393,
+        "eager_peak_hbm_gib": 0.2459,
+        "eager_speedup_x": 1.001,
+        "eager_energy_abs_diff": 0.0,
+        "eager_force_rel_l2": 0.0,
+        "compile_default_median_ms": 8.23,
+        "compile_default_peak_hbm_gib": 0.242,
+        "compile_default_cold_ms": 22295.61,
+        "compile_default_speedup_x": 2.278,
+        "compile_default_force_rel_l2": 1e-06,
+        "compile_reduce_overhead_median_ms": 2.0142,
+        "compile_reduce_overhead_cold_ms": 13229.05,
+        "compile_reduce_overhead_speedup_x": 9.309,
+        "compile_reduce_overhead_force_rel_l2": 1e-06,
+        "paired_e3nn_eager_median_ms": 18.7501
+      },
+      "torch_compile": {
+        "median_ms": 10.4586,
+        "samples_ms": [
+          10.9426,
+          10.9934,
+          10.4586,
+          10.3476,
+          10.2477
+        ],
+        "peak_hbm_gib": 0.5763,
+        "cold_compile_ms": 31020.91,
+        "force_rel_l2": 0.0
+      }
+    },
+    "s3_1_pyseqm": {
+      "gpus": 1,
+      "eager": {
+        "median_ms": 139.6387,
+        "samples_ms": [
+          140.9178,
+          138.9634,
+          140.1567,
+          139.6387,
+          135.7486
+        ],
+        "peak_hbm_gib": 0.0967
+      },
+      "mean_etot_eV": -622.68677,
+      "torch_compile": {
+        "error": "AssertionError: \n\nfrom user code:\n   File \"/home/ubuntu/external_repos/PYSEQM/seqm/seqm_functions/scf_loop.py\", line 1528, in torch_dynamo_resume_in_scf_loop_at_1490\n    Pconv, notconverged = scfapply(\n\nSet TORCHDYNAMO_VERBOSE=1 for the internal stack trace (please do this especially if you're reporting a bug to PyTorch). For even more developer context, set TORCH_LOGS=\"+dynamo\"\n"
+      }
+    },
+    "s4_1_openfold": {
+      "gpus": 2,
+      "eager": {
+        "median_ms": 30.4889,
+        "samples_ms": [
+          30.4122,
+          30.4247,
+          30.5531,
+          31.332
+        ],
+        "peak_hbm_gib": 0.8019
+      },
+      "torch_compile": {
+        "median_ms": 18.4984,
+        "samples_ms": [
+          18.5208,
+          18.4499,
+          18.476,
+          18.6244
+        ],
+        "peak_hbm_gib": 0.6799,
+        "cold_compile_ms": 12935.16,
+        "m_rel_l2": 0.0
+      }
+    },
+    "s5_1_sfno": {
+      "gpus": 2,
+      "eager": {
+        "median_ms": 14.1513,
+        "samples_ms": [
+          14.1475,
+          14.1683,
+          14.098,
+          14.1513,
+          14.2494
+        ],
+        "peak_hbm_gib": 0.4158
+      },
+      "torch_compile": {
+        "error": "InductorError: KeyError: 'complex64'\n\nSet TORCHDYNAMO_VERBOSE=1 for the internal stack trace (please do this especially if you're reporting a bug to PyTorch). For even more developer context, set TORCH_LOGS=\"+dynamo\"\n"
+      }
+    }
+  }
+}

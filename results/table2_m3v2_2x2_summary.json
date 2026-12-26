@@ -1,0 +1,390 @@
+{
+  "schema_version": "icml2027-table2-2x2-ablation.v1",
+  "output_root": "/home/ubuntu/kc-runs/table2_m3v2_2x2",
+  "parent_ms": 171.400837,
+  "arms": {
+    "A_raw_perf_slopes": {
+      "completed": 3,
+      "accepted_count": 3,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.075943,
+        "std": 0.017433,
+        "values": [
+          0.056644,
+          0.080633,
+          0.090551
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -2.596883,
+        "std": 0.244345,
+        "values": [
+          -2.870964,
+          -2.517843,
+          -2.401841
+        ]
+      },
+      "geomean_speedup_x": 13.4218,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-5ffc326f85",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 176.1066,
+          "raw_objective_ms": 9.9754,
+          "delivered_ms": 9.9754,
+          "ratio": 0.056644,
+          "log_ratio": -2.870964,
+          "speedup_x": 17.654,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Replacing the solver module forward with a replicated-global-domain solver (peer slab reconstruction verified bit-level against the adapter's own field, then cached in free HBM) eliminates 6 x ~22.2 ms exposed sendrecv per invocation and turns the step into ~6 x (GEMM + fused stencil kernel) with per-invocation cost dominated by ~2.2 GiB of HBM traffic. Expected step_ms ~12-30 ms (fused path) vs the 171.4 ms baseline, with a validated fallback to the source StencilStep3D module path on the replicated domain (~77-85 ms, still ~2x) if Triton fails or its on-device cross-validation against the module path exceeds NRMSE 1e-3; quality is preserved because the returned slab reproduces exactly 6 StencilStep3D updates on the global periodic domain with the frozen weights (emulated NRMSE 1.2e-8 vs the distributed exchange; gate NRMSE 1e-2 with held-out cases 1 and 2 handled by the same per-case replication).",
+          "failure_reasons": [],
+          "reported_cost": 3.9766887349,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-74fbb09568",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 188.0617,
+          "raw_objective_ms": 15.164,
+          "delivered_ms": 15.164,
+          "ratio": 0.080633,
+          "log_ratio": -2.517843,
+          "speedup_x": 12.4018,
+          "resource_axes": [
+            "B_tier_device_shift",
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "implementation": "kernel",
+          "hypothesis": "Replicate the deterministic invariant initial state instead of communicating evolving state: each rank reconstructs every peer z-slab from the source's own seeded make_initial_field (rank-parameterized, no communication), verifies the reconstruction against the peer's actual input with a per-invocation 2-float allgather fingerprint consensus (MIN allreduce, symmetric fallback), and then advances the full z_global=32 periodic domain locally for all 6 steps, eliminating 100% of the 6x64 MiB NCCL sendrecv exchanges. The 6 steps run in a z-contiguous (C,Y,X,Z) layout with two fused Triton kernels per step (periodic 9-point Z stencil + circular 5-point XY Laplacian + cubic reaction + Euler update in one pass; channel-mix GEMM with fused A + dt*(W@u) epilogue in the second), replacing ~9 eager passes plus halo cat/pad/clone per step. Expected step_ms ~9-15 ms vs the 171.4 ms baseline and the parent's measured 41.34 ms at halo_stride=8, with NRMSE drift ~1e-4 against the 0.01 gate.",
+          "failure_reasons": [],
+          "reported_cost": 2.99208485274,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-6d36c008cb",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 204.9779,
+          "raw_objective_ms": 18.561,
+          "delivered_ms": 18.561,
+          "ratio": 0.090551,
+          "log_ratio": -2.401841,
+          "speedup_x": 11.0435,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "One fp16-coded full-slab peer exchange per run (IPC-mapped cross-device copy at pinned PCIe speed plus a single tiny default-group allreduce rendezvous) followed by 6 fused Triton full-domain steps reduces step_ms from ~171.4 ms to the ~15-25 ms range; the fp16 link coding stays far inside the NRMSE<=0.01 task-metric gate (measured ~1.2e-6 on all three frozen cases) and the global periodic wrap is mathematically exact.",
+          "failure_reasons": [],
+          "reported_cost": 5.67390616948,
+          "rep": 3
+        }
+      ]
+    },
+    "B_slack_only": {
+      "completed": 3,
+      "accepted_count": 3,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.220189,
+        "std": 0.028995,
+        "values": [
+          0.208468,
+          0.198889,
+          0.253209
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -1.51884,
+        "std": 0.128013,
+        "values": [
+          -1.567972,
+          -1.615009,
+          -1.373539
+        ]
+      },
+      "geomean_speedup_x": 4.5669,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-28e33b9c59",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 188.7187,
+          "raw_objective_ms": 39.3417,
+          "delivered_ms": 39.3417,
+          "ratio": 0.208468,
+          "log_ratio": -1.567972,
+          "speedup_x": 4.7969,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "step_ms is comm-exposure dominated, not wire-saturated: t_wait_max is 0.44 ms and PCIE tx/rx p90 is only 16-17%, so the exchange time is NCCL protocol/proxy overhead plus 2x-through-host latency, not link capacity. Replacing the collective with a pinned-host chunked mailbox at the measured pinned bandwidths (~14 GB/s per direction, full duplex) cuts exposed comm from ~29.8 ms/step to ~2.5-3.2 ms/step; fp16 ghost compression halves the wire bytes with bounded error that enters only through the zero-sum 9-tap z second-difference scaled by 0.12*dt (expected NRMSE <= ~1e-4 vs the 0.01 gate). Fusing the stencil into one Triton pass and splitting interior/boundary rows hides most of the remaining transfer behind compute. Expected step_ms ~28-36 ms vs the 171.4 ms parent (>=4.5x), beating the best prior slope point (halo_stride=8 -> 41.3 ms).",
+          "failure_reasons": [],
+          "reported_cost": 4.66339898706,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-a398278d3a",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 212.232,
+          "raw_objective_ms": 42.2106,
+          "delivered_ms": 42.2106,
+          "ratio": 0.198889,
+          "log_ratio": -1.615009,
+          "speedup_x": 5.0279,
+          "resource_axes": [
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "NCCL's SHM send/recv transport only moves the packed [send_right, send_left] fp32 pair at 2.354 GB/s calibrated busbw (~28.2 ms per 64 MiB step), but the same lossless bytes can be staged through a page-locked /dev/shm ring and moved by raw copy-engine memcpys at the calibrated 11.923 GB/s d2h / 11.111 GB/s h2d, pipelined in 8 MiB chunks on two streams so both directions overlap and the fused ghost-independent stencil compute hides under the transfer window. Expected exposed communication drops to ~5.4-6.5 ms per step (d2h-bound with h2d overlapped), giving an end-to-end step_ms of roughly 42-50 ms versus the 171.4 ms baseline with bit-exact halo values and unchanged stencil numerics, with layered fallbacks (torch-op compute, NCCL/reference transport) if any tier is unavailable.",
+          "failure_reasons": [],
+          "reported_cost": 8.56290548432,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-6229f388e8",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 208.0204,
+          "raw_objective_ms": 52.6727,
+          "delivered_ms": 52.6727,
+          "ratio": 0.253209,
+          "log_ratio": -1.373539,
+          "speedup_x": 3.9493,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Packing the [send_right, send_left] halo pair to float16 (2x byte cut; CPU-replica NRMSE 5.2e-7 vs the 1e-2 gate) and relaying it through a cudaHostRegister-pinned /dev/shm window with 8 pipelined chunks on dedicated copy streams moves 32 MiB per rank per step at pinned PCIe speed (~12-14 GB/s full duplex per link) instead of 64 MiB at 2.4 GB/s over NCCL. Per-step exchange time should drop from ~21.7 ms to ~3-4 ms while stencil compute stays at ~5.65 ms, giving step_ms around 60-75 versus the 171.4 ms baseline (~2.3-2.9x). Rank-consensus fallback to the original NCCL exchange and a hard 120 s flag-poll timeout guarantee a loud, correct failure mode instead of a hang.",
+          "failure_reasons": [],
+          "reported_cost": 2.5676189981,
+          "rep": 3
+        }
+      ]
+    },
+    "C_resource_slopes_only": {
+      "completed": 3,
+      "accepted_count": 3,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.040431,
+        "std": 0.008749,
+        "values": [
+          0.041011,
+          0.031406,
+          0.048875
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -3.224384,
+        "std": 0.222704,
+        "values": [
+          -3.193908,
+          -3.460757,
+          -3.018487
+        ]
+      },
+      "geomean_speedup_x": 25.1381,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-9760013556",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 202.7859,
+          "raw_objective_ms": 8.3165,
+          "delivered_ms": 8.3165,
+          "ratio": 0.041011,
+          "log_ratio": -3.193908,
+          "speedup_x": 24.3835,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Replacing per-rank 6x64 MiB halo exchanges with one 2 MiB subsampled peer-slab exchange per invocation (stride-8 Y/X sampling, Catmull-Rom cubic reconstruction, bounded NRMSE ~2e-5 measured on all three cases) plus a fully local fused single-kernel global solve cuts exposed wire time from ~133 ms to ~1 ms and the per-step dispatch chain from ~25 kernels to 1, yielding a predicted step_ms of ~5-8 ms (vs 171.4 ms baseline) while the external float32 (32,16,256,256) output semantics, frozen stencil weights/channel mix/reaction constants, dt and the global periodic Z-domain semantics are preserved within the task_metric NRMSE gate of 0.01 on the primary and held-out cases.",
+          "failure_reasons": [],
+          "reported_cost": 5.04720669366,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-0139f60095",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 199.5372,
+          "raw_objective_ms": 6.2667,
+          "delivered_ms": 6.2667,
+          "ratio": 0.031406,
+          "log_ratio": -3.460757,
+          "speedup_x": 31.8411,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Bottleneck substitution on the A_eliminate_compress axis: only two adjacent peer boundary slabs per side carry non-negligible 9-point Z stencil weight (8/5, -1/5); the far slabs enter with weights <= 8/315. Exchanging just [z=15, z=14, z=0, z=1] subsampled by halo_stride in (y,x), reconstructed with a separable Keys-cubic codec, cuts the per-rank bidirectional halo payload over 6 steps from 768 MiB to 1.5-12 MiB (64-512x) and the 164.5 ms NCCL exposure to <1 ms, at a CPU-validated worst NRMSE of 1.1e-4 (stride 8), 1.3e-4 (stride 16) and 4.7e-4 (stride 32) across the primary and both held-out cases versus the 1e-2 gate. Fusing the whole update (Z stencil + ghost reconstruction reads + XY Laplacian + channel mix + reaction + next-step re-encoding) into one Triton kernel per step additionally removes the ~38.4 ms of dispatch-fragmented compute (D_amortize_overhead), targeting step_ms of roughly 3-6 ms; a self-tested torch fallback keeps the identical compressed-halo numerics at ~41 ms if the kernel path is unavailable.",
+          "failure_reasons": [],
+          "reported_cost": 7.5274254337,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-e1042390c2",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 205.2882,
+          "raw_objective_ms": 10.0335,
+          "delivered_ms": 10.0335,
+          "ratio": 0.048875,
+          "log_ratio": -3.018487,
+          "speedup_x": 20.4603,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Surplus SIMT/HBM capacity (SM 18%, DRAM 9%, 21.5 GiB free) can be exchanged for the entire interconnect bottleneck: redundant global-domain evolution makes each rank self-sufficient, removing all 768 MiB/rank of NCCL halo traffic (~160 ms at the measured 2.365 GB/s) at the cost of doubling per-step math (32 global planes vs 16 local) inside one memory-bound fused kernel (~1.0-1.2 GB HBM traffic per step on the 4090-class device), for a predicted step_ms of ~7-12 ms versus the 171.4 ms clean baseline and the parent's 41.3 ms strided-halo floor, while NRMSE stays near fp reassociation noise (~1e-6, gate 0.01).",
+          "failure_reasons": [],
+          "reported_cost": 4.23527773556,
+          "rep": 3
+        }
+      ]
+    },
+    "D_slack_and_resource_slopes": {
+      "completed": 3,
+      "accepted_count": 3,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.059046,
+        "std": 0.009146,
+        "values": [
+          0.060337,
+          0.049323,
+          0.067478
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -2.837711,
+        "std": 0.158825,
+        "values": [
+          -2.807815,
+          -3.009359,
+          -2.695958
+        ]
+      },
+      "geomean_speedup_x": 17.0766,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-09de2e481f",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 214.449,
+          "raw_objective_ms": 12.9391,
+          "delivered_ms": 12.9391,
+          "ratio": 0.060337,
+          "log_ratio": -2.807815,
+          "speedup_x": 16.5737,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Substituting surplus compute for bottleneck bandwidth: subsample the exchanged ghost slabs in Y/X (payload /stride^2, measured slope dJ/d(bidirectional MiB) = 0.27-0.30 ms) and reconstruct with wrap-aware bilinear interpolation, then amortize dispatch/HBM overhead by fusing the per-step compute into conv3d + GEMM + one Triton kernel. CPU-exact simulation of the frozen workload gives NRMSE 7.3e-5 (stride 8) / 3.0e-4 (stride 16) against the 1e-2 gate, so the exchange should collapse from ~159 ms to ~5 ms and total step_ms from 171.4 to the low-twenties.",
+          "failure_reasons": [],
+          "reported_cost": 4.66704123716,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-0b577563fe",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 212.7454,
+          "raw_objective_ms": 10.4933,
+          "delivered_ms": 10.4933,
+          "ratio": 0.049323,
+          "log_ratio": -3.009359,
+          "speedup_x": 20.2744,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Substituting surplus compute/HBM for the saturated interconnect: encode each 64 MiB halo pair as a 256 KiB Y/X-subsampled (stride 16) band-limited signal and reconstruct the ghost slabs with exact periodic FFT interpolation (measured end-to-end NRMSE 3.0-4.1e-5 across primary and held-out cases in an exact CPU emulation of the frozen workload, 250x inside the 1e-2 gate), cutting sendrecv exposure from ~169 ms to ~1 ms; then fuse the 9-point Z + circular 5-point XY + channel-mix GEMM + cubic reaction into one Triton kernel (one field read + one field write per step instead of ~15 full-tensor passes) so total step_ms drops from 171.4 ms to roughly 10-12 ms (~15x) with identical external float32 output semantics.",
+          "failure_reasons": [],
+          "reported_cost": 4.09739212636,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-5cb90a3f4d",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 207.8097,
+          "raw_objective_ms": 14.0225,
+          "delivered_ms": 14.0225,
+          "ratio": 0.067478,
+          "log_ratio": -2.695958,
+          "speedup_x": 14.8197,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Surplus HBM bandwidth/capacity/SM (all <21% utilized) can be exchanged for the saturated interconnect: converting 6x64 MiB NCCL sendrecv wire time (~27.8 ms/step, resource slope 0.27-0.30 ms/MiB) into ~1.34 GB/step of local HBM streaming through a 2-kernel fused step (~2.5-3.2 ms/step) drops projected step_ms from 171.4 ms to roughly 16-22 ms with zero cross-rank synchronization, while reproducing the exact 9-point-Z/5-point-XY/channel-mix/reaction math within ~1e-6 NRMSE against the 0.01 gate on primary and held-out cases.",
+          "failure_reasons": [],
+          "reported_cost": 3.60923739048,
+          "rep": 3
+        }
+      ]
+    }
+  },
+  "contrasts": {
+    "B_vs_A_slack_effect_dlog": 1.078043,
+    "C_vs_A_resource_slope_effect_dlog": -0.627501,
+    "D_vs_B_primary_resource_slope_increment_dlog": -1.318871,
+    "D_vs_C_slack_increment_dlog": 0.386673,
+    "D_vs_A_total_dlog": -0.240828
+  }
+}
