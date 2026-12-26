@@ -806,7 +806,9 @@ def main():
             refs = [r0, ref_m(*inps[1]), ref_m(*inps[2])]
         spec = importlib.util.spec_from_file_location("cand_s41", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        fn = mod.build_optimized_runner(_BASE.build_model(dev), rank, world, dev)
+        cand_m = _BASE.build_model(dev)
+        cand_m.load_state_dict(ref_m.state_dict())
+        fn = mod.build_optimized_runner(cand_m, rank, world, dev)
         with torch.no_grad():
             cand_ms, c0 = _bench_2g(lambda: fn(*inps[0]))
             outs = [c0, fn(*inps[1]), fn(*inps[2])]
@@ -897,7 +899,9 @@ def main():
             refs = [r0, ref_m(xs[1]), ref_m(xs[2])]
         spec = importlib.util.spec_from_file_location("cand_s51", a.program_path)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        fn = mod.build_optimized_runner(_BASE.build_model(dev), rank, world, dev)
+        cand_m = _BASE.build_model(dev)
+        cand_m.load_state_dict(ref_m.state_dict())
+        fn = mod.build_optimized_runner(cand_m, rank, world, dev)
         with torch.no_grad():
             cand_ms, c0 = _bench_2g(lambda: fn(xs[0]))
             outs = [c0, fn(xs[1]), fn(xs[2])]
