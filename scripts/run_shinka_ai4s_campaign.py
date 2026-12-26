@@ -605,6 +605,87 @@ TASKS: dict[str, dict[str, Any]] = {
 }
 
 
+SHINKA_FROM_OE_WRAPPER = r'''#!/usr/bin/env python3
+"""Adapter running the exact shared anti-memoized eval_worker.py for ShinkaEvolve."""
+from __future__ import annotations
+import argparse, json, os, random, subprocess, tempfile
+from pathlib import Path
+
+_USE_TORCHRUN = __USE_TORCHRUN__
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--program_path", required=True)
+    ap.add_argument("--results_dir", required=True)
+    args = ap.parse_args()
+    out_dir = Path(args.results_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    worker = Path(__file__).with_name("eval_worker.py")
+    env = dict(os.environ)
+    env["CUDA_VISIBLE_DEVICES"] = "0,1" if _USE_TORCHRUN else "0"
+    with tempfile.TemporaryDirectory() as td:
+        out_json = Path(td) / "res.json"
+        if _USE_TORCHRUN:
+            port = str(29600 + random.randint(0, 300))
+            cmd = ["/home/ubuntu/venvs/v7/bin/torchrun", "--nproc_per_node=2", f"--master_port={port}",
+                   str(worker), "--program_path", str(args.program_path), "--out_json", str(out_json)]
+        else:
+            cmd = ["/home/ubuntu/venvs/v7/bin/python", str(worker),
+                   "--program_path", str(args.program_path), "--out_json", str(out_json)]
+        try:
+            proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=260)
+            if out_json.is_file():
+                d = json.loads(out_json.read_text(encoding="utf-8"))
+                ok = bool(d.get("correct", False))
+                sc = float(d.get("combined_score", 0.0)) if ok else 0.0
+                (out_dir / "correct.json").write_text(json.dumps({"correct": ok, "error": None if ok else d.get("feedback")}, indent=2))
+                (out_dir / "metrics.json").write_text(json.dumps({
+                    "combined_score": round(sc, 6),
+                    "public": {k: d[k] for k in ("candidate_ms", "baseline_ms", "worst_rel_l2", "worst_nrmse", "max_abs_err_eV", "max_param_abs") if k in d},
+                    "private": d,
+                    "text_feedback": str(d.get("feedback", "")),
+                }, indent=2))
+                return 0
+            err = (proc.stderr or proc.stdout or f"rc={proc.returncode}")[-1500:]
+        except Exception as exc:
+            err = f"{type(exc).__name__}: {exc}"
+        (out_dir / "correct.json").write_text(json.dumps({"correct": False, "error": err}, indent=2))
+        (out_dir / "metrics.json").write_text(json.dumps({
+            "combined_score": 0.0, "public": {}, "private": {}, "text_feedback": f"FAILED: {err}",
+        }, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+
+def _register_shared_tasks() -> None:
+    try:
+        import importlib.util as _iu
+        _oe_p = Path(__file__).with_name("run_openevolve_campaign.py")
+        if not _oe_p.is_file():
+            return
+        _sp = _iu.spec_from_file_location("_oe_shared", str(_oe_p))
+        _om = _iu.module_from_spec(_sp)
+        _sp.loader.exec_module(_om)
+        for name, spec in _om.TASKS.items():
+            if name not in TASKS:
+                TASKS[name] = {
+                    "init_code": spec["init"],
+                    "eval_code": SHINKA_FROM_OE_WRAPPER.replace("__USE_TORCHRUN__", str(spec["torchrun"])),
+                    "worker_code": spec["worker"],
+                    "sys_msg": spec["sys_msg"],
+                }
+    except Exception:
+        pass
+
+
+_register_shared_tasks()
+
+
 def summarize_shinka_dir(task_dir: Path) -> dict[str, Any]:
     res_dir = task_dir / "results"
     best_score = 0.0
