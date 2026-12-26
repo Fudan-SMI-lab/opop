@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Run official CudaForge (Coder + Judge + NCU feedback loop) on single-GPU Table 5 AI4S tasks:
+  - s1_1_fno3d  (neuraloperator 3D FNO, rel_l2 <= 0.01 on primary + held-out [1, 2])
+  - s2_1_mace   (mace-torch E+F, rel_l2 <= 0.005 on primary + held-out [1, 2], no cuEq)
+  - s3_1_pyseqm (LANL PYSEQM PM3 SCF fp64, max_abs <= 1e-4 eV on primary + held-out [1, 2])
+
+Patches CudaForge's `agents/query_server.py` (idempotently adding `openai_compat` using
+`KC_GLM53_API_KEY` + `OPENAI_BASE_URL` env vars; zero hardcoded secrets) and `run_ncu.py`
+(`sys.executable` bin dir), runs unmodified `CudaForge/main.py`, and post-verifies any
+best generated `ModelNew` on exact primary + held-out Table 5 quality gates.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import torch
+
+
+TASK_S11_PY = r'''import importlib.util
+import torch
+import torch.nn as nn
+
+_SPEC = importlib.util.spec_from_file_location("s11_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s1_1_fno3d/run_fno3d.py")
+_BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
+
+
+class Model(nn.Module):
+    """Real neuraloperator 3D FNO (n_modes=(16,16,16), hidden=64, 4 layers)."""
+    def __init__(self):
+        super().__init__()
+        self.fno = _BASE.build_model(device="cpu")
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.fno(x)
+
+
+def get_inputs():
+    return [_BASE.make_flow_field(device="cpu", case_id=0)]
+
+
+def get_init_inputs():
+    return []
+'''
+
+TASK_S21_PY = r'''import importlib.util
+import torch
+import torch.nn as nn
+
+_SPEC = importlib.util.spec_from_file_location("s21_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s2_1_mace/run_mace.py")
+_BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
+
+
+class Model(nn.Module):
+    """Real mace-torch E+F equivariant interatomic potential (512 atoms, pure e3nn; do NOT import cuequivariance)."""
+    def __init__(self):
+        super().__init__()
+        self.mace = _BASE.build_model(device="cpu")
+
+    def forward(
+        self,
+        positions: torch.Tensor,
+        node_attrs: torch.Tensor,
+        edge_index: torch.Tensor,
+        shifts: torch.Tensor,
+        unit_shifts: torch.Tensor,
+        cell: torch.Tensor,
+        batch: torch.Tensor,
+        ptr: torch.Tensor,
+    ) -> torch.Tensor:
+        pos = positions.detach().clone().requires_grad_(True)
+        out = self.mace({
+            "positions": pos, "node_attrs": node_attrs, "edge_index": edge_index,
+            "shifts": shifts, "unit_shifts": unit_shifts, "cell": cell,
+            "batch": batch, "ptr": ptr,
+        }, compute_force=True)
+        return torch.cat([out["energy"].reshape(-1), out["forces"].reshape(-1)], dim=0)
+
+
+def get_inputs():
+    d = _BASE.make_atomic_graph(device="cpu", case_id=0)
+    return [d["positions"], d["node_attrs"], d["edge_index"], d["shifts"], d["unit_shifts"], d["cell"], d["batch"], d["ptr"]]
+
+
+def get_init_inputs():
+    return []
+'''
+
+TASK_S31_PY = r'''import importlib.util
+import torch
+import torch.nn as nn
+
+_SPEC = importlib.util.spec_from_file_location("s31_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s3_1_pyseqm/run_pyseqm.py")
+_BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
+
+
+class Model(nn.Module):
+    """Real LANL PYSEQM PM3 SCF electronic structure solver (B=64, float64, scf_eps=1e-6)."""
+    def __init__(self):
+        super().__init__()
+        self.runner = _BASE.PyseqmScfRunner(device="cpu")
+
+    def forward(self, species: torch.Tensor, coords: torch.Tensor) -> torch.Tensor:
+        return self.runner(species, coords)
+
+
+def get_inputs():
+    species, coords = _BASE.make_molecule_batch(device="cpu", case_id=0)
+    return [species, coords]
+
+
+def get_init_inputs():
+    return []
+'''
+
+TASK_SPECS: dict[str, dict[str, Any]] = {
+    "s1_1_fno3d": {"code": TASK_S11_PY, "tol": 1e-2},
+    "s2_1_mace": {"code": TASK_S21_PY, "tol": 5e-3},
+    "s3_1_pyseqm": {"code": TASK_S31_PY, "tol": 1e-4},
+}
+
+
+def patch_cudaforge_repo(cf_root: Path) -> None:
+    qs_p = cf_root / "agents" / "query_server.py"
+    qs_txt = qs_p.read_text(encoding="utf-8")
+    if 'case "openai_compat":' not in qs_txt:
+        anchor = '        case "openai":'
+        patch = '''        case "openai_compat":
+            from openai import OpenAI
+            client = OpenAI(
+                api_key=os.environ.get("KC_GLM53_API_KEY") or OPENAI_KEY,
+                base_url=os.environ.get("OPENAI_BASE_URL"),
+                timeout=360,
+                max_retries=3,
+            )
+            model = model_name
+
+        case "openai":'''
+        if anchor not in qs_txt:
+            raise RuntimeError("Could not find openai case anchor in CudaForge query_server.py")
+        qs_p.write_text(qs_txt.replace(anchor, patch, 1), encoding="utf-8")
+
+    ncu_p = cf_root / "run_ncu.py"
+    ncu_txt = ncu_p.read_text(encoding="utf-8")
+    old_bin = 'conda_bin: str = "/root/miniconda3/envs/CudaForge/bin"'
+    if old_bin in ncu_txt:
+        ncu_p.write_text(ncu_txt.replace(old_bin, 'conda_bin: str = str(Path(sys.executable).parent)'), encoding="utf-8")
+
+
+def _rel_l2(a: torch.Tensor, b: torch.Tensor) -> float:
+    af, bf = a.detach().float(), b.detach().float()
+    return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
+
+
+def _bench_1g(fn, warmup: int = 2, repeats: int = 5):
+    for _ in range(warmup):
+        out = fn()
+    torch.cuda.synchronize()
+    ts = []
+    for _ in range(repeats):
+        torch.cuda.synchronize()
+        t0 = time.perf_counter_ns()
+        out = fn()
+        torch.cuda.synchronize()
+        ts.append((time.perf_counter_ns() - t0) / 1e6)
+    return statistics.median(ts), out
+
+
+def audit_best_candidate(task: str, task_py: Path, cand_py: Path) -> dict[str, Any]:
+    """Post-verify CudaForge's winning ModelNew on exact primary + held-out [1, 2] Table 5 gates."""
+    src = cand_py.read_text(encoding="utf-8", errors="replace")
+    if task == "s2_1_mace" and re.search(r"^\s*(?:import|from)\s+cuequivariance\b", src, re.MULTILINE):
+        return {"valid_heldout": False, "reason": "cuequivariance import disallowed"}
+
+    dev = torch.device("cuda:0")
+    ref_spec = importlib.util.spec_from_file_location("cf_ref", str(task_py))
+    ref_mod = importlib.util.module_from_spec(ref_spec); ref_spec.loader.exec_module(ref_mod)
+    cand_spec = importlib.util.spec_from_file_location("cf_cand", str(cand_py))
+    cand_mod = importlib.util.module_from_spec(cand_spec); cand_spec.loader.exec_module(cand_mod)
+
+    ref_m = ref_mod.Model().to(dev).eval()
+    cand_cls = getattr(cand_mod, "ModelNew", getattr(cand_mod, "Model", None))
+    if cand_cls is None:
+        return {"valid_heldout": False, "reason": "no ModelNew class found"}
+    cand_m = cand_cls().to(dev).eval()
+
+    # Load matching weights when shapes/names align
+    try:
+        cand_m.load_state_dict(ref_m.state_dict(), strict=False)
+    except Exception:
+        pass
+
+    # Build primary + 2 held-out inputs from exact Table 5 generators
+    if task == "s1_1_fno3d":
+        b = ref_mod._BASE
+        cases = [[b.make_flow_field(device=dev, case_id=i)] for i in (0, 1, 2)]
+        use_nograd = True
+    elif task == "s2_1_mace":
+        b = ref_mod._BASE
+        cases = []
+        for i in (0, 1, 2):
+            d = b.make_atomic_graph(device=dev, case_id=i)
+            cases.append([d["positions"], d["node_attrs"], d["edge_index"], d["shifts"], d["unit_shifts"], d["cell"], d["batch"], d["ptr"]])
+        use_nograd = False
+    else:
+        b = ref_mod._BASE
+        cases = [list(b.make_molecule_batch(device=dev, case_id=i)) for i in (0, 1, 2)]
+        use_nograd = True
+
+    ctx = torch.no_grad if use_nograd else torch.enable_grad
+    with ctx():
+        base_ms, r0 = _bench_1g(lambda: ref_m(*cases[0]), warmup=1 if task == "s3_1_pyseqm" else 2)
+        refs = [r0, ref_m(*cases[1]), ref_m(*cases[2])]
+        cand_ms, c0 = _bench_1g(lambda: cand_m(*cases[0]), warmup=1 if task == "s3_1_pyseqm" else 2)
+        outs = [c0, cand_m(*cases[1]), cand_m(*cases[2])]
+
+    errs = []
+    for y, yr in zip(outs, refs):
+        if not isinstance(y, torch.Tensor) or y.shape != yr.shape or not torch.isfinite(y).all():
+            return {"valid_heldout": False, "reason": "invalid shape or non-finite output"}
+        if task == "s3_1_pyseqm":
+            errs.append(float((y.detach().double() - yr.detach().double()).abs().max().item()))
+        else:
+            errs.append(_rel_l2(y, yr))
+    worst = max(errs)
+    tol = TASK_SPECS[task]["tol"]
+    ok = worst <= tol
+    return {
+        "valid_heldout": ok,
+        "baseline_ms": round(base_ms, 4),
+        "candidate_ms": round(cand_ms, 4),
+        "speedup_x": round(base_ms / max(cand_ms, 1e-6), 4) if ok else 1.0,
+        "worst_error": round(worst, 7),
+        "tolerance": tol,
+        "candidate_path": str(cand_py),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--tasks", nargs="+", default=list(TASK_SPECS.keys()), choices=list(TASK_SPECS.keys()))
+    ap.add_argument("--cudaforge-dir", type=Path, default=Path("/home/ubuntu/external_repos/CudaForge"))
+    ap.add_argument("--output-root", type=Path, required=True)
+    ap.add_argument("--api-base", required=True)
+    ap.add_argument("--api-key-env", default="KC_GLM53_API_KEY")
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--rounds", type=int, default=8)
+    ap.add_argument("--gpu", default="RTX 4090")
+    args = ap.parse_args()
+
+    api_key = os.environ.get(args.api_key_env, "").strip()
+    if not api_key:
+        raise RuntimeError(f"Env var {args.api_key_env} is empty")
+    patch_cudaforge_repo(args.cudaforge_dir)
+
+    out_root = args.output_root.resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    sum_p = out_root / "cudaforge_ai4s_summary.json"
+    summary = json.loads(sum_p.read_text()) if sum_p.is_file() else {
+        "schema_version": "icml2027-cudaforge-ai4s.v1", "model": args.model, "rounds": args.rounds, "tasks": {}
+    }
+
+    env = dict(os.environ)
+    env["OPENAI_BASE_URL"] = args.api_base
+    env["KC_GLM53_API_KEY"] = api_key
+    env["CUDA_VISIBLE_DEVICES"] = "0"
+
+    for task in args.tasks:
+        tdir = out_root / task
+        tdir.mkdir(parents=True, exist_ok=True)
+        task_py = tdir / f"{task}.py"
+        task_py.write_text(TASK_SPECS[task]["code"], encoding="utf-8")
+        work_dir = tdir / "cf_work"
+        cmd = [
+            sys.executable, str(args.cudaforge_dir / "main.py"), str(task_py),
+            "--gpu", args.gpu,
+            "--server_type", "openai_compat",
+            "--model_name", args.model,
+            "--round", str(args.rounds),
+            "--work_dir", str(work_dir),
+            "--device", "0",
+            "--warmup", "2",
+            "--repeat", "5",
+            "--tol", str(TASK_SPECS[task]["tol"]),
+            "--max_tokens", "65536",
+            "--temperature", "0.2",
+        ]
+        t0 = time.time()
+        print(f"[CudaForge] START {task} (rounds={args.rounds})", flush=True)
+        proc = subprocess.run(cmd, cwd=str(args.cudaforge_dir), env=env)
+        dt = round(time.time() - t0, 1)
+
+        # Find best saved candidate kernel .py in work_dir
+        cands = sorted(work_dir.rglob("*best*.py")) + sorted(work_dir.rglob("*.py"))
+        best_audit = {"valid_heldout": False, "speedup_x": 1.0, "reason": "no passing candidate produced"}
+        for cp in cands:
+            if cp.name == task_py.name:
+                continue
+            try:
+                aud = audit_best_candidate(task, task_py, cp)
+                if aud.get("valid_heldout") and aud.get("speedup_x", 0.0) > best_audit.get("speedup_x", 0.0):
+                    best_audit = aud
+            except Exception:
+                continue
+
+        res = {"task": task, "rc": proc.returncode, "elapsed_s": dt, "audit": best_audit}
+        summary["tasks"][task] = res
+        sum_p.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(f"[CudaForge] END {task}: {json.dumps(res)}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
