@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import sqlite3
 import statistics
 from typing import Any
@@ -437,6 +438,112 @@ def _lookup_wire_est(calibration_obs: dict | None, op: str | None,
     return None, None
 
 
+_NCCL_DTYPE_INFO: dict[int, tuple[str, int]] = {
+    0: ("Char", 1),
+    1: ("Byte", 1),
+    2: ("Int", 4),
+    3: ("Int", 4),
+    4: ("Long", 8),
+    5: ("Long", 8),
+    6: ("Half", 2),
+    7: ("Float", 4),
+    8: ("Double", 8),
+    9: ("BFloat16", 2),
+    10: ("Float8_e4m3fn", 1),
+    11: ("Float8_e5m2", 1),
+}
+
+_NCCL_COLL_LINE_RE = re.compile(
+    r"\[(?P<rank>\d+)\]\s+NCCL INFO\s+"
+    r"(?P<op>AllReduce|AllGather|ReduceScatter|Broadcast|AllToAll|Send|Recv):\s+"
+    r".*?\bcount\s+(?P<count>\d+)\s+datatype\s+(?P<dtype>\d+)\b"
+    r"(?:.*?\bstream\s+(?P<stream>\S+))?"
+)
+
+
+def _extract_nccl_log_payloads(
+    nsys_rank0: dict[str, Any] | None,
+    discovery: dict[str, Any] | None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Parse NCCL_DEBUG_SUBSYS=COLL logs for payload sizes missing from Kineto (e.g., P2P SendRecv)."""
+    candidate_paths: list[Path] = []
+    seen_dirs: set[Path] = set()
+    if isinstance(nsys_rank0, dict):
+        for key in ("evidence", "sqlite_path"):
+            raw = nsys_rank0.get(key)
+            if raw:
+                parent = Path(str(raw)).parent
+                if parent.is_dir() and parent not in seen_dirs:
+                    seen_dirs.add(parent)
+                    candidate_paths.extend(sorted(parent.glob("nccl.*.log")))
+    if not candidate_paths and isinstance(discovery, dict):
+        for r in (discovery.get("communication") or {}).get("ranks") or []:
+            if not isinstance(r, dict):
+                continue
+            for ch in (r.get("transport") or {}).get("channels") or []:
+                ev = ch.get("evidence") if isinstance(ch, dict) else None
+                if ev and Path(str(ev)).is_file():
+                    p = Path(str(ev))
+                    if p not in candidate_paths:
+                        candidate_paths.append(p)
+                    break
+            if candidate_paths:
+                break
+
+    by_op: dict[str, list[dict[str, Any]]] = {}
+    for path in candidate_paths:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        raw_events: list[tuple[str, str, int, str]] = []
+        for line in text.splitlines():
+            m = _NCCL_COLL_LINE_RE.search(line)
+            if not m:
+                continue
+            if int(m.group("rank")) != 0:
+                continue
+            op_raw = m.group("op").lower()
+            count = int(m.group("count"))
+            dtype_name, width = _NCCL_DTYPE_INFO.get(int(m.group("dtype")), ("Float", 4))
+            stream = m.group("stream") or ""
+            raw_events.append((op_raw, dtype_name, count * width, stream))
+        if not raw_events:
+            continue
+        idx = 0
+        while idx < len(raw_events):
+            op_raw, dtype_name, nbytes, stream = raw_events[idx]
+            if op_raw in {"send", "recv"}:
+                # Pair adjacent bidirectional Send+Recv launched inside batch_isend_irecv on the same stream.
+                if idx + 1 < len(raw_events):
+                    op2, dtype2, nbytes2, stream2 = raw_events[idx + 1]
+                    if op2 in {"send", "recv"} and op2 != op_raw and (not stream or not stream2 or stream == stream2):
+                        by_op.setdefault("sendrecv", []).append({
+                            "operation": "sendrecv",
+                            "dtype": dtype_name,
+                            "logical_bytes": max(nbytes, nbytes2),
+                        })
+                        idx += 2
+                        continue
+                by_op.setdefault("sendrecv", []).append({
+                    "operation": "sendrecv",
+                    "dtype": dtype_name,
+                    "logical_bytes": nbytes,
+                })
+                idx += 1
+            else:
+                canon = _canonical_comm_op(op_raw) or op_raw
+                by_op.setdefault(canon, []).append({
+                    "operation": canon,
+                    "dtype": dtype_name,
+                    "logical_bytes": nbytes,
+                })
+                idx += 1
+        if by_op:
+            break
+    return by_op
+
+
 def compute_communication_accounting(discovery: dict[str, Any],
                                      nsys_ranks: list[dict[str, Any]],
                                      calibration_obs: dict[str, Any] | None) -> dict[str, Any]:
@@ -477,6 +584,21 @@ def compute_communication_accounting(discovery: dict[str, Any],
         "ordinal_matched" if min_count == max_count else "partial_ordinal"
     )
 
+    # Supplement missing Kineto payload metadata (e.g., P2P batch_isend_irecv/SendRecv) from NCCL COLL logs.
+    nccl_log_by_op = _extract_nccl_log_payloads(valid_ranks[0], discovery)
+    op_counts_in_window: dict[str, int] = {}
+    for idx in range(min_count):
+        kname = per_rank_nccl[rank_ids[0]][idx].get("name") or "nccl_kernel"
+        op_meta = pass1_collectives[idx] if idx < len(pass1_collectives) else {}
+        op_k = _canonical_comm_op(op_meta.get("operation")) or _infer_op_from_kernel(kname)
+        op_counts_in_window[op_k] = op_counts_in_window.get(op_k, 0) + 1
+    nccl_log_aligned: dict[str, list[dict[str, Any]]] = {}
+    for op_k, need in op_counts_in_window.items():
+        rows = nccl_log_by_op.get(op_k) or []
+        if rows:
+            nccl_log_aligned[op_k] = rows[-need:] if len(rows) >= need else rows
+    nccl_log_cursor: dict[str, int] = {}
+
     total_exec_ms = 0.0
     total_wait_max_ms = 0.0
     total_wire_est_ms = 0.0
@@ -493,8 +615,16 @@ def compute_communication_accounting(discovery: dict[str, Any],
 
         op_meta = pass1_collectives[idx] if idx < len(pass1_collectives) else {}
         op_name = op_meta.get("operation") or _infer_op_from_kernel(kname)
+        op_canon = _canonical_comm_op(op_name) or op_name
         dtype = op_meta.get("dtype")
         logical_bytes = op_meta.get("logical_input_bytes")
+        if not logical_bytes and op_canon in nccl_log_aligned:
+            cur = nccl_log_cursor.get(op_canon, 0)
+            log_rows = nccl_log_aligned[op_canon]
+            if cur < len(log_rows):
+                logical_bytes = log_rows[cur].get("logical_bytes")
+                dtype = dtype or log_rows[cur].get("dtype")
+                nccl_log_cursor[op_canon] = cur + 1
         t_wire, busbw = _lookup_wire_est(calibration_obs, op_name, dtype, logical_bytes)
 
         total_exec_ms += t_exec

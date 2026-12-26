@@ -232,7 +232,8 @@ def build_slope_views_from_probe_records(
             metrics=dict(row.get("metrics") or {}),
             detail=row.get("detail"),
         )
-        obs.append({"params": dict(row["parameters"]), "result": ev})
+        params = row.get("parameters") if "parameters" in row else row.get("params")
+        obs.append({"params": dict(params or {}), "result": ev})
     responses = compute_single_axis_responses(
         obs,
         objective=objective,
