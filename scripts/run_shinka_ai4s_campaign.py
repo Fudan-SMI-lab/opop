@@ -384,9 +384,9 @@ def _nrmse(a: torch.Tensor, b: torch.Tensor) -> float:
     return rmse / scale
 
 
-def _make_ood_local(rank: int, world: int, device: torch.device) -> torch.Tensor:
+def _make_ood_local(rank: int, world: int, device: torch.device, seed: int = 99991) -> torch.Tensor:
     z_global = 32
-    g = torch.Generator(device="cpu").manual_seed(99991)
+    g = torch.Generator(device="cpu").manual_seed(seed)
     z = (2.0 * math.pi / z_global) * torch.arange(z_global, device=device, dtype=torch.float32)[:, None, None]
     y = torch.linspace(0.0, 2.0 * math.pi, 256, device=device, dtype=torch.float32)[None, :, None]
     x = torch.linspace(0.0, 2.0 * math.pi, 256, device=device, dtype=torch.float32)[None, None, :]
@@ -402,22 +402,23 @@ def _make_ood_local(rank: int, world: int, device: torch.device) -> torch.Tensor
     return ug[:, rank * 16 : (rank + 1) * 16].contiguous()
 
 
-def _bench_2gpu(fn, warmup: int = 2, repeats: int = 5):
-    for _ in range(warmup):
-        out = fn()
+def _bench_2gpu_distinct(fn, warm_us, timed_us):
+    for u in warm_us:
+        _ = fn(u)
     torch.cuda.synchronize()
     dist.barrier()
-    ts = []
-    for _ in range(repeats):
+    ts, outs = [], []
+    for u in timed_us:
         torch.cuda.synchronize()
         dist.barrier()
         t0 = time.perf_counter_ns()
-        out = fn()
+        out = fn(u)
         torch.cuda.synchronize()
         t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
         dist.all_reduce(t, op=dist.ReduceOp.MAX)
         ts.append(float(t.item()))
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 
 def main() -> int:
@@ -441,16 +442,14 @@ def main() -> int:
             raise AssertionError("Calling make_initial_field inside solver is disallowed")
 
         ref_solver = _BASE.HaloSolver3D(channels=32, halo_width=4, steps=6, dt=0.015).to(device).eval()
-        u0 = _BASE.make_initial_field(channels=32, z_local=16, y_size=256, x_size=256, rank=rank, world_size=world, device=device, case_id=0)
-        u1 = _BASE.make_initial_field(channels=32, z_local=16, y_size=256, x_size=256, rank=rank, world_size=world, device=device, case_id=1)
-        u2 = _BASE.make_initial_field(channels=32, z_local=16, y_size=256, x_size=256, rank=rank, world_size=world, device=device, case_id=2)
-        u_ood = _make_ood_local(rank, world, device)
+        warm_us = [_make_ood_local(rank, world, device, 88001), _make_ood_local(rank, world, device, 88002)]
+        timed_us = [
+            _BASE.make_initial_field(channels=32, z_local=16, y_size=256, x_size=256, rank=rank, world_size=world, device=device, case_id=i)
+            for i in (0, 1, 2)
+        ] + [_make_ood_local(rank, world, device, 99991), _make_ood_local(rank, world, device, 99992)]
 
         with torch.no_grad():
-            base_ms, y0_ref = _bench_2gpu(lambda: ref_solver(u0))
-            y1_ref = ref_solver(u1)
-            y2_ref = ref_solver(u2)
-            yood_ref = ref_solver(u_ood)
+            base_ms, refs = _bench_2gpu_distinct(ref_solver, warm_us, timed_us)
 
         spec = importlib.util.spec_from_file_location("cand_s12", args.program_path)
         mod = importlib.util.module_from_spec(spec)
@@ -459,13 +458,11 @@ def main() -> int:
         cand_solver = _BASE.HaloSolver3D(channels=32, halo_width=4, steps=6, dt=0.015).to(device).eval()
         runner = mod.build_optimized_solver(cand_solver, rank, world, device)
         with torch.no_grad():
-            cand_ms, y0 = _bench_2gpu(lambda: runner(u0))
-            y1 = runner(u1)
-            y2 = runner(u2)
-            yood = runner(u_ood)
+            cand_ms, outs = _bench_2gpu_distinct(runner, warm_us, timed_us)
 
         errs = []
-        for nm, y, yr in (("primary", y0, y0_ref), ("ho1", y1, y1_ref), ("ho2", y2, y2_ref), ("ood", yood, yood_ref)):
+        names = ("primary", "ho1", "ho2", "ood1", "ood2")
+        for nm, y, yr in zip(names, outs, refs):
             if not isinstance(y, torch.Tensor) or y.shape != yr.shape or y.dtype != torch.float32:
                 raise AssertionError(f"{nm}: invalid shape/dtype")
             if not torch.isfinite(y).all():
@@ -600,7 +597,8 @@ TASKS: dict[str, dict[str, Any]] = {
             "You are an expert distributed GPU systems engineer optimizing a 2-GPU 3D coupled reaction-diffusion PDE "
             "halo-exchange solver (32 channels, Z_local=16 per GPU, Y=256, X=256, halo_width=4, 6 steps) on 2x RTX 4090 PCIe. "
             "Maximize speedup_x = baseline_ms / candidate_ms while maintaining float32 output within NRMSE <= 0.01 on "
-            "primary, held-out, AND unseen out-of-distribution smooth 3D fields. You may optimize inter-rank communication "
+            "primary, held-out, AND unseen out-of-distribution smooth 3D fields. Every timed call receives a distinct unseen "
+            "input tensor, so NEVER cache or memoize outputs by input content, hash, or pointer. You may optimize inter-rank communication "
             "(compressed/subsampled/fp16/int8 halo exchange, pinned SHM/DMA, async overlap) and compute (Triton fused stencil, CUDA Graphs)."
         ),
     },
