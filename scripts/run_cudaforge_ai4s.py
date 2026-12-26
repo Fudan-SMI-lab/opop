@@ -161,22 +161,23 @@ def _rel_l2(a: torch.Tensor, b: torch.Tensor) -> float:
     return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
 
 
-def _bench_1g(fn, warmup: int = 2, repeats: int = 5):
-    for _ in range(warmup):
-        out = fn()
+def _bench_1g_distinct(fn, warm_cases, timed_cases):
+    for c in warm_cases:
+        _ = fn(*c)
     torch.cuda.synchronize()
-    ts = []
-    for _ in range(repeats):
+    ts, outs = [], []
+    for c in timed_cases:
         torch.cuda.synchronize()
         t0 = time.perf_counter_ns()
-        out = fn()
+        out = fn(*c)
         torch.cuda.synchronize()
         ts.append((time.perf_counter_ns() - t0) / 1e6)
-    return statistics.median(ts), out
+        outs.append(out)
+    return statistics.median(ts), outs
 
 
 def audit_best_candidate(task: str, task_py: Path, cand_py: Path) -> dict[str, Any]:
-    """Post-verify CudaForge's winning ModelNew on exact primary + held-out [1, 2] Table 5 gates."""
+    """Post-verify CudaForge's winning ModelNew on 5 distinct timed inputs + held-out Table 5 gates (0% memoization)."""
     src = cand_py.read_text(encoding="utf-8", errors="replace")
     if task == "s2_1_mace" and re.search(r"^\s*(?:import|from)\s+cuequivariance\b", src, re.MULTILINE):
         return {"valid_heldout": False, "reason": "cuequivariance import disallowed"}
@@ -193,35 +194,42 @@ def audit_best_candidate(task: str, task_py: Path, cand_py: Path) -> dict[str, A
         return {"valid_heldout": False, "reason": "no ModelNew class found"}
     cand_m = cand_cls().to(dev).eval()
 
-    # Load matching weights when shapes/names align
     try:
         cand_m.load_state_dict(ref_m.state_dict(), strict=False)
     except Exception:
         pass
 
-    # Build primary + 2 held-out inputs from exact Table 5 generators
+    ho_cases = []
     if task == "s1_1_fno3d":
         b = ref_mod._BASE
-        cases = [[b.make_flow_field(device=dev, case_id=i)] for i in (0, 1, 2)]
+        warm_cases = [[b.make_flow_field(device=dev, case_id=i)] for i in (10, 11)]
+        timed_cases = [[b.make_flow_field(device=dev, case_id=i)] for i in (0, 1, 2, 3, 4)]
         use_nograd = True
     elif task == "s2_1_mace":
         b = ref_mod._BASE
-        cases = []
-        for i in (0, 1, 2):
-            d = b.make_atomic_graph(device=dev, case_id=i)
-            cases.append([d["positions"], d["node_attrs"], d["edge_index"], d["shifts"], d["unit_shifts"], d["cell"], d["batch"], d["ptr"]])
+        d0 = b.make_atomic_graph(device=dev, case_id=0)
+        def _pack(d, seed=None):
+            pos = d["positions"].clone()
+            if seed is not None:
+                g = torch.Generator(device="cpu").manual_seed(seed)
+                pos = pos + (torch.randn(pos.shape, generator=g, dtype=torch.float32) * 0.03).to(dev)
+            return [pos, d["node_attrs"].clone(), d["edge_index"].clone(), d["shifts"].clone(), d["unit_shifts"].clone(), d["cell"].clone(), d["batch"].clone(), d["ptr"].clone()]
+        warm_cases = [_pack(d0, 9100 + i) for i in range(2)]
+        timed_cases = [_pack(d0)] + [_pack(d0, 9200 + i) for i in range(4)]
+        ho_cases = [_pack(b.make_atomic_graph(device=dev, case_id=i)) for i in (1, 2)]
         use_nograd = False
     else:
         b = ref_mod._BASE
-        cases = [list(b.make_molecule_batch(device=dev, case_id=i)) for i in (0, 1, 2)]
+        warm_cases = [list(b.make_molecule_batch(device=dev, case_id=10))]
+        timed_cases = [list(b.make_molecule_batch(device=dev, case_id=i)) for i in (0, 1, 2, 3, 4)]
         use_nograd = True
 
     ctx = torch.no_grad if use_nograd else torch.enable_grad
     with ctx():
-        base_ms, r0 = _bench_1g(lambda: ref_m(*cases[0]), warmup=1 if task == "s3_1_pyseqm" else 2)
-        refs = [r0, ref_m(*cases[1]), ref_m(*cases[2])]
-        cand_ms, c0 = _bench_1g(lambda: cand_m(*cases[0]), warmup=1 if task == "s3_1_pyseqm" else 2)
-        outs = [c0, cand_m(*cases[1]), cand_m(*cases[2])]
+        base_ms, refs_t = _bench_1g_distinct(ref_m, warm_cases, timed_cases)
+        refs = refs_t + [ref_m(*c) for c in ho_cases]
+        cand_ms, outs_t = _bench_1g_distinct(cand_m, warm_cases, timed_cases)
+        outs = outs_t + [cand_m(*c) for c in ho_cases]
 
     errs = []
     for y, yr in zip(outs, refs):
