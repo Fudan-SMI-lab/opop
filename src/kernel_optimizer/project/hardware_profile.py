@@ -590,7 +590,7 @@ def compute_communication_accounting(discovery: dict[str, Any],
     for idx in range(min_count):
         kname = per_rank_nccl[rank_ids[0]][idx].get("name") or "nccl_kernel"
         op_meta = pass1_collectives[idx] if idx < len(pass1_collectives) else {}
-        op_k = _canonical_comm_op(op_meta.get("operation")) or _infer_op_from_kernel(kname)
+        op_k = _canonical_comm_op(op_meta.get("operation") or _infer_op_from_kernel(kname))
         op_counts_in_window[op_k] = op_counts_in_window.get(op_k, 0) + 1
     nccl_log_aligned: dict[str, list[dict[str, Any]]] = {}
     for op_k, need in op_counts_in_window.items():
