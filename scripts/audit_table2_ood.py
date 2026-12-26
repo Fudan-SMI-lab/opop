@@ -22,15 +22,20 @@ import math
 import os
 import statistics
 import time
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import torch
 import torch.distributed as dist
 
+from kernel_optimizer.models.project import ExecutionPlan, ProjectContract
+from kernel_optimizer.project.aggregation import rank_requirements
 from kernel_optimizer.project.binding import BindingSession
 from kernel_optimizer.project.evaluation import load_adapter, load_bundle_specs
 from kernel_optimizer.project.resource_lifecycle import ResourceCleanupStack
+from kernel_optimizer.project.transactions import RevisionStore
+from kernel_optimizer.store.run_store import RunStore
 
 
 def _load_module(name: str, path: Path):
@@ -139,24 +144,36 @@ def audit_trial_dir(
     code = cand_p.read_text(encoding="utf-8")
     uses_gen = "make_initial_field" in code
     res = json.loads(res_p.read_text(encoding="utf-8"))
-    bundles = res.get("bundles") or []
-    if not bundles:
-        # Look up bundle spec from trial state / parent revision
-        trial_json = trial_dir / "trial.json"
-        if trial_json.is_file():
-            tj = json.loads(trial_json.read_text(encoding="utf-8"))
-            bundles = tj.get("bundles") or []
-    if not bundles:
-        # Find job request.json that evaluated this candidate
-        run_root = trial_dir.parents[1]
-        for jp in sorted((run_root / "jobs").glob("*/request.json"), reverse=True):
-            jr = json.loads(jp.read_text(encoding="utf-8"))
-            bs = (jr.get("parameters") or {}).get("bundles") or []
-            if any(Path(b.get("file", "")).name == "candidate.py" for b in bs) and (jp.parent / "result.json").is_file():
-                jres = json.loads((jp.parent / "result.json").read_text(encoding="utf-8"))
-                if jres.get("valid"):
-                    bundles = [{**b, "file": str(cand_p)} if i == len(bs) - 1 else b for i, b in enumerate(bs)]
-                    break
+    run_root = trial_dir.parents[1]
+    store = RunStore.open(run_root)
+    revs = RevisionStore(store)
+    rev = revs.current()
+    tmp_base = Path(f"/tmp/ood_audit_mat_{run_root.name}")
+    if context["rank"] == 0:
+        if tmp_base.exists():
+            import shutil
+            shutil.rmtree(tmp_base)
+        revs.materialize(rev, tmp_base)
+    dist.barrier()
+    source = tmp_base
+    contract = revs.load(rev.contract_ref, ProjectContract)
+    bundles: list[dict] = []
+    for ident in rev.bundles:
+        b = revs.bundle(ident)
+        if b.installer is None:
+            continue
+        bundles.append({
+            "id": ident,
+            "file": str(source / b.installer),
+            "parameters": b.parameters,
+            "specs_path": str(source / Path(b.installer).with_suffix(".targets.json")),
+            "expected_calls": list(b.calls),
+            "expected_calls_by_rank": rank_requirements(
+                b,
+                revs.load(revs.revision(b.parent_revision).plan_ref, ExecutionPlan),
+                contract.world_size,
+            ),
+        })
     if not bundles:
         return {"status": "no_bundle_spec", "calls_make_initial_field": uses_gen}
 
@@ -182,8 +199,8 @@ def audit_trial_dir(
                 n_rep = _inject_ood_field(state, u_local_ood)
                 if n_rep == 0:
                     raise RuntimeError(f"Could not locate initial field tensor in adapter state keys={list(state.keys())}")
-                adapter.run(state)
-                return adapter.observe(state)
+                res_out = adapter.run(state)
+                return adapter.observe(state, res_out)
 
             with torch.no_grad():
                 ms, obs = _bench_2gpu(_run_once, warmup=2, repeats=5)
@@ -229,9 +246,20 @@ def main() -> int:
     torch.cuda.set_device(device)
 
     request = json.loads((args.parent_run / "request.json").read_text(encoding="utf-8"))
-    adapter_path = args.parent_run / "evaluator" / "opop_adapter.py"
-    if not adapter_path.is_file():
-        adapter_path = args.parent_run / "opop_adapter.py"
+    adapter_path = None
+    for cand_ap in (
+        args.parent_run / "project" / "opop_adapter.py",
+        args.parent_run / "evaluator" / "opop_adapter.py",
+        args.parent_run / "opop_adapter.py",
+    ):
+        if cand_ap.is_file():
+            adapter_path = cand_ap
+            break
+    if adapter_path is None:
+        found = list(args.parent_run.rglob("opop_adapter.py"))
+        if not found:
+            raise FileNotFoundError(f"opop_adapter.py not found under {args.parent_run}")
+        adapter_path = found[0]
 
     context = {
         "rank": rank,
