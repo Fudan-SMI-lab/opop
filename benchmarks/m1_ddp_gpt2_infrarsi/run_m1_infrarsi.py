@@ -64,7 +64,7 @@ def main() -> int:
         loss_val = float(loss.detach().float().item())
         if rank == 0:
             print(
-                f"step {step} | loss {loss_val:.6f} | grad_norm {gnorm:.6f} | lr {lr:.6e} | "
+                f"step {step} | optim_step {step} | loss {loss_val:.6f} | grad_norm {gnorm:.6f} | lr {lr:.6e} | "
                 f"tokens {tokens_per_step} | step_ms {step_s * 1000.0:.3f} | mem {mem_gib:.2f}GiB",
                 flush=True,
             )

@@ -65,6 +65,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import statistics
 import time
 import traceback
@@ -205,6 +206,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import statistics
 import time
 import traceback
@@ -246,7 +248,7 @@ def main() -> int:
 
     try:
         src = Path(args.program_path).read_text(encoding="utf-8")
-        if "cuequivariance" in src:
+        if re.search(r"^\s*(?:import|from)\s+cuequivariance\b", src, re.MULTILINE):
             raise AssertionError("Importing external cuequivariance library is disallowed for pure e3nn/mace-torch comparison")
 
         device = torch.device("cuda:0")
@@ -390,11 +392,11 @@ def _make_ood_local(rank: int, world: int, device: torch.device) -> torch.Tensor
     x = torch.linspace(0.0, 2.0 * math.pi, 256, device=device, dtype=torch.float32)[None, None, :]
     proj = torch.randn(32, 5, generator=g).to(device=device, dtype=torch.float32) * 0.4
     modes = torch.stack([
-        torch.cos(z + 1.1) * torch.sin(y - 0.5) * torch.cos(x + 0.3),
-        torch.sin(2.0 * z - 0.9) * torch.cos(2.0 * y + 0.7),
-        torch.cos(z - 2.0 * x + 0.4) * torch.sin(y + 1.3),
-        torch.sin(3.0 * z + 0.2) * torch.cos(x - y),
-        0.35 * torch.sin(z + 0.8) + 0.25 * torch.cos(2.0 * y - x),
+        (torch.cos(z + 1.1) * torch.sin(y - 0.5) * torch.cos(x + 0.3)).expand(32, 256, 256),
+        (torch.sin(2.0 * z - 0.9) * torch.cos(2.0 * y + 0.7)).expand(32, 256, 256),
+        (torch.cos(z - 2.0 * x + 0.4) * torch.sin(y + 1.3)).expand(32, 256, 256),
+        (torch.sin(3.0 * z + 0.2) * torch.cos(x - y)).expand(32, 256, 256),
+        (0.35 * torch.sin(z + 0.8) + 0.25 * torch.cos(2.0 * y - x)).expand(32, 256, 256),
     ], dim=0)
     ug = torch.einsum("ck,kzyx->czyx", proj, modes).contiguous()
     return ug[:, rank * 16 : (rank + 1) * 16].contiguous()

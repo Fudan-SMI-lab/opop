@@ -57,11 +57,11 @@ def make_ood_smooth_field(
     x = torch.linspace(0.0, 2.0 * math.pi, x_size, device=device, dtype=torch.float32)[None, None, :]
 
     proj = torch.randn(channels, 5, generator=g).to(device=device, dtype=torch.float32) * 0.4
-    m0 = torch.cos(z + 1.1) * torch.sin(y - 0.5) * torch.cos(x + 0.3)
-    m1 = torch.sin(2.0 * z - 0.9) * torch.cos(2.0 * y + 0.7)
-    m2 = torch.cos(z - 2.0 * x + 0.4) * torch.sin(y + 1.3)
-    m3 = torch.sin(3.0 * z + 0.2) * torch.cos(x - y)
-    m4 = 0.35 * torch.sin(z + 0.8) + 0.25 * torch.cos(2.0 * y - x)
+    m0 = (torch.cos(z + 1.1) * torch.sin(y - 0.5) * torch.cos(x + 0.3)).expand(z_global, y_size, x_size)
+    m1 = (torch.sin(2.0 * z - 0.9) * torch.cos(2.0 * y + 0.7)).expand(z_global, y_size, x_size)
+    m2 = (torch.cos(z - 2.0 * x + 0.4) * torch.sin(y + 1.3)).expand(z_global, y_size, x_size)
+    m3 = (torch.sin(3.0 * z + 0.2) * torch.cos(x - y)).expand(z_global, y_size, x_size)
+    m4 = (0.35 * torch.sin(z + 0.8) + 0.25 * torch.cos(2.0 * y - x)).expand(z_global, y_size, x_size)
     modes = torch.stack([m0, m1, m2, m3, m4], dim=0)
     return torch.einsum("ck,kzyx->czyx", proj, modes).contiguous()
 
