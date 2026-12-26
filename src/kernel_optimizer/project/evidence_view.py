@@ -137,7 +137,7 @@ _ABLATION_ARMS = {
     "D_slack_and_resource_slopes": (True, True),
 }
 
-_SLACK_DIM_KEYS = {"status", "wire_bw_status", "interconnect_regime"}
+_SLACK_DIM_KEYS = {"status", "wire_bw_status", "physical_link_pmu_status", "transport_busbw_util_pct", "interconnect_regime"}
 _SLACK_PHASE_KEYS = {"bottleneck_resources", "surplus_resources"}
 _SLACK_CP_KEYS = {"comm_critical_path_exposure_pct", "compute_exposure_pct", "idle_gap_pct",
                   "max_comm_exposure_pct", "max_idle_gap_pct"}

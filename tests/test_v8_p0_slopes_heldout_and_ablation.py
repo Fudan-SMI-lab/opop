@@ -212,9 +212,41 @@ def test_hardware_profile_dma_traffic_regime_and_multirank_delta(tmp_path):
     before = hardware_profile.build_hardware_profile(discovery=disc, nsys_obs={"status": "observed", "ranks": [b0, b1]})
 
     r0_inter = before["resource_slack_matrix"][0]["phases"][0]["dimensions"]["5_interconnect"]
-    assert r0_inter["wire_bw_status"] == "surplus"  # 25% PMU is NOT wire saturated!
-    assert r0_inter["interconnect_regime"] == "exposure_dominated_not_wire_saturated"
+    assert r0_inter["physical_link_pmu_status"] == "surplus"  # 25% raw PCIe PMU
+    assert r0_inter["wire_bw_status"] == "surplus"  # No collective calibration proving wire saturation
+    assert r0_inter["interconnect_regime"] == "exposure_overhead_or_latency_dominated"
     assert before["critical_path"]["slowest_rank"] == 1
+
+    # Calibrated collective busbw saturation below pinned DMA ceiling (PCIe no-P2P SHM signature):
+    # 16 MiB allreduce completing in 7.0 ms (~2.39 GB/s) when calibrated busbw is 2.50 GB/s
+    # and pinned DMA is 12.0 GB/s MUST classify as saturated (collective_transport_saturated_below_dma_ceiling),
+    # NOT "not_wire_saturated", even when raw physical PCIe PMU is only 15%!
+    disc_cal = {
+        "revision": "rev-cal",
+        "communication": {
+            "capabilities": [{"fields": [], "tools": {}}, {"fields": [], "tools": {}}],
+            "ranks": [{"rank": 0, "collectives": [{"operation": "batch_isend_irecv", "dtype": "float32", "logical_input_bytes": 16 * 1024 * 1024}]}],
+        },
+    }
+    cal_obs = {
+        "status": "observed",
+        "ranks": [{
+            "rank": 0,
+            "rows": [
+                {"status": "observed", "operation": "allreduce", "logical_bytes": 16 * 1024 * 1024, "median_completion_ms": 6.7, "busbw_gbps": 2.5},
+                {"status": "observed", "operation": "h2d_pinned", "logical_bytes": 16 * 1024 * 1024, "median_completion_ms": 1.3, "effective_payload_gbps": 12.0},
+                {"status": "observed", "operation": "d2h_pinned", "logical_bytes": 16 * 1024 * 1024, "median_completion_ms": 1.3, "effective_payload_gbps": 12.0},
+            ],
+        }],
+    }
+    c0 = _make_rank_db(tmp_path / "c0.sqlite", 0, 10_000_000, pcie_pct=15.0, include_dma=False)
+    c1 = _make_rank_db(tmp_path / "c1.sqlite", 1, 10_000_000, pcie_pct=15.0, include_dma=False)
+    cal_prof = hardware_profile.build_hardware_profile(discovery=disc_cal, nsys_obs={"status": "observed", "ranks": [c0, c1]}, calibration_obs=cal_obs)
+    cal_inter = cal_prof["resource_slack_matrix"][0]["phases"][0]["dimensions"]["5_interconnect"]
+    assert cal_inter["physical_link_pmu_status"] == "surplus"
+    assert cal_inter["wire_bw_status"] == "saturated"
+    assert cal_inter["interconnect_regime"] == "collective_transport_saturated_below_dma_ceiling"
+    assert cal_inter["transport_busbw_util_pct"] >= 85.0
 
     # After: rank 0 becomes slowest (9ms + 1ms DMA = 10ms vs rank 1 = 8ms + 1ms DMA = 9ms), with 12 MiB Host DMA!
     a0 = _make_rank_db(tmp_path / "a0.sqlite", 0, 9_000_000, pcie_pct=40.0, include_dma=True)

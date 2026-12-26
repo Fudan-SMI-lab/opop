@@ -382,9 +382,26 @@ def compute_critical_path(nsys_ranks: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _canonical_comm_op(op: str | None) -> str:
+    low = (op or "").strip().lower().replace("-", "_").replace(".", "_")
+    if any(t in low for t in ("sendrecv", "isend", "irecv", "send_recv", "p2p")):
+        return "sendrecv"
+    if "allreduce" in low or "all_reduce" in low:
+        return "allreduce"
+    if "allgather" in low or "all_gather" in low:
+        return "allgather"
+    if "reducescatter" in low or "reduce_scatter" in low:
+        return "reducescatter"
+    if "alltoall" in low or "all_to_all" in low:
+        return "alltoall"
+    if "broadcast" in low:
+        return "broadcast"
+    return low or "nccl_other"
+
+
 def _lookup_wire_est(calibration_obs: dict | None, op: str | None,
                      dtype: str | None, logical_bytes: int | None) -> tuple[float | None, float | None]:
-    """Return (t_wire_est_ms, busbw_gbps) from calibration if an exact or close match exists."""
+    """Return (t_wire_est_ms, busbw_gbps) from calibration if an exact, alias, or busbw match exists."""
     if not calibration_obs or calibration_obs.get("status") != "observed" or not logical_bytes:
         return None, None
     rows = []
@@ -394,21 +411,29 @@ def _lookup_wire_est(calibration_obs: dict | None, op: str | None,
     observed = [r for r in rows if r.get("status") == "observed" and r.get("median_completion_ms")]
     if not observed:
         return None, None
-    # Exact match by (op, dtype, logical_bytes)
-    exact = [r for r in observed if r.get("operation") == op and r.get("logical_bytes") == logical_bytes
+    canon = _canonical_comm_op(op)
+    # 1. Exact match by (canonical op, dtype, logical_bytes)
+    exact = [r for r in observed if _canonical_comm_op(r.get("operation")) == canon
+             and r.get("logical_bytes") == logical_bytes
              and (dtype is None or str(r.get("dtype")).lower() == str(dtype).lower())]
     if exact:
         ms = statistics.median(r["median_completion_ms"] for r in exact)
         bw = statistics.median(r.get("busbw_gbps", 0.0) for r in exact)
         return round(ms, 4), round(bw, 3) if bw else None
-    # Same-op linear interpolation from nearest calibrated payload if available
-    same_op = [r for r in observed if r.get("operation") == op and r.get("logical_bytes", 0) > 0]
+    # 2. Same-op linear interpolation from nearest calibrated payload
+    same_op = [r for r in observed if _canonical_comm_op(r.get("operation")) == canon and r.get("logical_bytes", 0) > 0]
     if same_op:
         nearest = min(same_op, key=lambda r: abs(r["logical_bytes"] - logical_bytes))
         bps = nearest.get("logical_payload_bytes_per_second") or 0.0
         if bps > 0:
             est_ms = (logical_bytes / bps) * 1000.0
             return round(est_ms, 4), round(nearest.get("busbw_gbps", 0.0), 3) or None
+    # 3. Fallback to calibrated same-link collective busbw ceiling (excludes host pinned H2D/D2H rows)
+    coll_rows = [r for r in observed if r.get("operation") not in {"h2d_pinned", "d2h_pinned"} and (r.get("busbw_gbps") or 0.0) > 0]
+    if coll_rows:
+        busbw = max(float(r["busbw_gbps"]) for r in coll_rows)
+        est_ms = (float(logical_bytes) / (busbw * 1e9)) * 1000.0
+        return round(est_ms, 4), round(busbw, 3)
     return None, None
 
 
@@ -704,10 +729,13 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
             interconnect_vals = [v for v in (pcie_tx, pcie_rx, pcie_tx_p90, pcie_rx_p90, nvl_tx, nvl_rx) if v is not None]
             interconnect_max = max(interconnect_vals) if interconnect_vals else None
             ce_pct = (wmetrics.get("copy_engine_pct") or {}).get("mean_pct")
-            # Strictly separate wire bandwidth saturation (PMU) from critical-path exposure
-            # and cross-rank wait skew so exposure-bound or DMA-heavy phases are never misread
-            # as link-bandwidth saturation (while preserving `status` compatibility).
-            wire_bw_status = _classify_util(interconnect_max)
+            # Dual-reference interconnect saturation (v8.2):
+            # 1) Raw physical link PMU utilization vs theoretical line rate (PCIe/NVLink).
+            # 2) Active collective transport utilization vs calibrated collective busbw ceiling.
+            # On PCIe without P2P, NCCL SHM saturates its ~2.5 GB/s collective busbw while
+            # physical PCIe PMU reads only ~14% of theoretical Gen4 line rate; checking both
+            # prevents mislabeling a wire-saturated collective path as "not_wire_saturated".
+            physical_link_pmu_status = _classify_util(interconnect_max)
             window_comm_exp_pct: float | None = None
             if wname in {"project", "communication_span"}:
                 window_comm_exp_pct = cp.get("comm_critical_path_exposure_pct")
@@ -728,15 +756,35 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
             dma_host_mib = dma_info.get("total_host_dma_mib")
             rank_wait_ms = comm_accounting.get("total_t_wait_max_ms")
             comm_exec_ms = comm_accounting.get("total_t_exec_ms")
+            cal_busbw = capabilities.get("calibrated_collective_busbw_gbps")
+            pinned_h2d = capabilities.get("calibrated_pinned_h2d_gbps")
+            pinned_d2h = capabilities.get("calibrated_pinned_d2h_gbps")
+            pinned_dma_gbps = min(v for v in (pinned_h2d, pinned_d2h) if v) if (pinned_h2d or pinned_d2h) else None
 
-            if wire_bw_status == "saturated":
-                interconnect_regime = "wire_saturated"
+            # Estimate transport saturation ratio = achieved_collective_bw / calibrated_busbw
+            transport_ratio = comm_accounting.get("wire_vs_exec_ratio")
+            if transport_ratio is None and cal_busbw and comm_exec_ms and float(comm_exec_ms) > 0:
+                total_mib = sum(float(op.get("total_logical_mib") or 0.0) for op in (comm_accounting.get("by_operation") or []))
+                if total_mib > 0:
+                    achieved_gbps = (total_mib * (1024 ** 2) / 1e9) / (float(comm_exec_ms) / 1000.0)
+                    transport_ratio = round(achieved_gbps / float(cal_busbw), 3)
+            transport_busbw_util_pct = round(min(100.0, float(transport_ratio) * 100.0), 1) if transport_ratio is not None else None
+
+            transport_saturated = bool(transport_ratio is not None and float(transport_ratio) >= 0.70)
+            wire_bw_status = "saturated" if (physical_link_pmu_status == "saturated" or transport_saturated) else physical_link_pmu_status
+
+            if physical_link_pmu_status == "saturated":
+                interconnect_regime = "physical_link_saturated"
+            elif transport_saturated and cal_busbw and pinned_dma_gbps and float(pinned_dma_gbps) >= 1.8 * float(cal_busbw):
+                interconnect_regime = "collective_transport_saturated_below_dma_ceiling"
+            elif transport_saturated:
+                interconnect_regime = "transport_wire_saturated"
             elif (rank_wait_ms is not None and comm_exec_ms is not None
                   and float(rank_wait_ms) > 0.5 * max(0.001, float(comm_exec_ms))
                   and float(rank_wait_ms) >= 0.5):
                 interconnect_regime = "wait_skew_dominated"
             elif window_comm_exp_pct is not None and float(window_comm_exp_pct) >= 50.0:
-                interconnect_regime = "exposure_dominated_not_wire_saturated"
+                interconnect_regime = "exposure_overhead_or_latency_dominated"
             elif dma_host_mib is not None and float(dma_host_mib) >= 4.0 and float(dma_info.get("memcpy_exposed_ms") or 0.0) >= 0.5:
                 interconnect_regime = "dma_host_heavy"
             elif wire_bw_status != "unknown" or window_comm_exp_pct is not None:
@@ -753,8 +801,10 @@ def build_resource_slack_matrix(nsys_ranks: list[dict[str, Any]],
                 "pcie_tx_p90_pct": pcie_tx_p90, "pcie_rx_p90_pct": pcie_rx_p90,
                 **({"nvlink_tx_pct": nvl_tx, "nvlink_rx_pct": nvl_rx}
                    if (nvl_tx is not None or nvl_rx is not None) else {}),
-                "calibrated_busbw_gbps": capabilities.get("calibrated_collective_busbw_gbps"),
+                "calibrated_busbw_gbps": cal_busbw,
                 "p2p_available": capabilities.get("p2p_available"),
+                "physical_link_pmu_status": physical_link_pmu_status,
+                **({"transport_busbw_util_pct": transport_busbw_util_pct} if transport_busbw_util_pct is not None else {}),
                 "wire_bw_status": wire_bw_status,
                 "comm_exposure_pct": window_comm_exp_pct,
                 **({"dma_host_mib": dma_host_mib} if (dma_host_mib and float(dma_host_mib) > 0.0) else {}),
