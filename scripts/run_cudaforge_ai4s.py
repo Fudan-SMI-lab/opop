@@ -136,19 +136,27 @@ def patch_cudaforge_repo(cf_root: Path) -> None:
             (d / "__init__.py").touch(exist_ok=True)
     qs_p = cf_root / "agents" / "query_server.py"
     qs_txt = qs_p.read_text(encoding="utf-8")
-    if 'case "openai_compat":' not in qs_txt:
-        anchor = '        case "openai":'
-        patch = '''        case "openai_compat":
+    patch = '''        case "openai_compat":
+            import os as _os
             from openai import OpenAI
             client = OpenAI(
-                api_key=os.environ.get("KC_GLM53_API_KEY") or OPENAI_KEY,
-                base_url=os.environ.get("OPENAI_BASE_URL"),
+                api_key=_os.environ.get("KC_GLM53_API_KEY") or OPENAI_KEY,
+                base_url=_os.environ.get("OPENAI_BASE_URL"),
                 timeout=360,
                 max_retries=3,
             )
             model = model_name
 
         case "openai":'''
+    if 'api_key=os.environ.get("KC_GLM53_API_KEY")' in qs_txt:
+        qs_txt = qs_txt.replace(
+            '        case "openai_compat":\n            from openai import OpenAI\n            client = OpenAI(\n                api_key=os.environ.get("KC_GLM53_API_KEY") or OPENAI_KEY,\n                base_url=os.environ.get("OPENAI_BASE_URL"),\n                timeout=360,\n                max_retries=3,\n            )\n            model = model_name\n\n        case "openai":',
+            patch,
+            1,
+        )
+        qs_p.write_text(qs_txt, encoding="utf-8")
+    elif 'case "openai_compat":' not in qs_txt:
+        anchor = '        case "openai":'
         if anchor not in qs_txt:
             raise RuntimeError("Could not find openai case anchor in CudaForge query_server.py")
         qs_p.write_text(qs_txt.replace(anchor, patch, 1), encoding="utf-8")
