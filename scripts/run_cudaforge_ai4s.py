@@ -161,6 +161,34 @@ def patch_cudaforge_repo(cf_root: Path) -> None:
             raise RuntimeError("Could not find openai case anchor in CudaForge query_server.py")
         qs_p.write_text(qs_txt.replace(anchor, patch, 1), encoding="utf-8")
 
+    qs_txt = qs_p.read_text(encoding="utf-8")
+    old_call = """        else:
+            response = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                n=num_completions,
+                max_tokens=max_tokens,
+                top_p=top_p,
+            )"""
+    new_call = """        else:
+            import os as _os
+            _extra = {}
+            _re = _os.environ.get("CUDAFORGE_REASONING_EFFORT", "").strip()
+            if _re:
+                _extra["extra_body"] = {"reasoning_effort": _re}
+            response = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                n=num_completions,
+                max_tokens=max_tokens,
+                top_p=top_p,
+                **_extra,
+            )"""
+    if old_call in qs_txt and "CUDAFORGE_REASONING_EFFORT" not in qs_txt:
+        qs_p.write_text(qs_txt.replace(old_call, new_call, 1), encoding="utf-8")
+
     ncu_p = cf_root / "run_ncu.py"
     ncu_txt = ncu_p.read_text(encoding="utf-8")
     old_bin = 'conda_bin: str = "/root/miniconda3/envs/CudaForge/bin"'
@@ -297,6 +325,7 @@ def main() -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--rounds", type=int, default=8)
     ap.add_argument("--gpu", default="RTX 4090")
+    ap.add_argument("--reasoning-effort", default="", help="Optional GLM reasoning_effort (e.g. low, medium)")
     args = ap.parse_args()
 
     api_key = os.environ.get(args.api_key_env, "").strip()
@@ -316,6 +345,8 @@ def main() -> int:
     env["KC_GLM53_API_KEY"] = api_key
     env["CUDA_VISIBLE_DEVICES"] = "0"
     env["PYTHONPATH"] = str(args.cudaforge_dir.resolve())
+    if args.reasoning_effort.strip():
+        env["CUDAFORGE_REASONING_EFFORT"] = args.reasoning_effort.strip()
 
     for task in args.tasks:
         tdir = out_root / task

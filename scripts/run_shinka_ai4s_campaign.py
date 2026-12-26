@@ -19,6 +19,52 @@ import time
 from pathlib import Path
 from typing import Any
 
+
+def _patch_shinka_local_openai() -> None:
+    """Idempotently add optional SHINKA_LOCAL_REASONING_EFFORT and SHINKA_LOCAL_TIMEOUT support."""
+    import importlib.util as _iu
+    sp = _iu.find_spec("shinka.llm.providers.local_openai")
+    if sp is None or not sp.origin:
+        return
+    p = Path(sp.origin)
+    txt = p.read_text(encoding="utf-8")
+    if "SHINKA_LOCAL_REASONING_EFFORT" in txt:
+        return
+    sync_old = """    new_msg_history = msg_history + [{"role": "user", "content": msg}]
+    response = client.chat.completions.create("""
+    sync_new = """    import os as _os
+    _re = _os.environ.get("SHINKA_LOCAL_REASONING_EFFORT", "").strip()
+    if _re and "extra_body" not in kwargs:
+        kwargs = {**kwargs, "extra_body": {"reasoning_effort": _re}}
+    _to = _os.environ.get("SHINKA_LOCAL_TIMEOUT", "").strip()
+    if _to:
+        client = client.with_options(timeout=float(_to))
+    new_msg_history = msg_history + [{"role": "user", "content": msg}]
+    response = client.chat.completions.create("""
+    async_old = """    new_msg_history = msg_history + [{"role": "user", "content": msg}]
+    response = await client.chat.completions.create("""
+    async_new = """    import os as _os
+    _re = _os.environ.get("SHINKA_LOCAL_REASONING_EFFORT", "").strip()
+    if _re and "extra_body" not in kwargs:
+        kwargs = {**kwargs, "extra_body": {"reasoning_effort": _re}}
+    _to = _os.environ.get("SHINKA_LOCAL_TIMEOUT", "").strip()
+    if _to:
+        client = client.with_options(timeout=float(_to))
+    new_msg_history = msg_history + [{"role": "user", "content": msg}]
+    response = await client.chat.completions.create("""
+    changed = False
+    if sync_old in txt:
+        txt = txt.replace(sync_old, sync_new, 1)
+        changed = True
+    if async_old in txt:
+        txt = txt.replace(async_old, async_new, 1)
+        changed = True
+    if changed:
+        p.write_text(txt, encoding="utf-8")
+
+
+_patch_shinka_local_openai()
+
 from shinka.core import EvolutionConfig, ShinkaEvolveRunner
 from shinka.database import DatabaseConfig
 from shinka.launch import LocalJobConfig
@@ -721,7 +767,14 @@ def main() -> int:
     parser.add_argument("--output-root", type=Path, default=Path("/home/ubuntu/kc-runs/table5_shinka_ai4s"))
     parser.add_argument("--model-id", required=True, help="e.g. local/bigmodel/glm-5.3@https://router.shengsuanyun.com/api/v1?api_key_env=KC_GLM53_API_KEY")
     parser.add_argument("--generations", type=int, default=12)
+    parser.add_argument("--reasoning-effort", default="", help="Optional local_openai reasoning_effort (e.g. low, medium)")
+    parser.add_argument("--timeout-s", type=int, default=360, help="Per-call local_openai timeout in seconds")
     args = parser.parse_args()
+
+    if args.reasoning_effort.strip():
+        os.environ["SHINKA_LOCAL_REASONING_EFFORT"] = args.reasoning_effort.strip()
+    if args.timeout_s > 0:
+        os.environ["SHINKA_LOCAL_TIMEOUT"] = str(args.timeout_s)
 
     out_root = args.output_root.resolve()
     out_root.mkdir(parents=True, exist_ok=True)
