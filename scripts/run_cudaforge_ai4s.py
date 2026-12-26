@@ -130,6 +130,10 @@ TASK_SPECS: dict[str, dict[str, Any]] = {
 
 
 def patch_cudaforge_repo(cf_root: Path) -> None:
+    for sub in ("scripts", "agents", "utils", "prompts"):
+        d = cf_root / sub
+        if d.is_dir():
+            (d / "__init__.py").touch(exist_ok=True)
     qs_p = cf_root / "agents" / "query_server.py"
     qs_txt = qs_p.read_text(encoding="utf-8")
     if 'case "openai_compat":' not in qs_txt:
