@@ -681,7 +681,7 @@ def main() -> int:
             job_type="local",
             language="python",
             llm_models=[args.model_id],
-            llm_kwargs={"temperatures": [0.4, 0.7], "max_tokens": 16384},
+            llm_kwargs={"temperatures": [0.4, 0.7], "max_tokens": 65536},
             meta_rec_interval=None,
             embedding_model=None,
             init_program_path=str(init_path),
