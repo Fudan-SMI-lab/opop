@@ -247,7 +247,7 @@ from pathlib import Path
 from openevolve.evaluation_result import EvaluationResult
 
 _WORKER = Path(__file__).with_name("eval_worker.py")
-_USE_TORCHRUN = {use_torchrun}
+_USE_TORCHRUN = __USE_TORCHRUN__
 
 
 def evaluate(program_path: str) -> EvaluationResult:
@@ -745,6 +745,187 @@ if __name__ == "__main__":
     main()
 '''
 
+INIT_S41_OPENFOLD = r'''"""S4.1 OpenFold 2-GPU DAP Evoformer candidate for OpenEvolve."""
+from __future__ import annotations
+import importlib.util
+import torch
+import torch.distributed as dist
+
+_SPEC = importlib.util.spec_from_file_location("s41_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s4_1_openfold_dap/run_evoformer_dap.py")
+_BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
+
+
+# EVOLVE-BLOCK-START
+def build_optimized_runner(model: torch.nn.Module, rank: int, world_size: int, device: torch.device):
+    """Return callable fn(m_loc, z_loc, msa_mask, pair_mask) -> (m_out_loc, z_out_loc) matching model within rel_l2 <= 0.01."""
+    model.eval()
+    def fn(m_loc: torch.Tensor, z_loc: torch.Tensor, msa_mask: torch.Tensor, pair_mask: torch.Tensor):
+        with torch.no_grad():
+            return model(m_loc, z_loc, msa_mask, pair_mask)
+    return fn
+# EVOLVE-BLOCK-END
+'''
+
+WORKER_S41 = r'''#!/usr/bin/env python3
+import argparse, importlib.util, json, os, statistics, time, traceback
+from pathlib import Path
+import torch
+import torch.distributed as dist
+
+_SPEC = importlib.util.spec_from_file_location("s41_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s4_1_openfold_dap/run_evoformer_dap.py")
+_BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
+
+def _rel_l2(a, b):
+    af, bf = a.detach().float(), b.detach().float()
+    return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
+
+def _bench_2g(fn):
+    for _ in range(2): out = fn()
+    torch.cuda.synchronize(); dist.barrier()
+    ts = []
+    for _ in range(5):
+        torch.cuda.synchronize(); dist.barrier(); t0 = time.perf_counter_ns()
+        out = fn(); torch.cuda.synchronize()
+        t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
+        dist.all_reduce(t, op=dist.ReduceOp.MAX); ts.append(float(t.item()))
+    return statistics.median(ts), out
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--program_path", required=True); ap.add_argument("--out_json", required=True)
+    a = ap.parse_args()
+    dist.init_process_group(backend="nccl")
+    rank, world = dist.get_rank(), dist.get_world_size()
+    local_rank = int(os.environ.get("LOCAL_RANK", str(rank)))
+    dev = torch.device(f"cuda:{local_rank}"); torch.cuda.set_device(dev)
+    try:
+        ref_m = _BASE.build_model(dev)
+        inps = [_BASE.make_inputs(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2)]
+        with torch.no_grad():
+            base_ms, r0 = _bench_2g(lambda: ref_m(*inps[0]))
+            refs = [r0, ref_m(*inps[1]), ref_m(*inps[2])]
+        spec = importlib.util.spec_from_file_location("cand_s41", a.program_path)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        fn = mod.build_optimized_runner(_BASE.build_model(dev), rank, world, dev)
+        with torch.no_grad():
+            cand_ms, c0 = _bench_2g(lambda: fn(*inps[0]))
+            outs = [c0, fn(*inps[1]), fn(*inps[2])]
+        errs = []
+        for (mo, zo), (mr, zr) in zip(outs, refs):
+            for t, tr in ((mo, mr), (zo, zr)):
+                if not isinstance(t, torch.Tensor) or t.shape != tr.shape or t.dtype != torch.float32 or not torch.isfinite(t).all():
+                    raise AssertionError("invalid output tensor")
+                errs.append(_rel_l2(t, tr))
+        wt = torch.tensor([max(errs)], device=dev, dtype=torch.float64); dist.all_reduce(wt, op=dist.ReduceOp.MAX)
+        worst = float(wt.item())
+        if worst > 0.01:
+            raise AssertionError(f"worst_rel_l2={worst:.6f} > 0.01")
+        if rank == 0:
+            sp = base_ms / max(cand_ms, 1e-6)
+            Path(a.out_json).write_text(json.dumps({
+                "correct": True, "combined_score": round(sp, 6), "candidate_ms": round(cand_ms, 4),
+                "baseline_ms": round(base_ms, 4), "worst_rel_l2": round(worst, 6),
+                "feedback": f"PASS: {cand_ms:.3f}ms vs {base_ms:.3f}ms ({sp:.3f}x), worst_rel_l2={worst:.6f}.",
+            }, indent=2))
+    except Exception as exc:
+        if rank == 0:
+            Path(a.out_json).write_text(json.dumps({"correct": False, "combined_score": 0.0, "feedback": f"FAILED: {type(exc).__name__}: {exc}\n{traceback.format_exc()[-900:]}"}))
+    finally:
+        dist.destroy_process_group()
+if __name__ == "__main__":
+    main()
+'''
+
+INIT_S51_SFNO = r'''"""S5.1 torch-harmonics 2-GPU Distributed SFNO candidate for OpenEvolve."""
+from __future__ import annotations
+import importlib.util
+import torch
+import torch.distributed as dist
+
+_SPEC = importlib.util.spec_from_file_location("s51_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s5_1_dist_sfno/run_dist_sfno.py")
+_BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
+
+
+# EVOLVE-BLOCK-START
+def build_optimized_runner(model: torch.nn.Module, rank: int, world_size: int, device: torch.device):
+    """Return callable fn(x_loc) -> y_loc matching DistributedSFNOModel(x_loc) within rel_l2 <= 0.01."""
+    model.eval()
+    def fn(x_loc: torch.Tensor) -> torch.Tensor:
+        with torch.no_grad():
+            return model(x_loc)
+    return fn
+# EVOLVE-BLOCK-END
+'''
+
+WORKER_S51 = r'''#!/usr/bin/env python3
+import argparse, importlib.util, json, os, statistics, time, traceback
+from pathlib import Path
+import torch
+import torch.distributed as dist
+
+_SPEC = importlib.util.spec_from_file_location("s51_base", "/home/ubuntu/opop-v8/benchmarks/ai4s/s5_1_dist_sfno/run_dist_sfno.py")
+_BASE = importlib.util.module_from_spec(_SPEC); _SPEC.loader.exec_module(_BASE)
+
+def _rel_l2(a, b):
+    af, bf = a.detach().float(), b.detach().float()
+    return float((af - bf).norm().item() / max(float(bf.norm().item()), 1e-12))
+
+def _bench_2g(fn):
+    for _ in range(2): out = fn()
+    torch.cuda.synchronize(); dist.barrier()
+    ts = []
+    for _ in range(5):
+        torch.cuda.synchronize(); dist.barrier(); t0 = time.perf_counter_ns()
+        out = fn(); torch.cuda.synchronize()
+        t = torch.tensor([(time.perf_counter_ns() - t0) / 1e6], device="cuda", dtype=torch.float64)
+        dist.all_reduce(t, op=dist.ReduceOp.MAX); ts.append(float(t.item()))
+    return statistics.median(ts), out
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--program_path", required=True); ap.add_argument("--out_json", required=True)
+    a = ap.parse_args()
+    dist.init_process_group(backend="nccl")
+    rank, world = dist.get_rank(), dist.get_world_size()
+    local_rank = int(os.environ.get("LOCAL_RANK", str(rank)))
+    dev = torch.device(f"cuda:{local_rank}"); torch.cuda.set_device(dev)
+    try:
+        ref_m = _BASE.build_model(dev)
+        xs = [_BASE.make_global_atmosphere_shard(rank=rank, world_size=world, device=dev, case_id=i) for i in (0, 1, 2)]
+        with torch.no_grad():
+            base_ms, r0 = _bench_2g(lambda: ref_m(xs[0]))
+            refs = [r0, ref_m(xs[1]), ref_m(xs[2])]
+        spec = importlib.util.spec_from_file_location("cand_s51", a.program_path)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        fn = mod.build_optimized_runner(_BASE.build_model(dev), rank, world, dev)
+        with torch.no_grad():
+            cand_ms, c0 = _bench_2g(lambda: fn(xs[0]))
+            outs = [c0, fn(xs[1]), fn(xs[2])]
+        errs = []
+        for y, yr in zip(outs, refs):
+            if not isinstance(y, torch.Tensor) or y.shape != yr.shape or y.dtype != torch.float32 or not torch.isfinite(y).all():
+                raise AssertionError("invalid output tensor")
+            errs.append(_rel_l2(y, yr))
+        wt = torch.tensor([max(errs)], device=dev, dtype=torch.float64); dist.all_reduce(wt, op=dist.ReduceOp.MAX)
+        worst = float(wt.item())
+        if worst > 0.01:
+            raise AssertionError(f"worst_rel_l2={worst:.6f} > 0.01")
+        if rank == 0:
+            sp = base_ms / max(cand_ms, 1e-6)
+            Path(a.out_json).write_text(json.dumps({
+                "correct": True, "combined_score": round(sp, 6), "candidate_ms": round(cand_ms, 4),
+                "baseline_ms": round(base_ms, 4), "worst_rel_l2": round(worst, 6),
+                "feedback": f"PASS: {cand_ms:.3f}ms vs {base_ms:.3f}ms ({sp:.3f}x), worst_rel_l2={worst:.6f}.",
+            }, indent=2))
+    except Exception as exc:
+        if rank == 0:
+            Path(a.out_json).write_text(json.dumps({"correct": False, "combined_score": 0.0, "feedback": f"FAILED: {type(exc).__name__}: {exc}\n{traceback.format_exc()[-900:]}"}))
+    finally:
+        dist.destroy_process_group()
+if __name__ == "__main__":
+    main()
+'''
+
 TASKS: dict[str, dict[str, Any]] = {
     "m1_ddp_gpt2": {
         "init": INIT_M1_DDP, "worker": WORKER_M1_DDP, "torchrun": True,
@@ -774,6 +955,14 @@ TASKS: dict[str, dict[str, Any]] = {
         "init": INIT_S12_M3V2, "worker": WORKER_S12, "torchrun": True,
         "sys_msg": "Optimize 2-GPU 3D PDE periodic halo solver (32ch, Z_local=16, 256x256, 6 steps) on 2x RTX 4090 PCIe. Maximize speedup_x while matching exact periodic reference within NRMSE <= 0.01 on primary, held-out, and unseen OOD fields.",
     },
+    "s4_1_openfold": {
+        "init": INIT_S41_OPENFOLD, "worker": WORKER_S41, "torchrun": True,
+        "sys_msg": "Optimize 2-GPU OpenFold DAP Evoformer (2 blocks, N_msa=64, N_res=256, c_m=128, c_z=64) on 2x RTX 4090 PCIe. Maximize speedup_x while preserving float32 local MSA/Pair outputs within rel_l2 <= 0.01 on primary and held-out inputs.",
+    },
+    "s5_1_sfno": {
+        "init": INIT_S51_SFNO, "worker": WORKER_S51, "torchrun": True,
+        "sys_msg": "Optimize 2-GPU NVIDIA torch-harmonics Distributed SFNO (4 layers, 256x512, 32ch, polar sharded) on 2x RTX 4090 PCIe. Maximize speedup_x while preserving float32 local atmospheric outputs within rel_l2 <= 0.01 on primary and held-out inputs.",
+    },
 }
 
 
@@ -786,7 +975,7 @@ async def _run_task(task: str, out_root: Path, api_base: str, api_key: str, mode
     worker_p = tdir / "eval_worker.py"
     init_p.write_text(spec["init"], encoding="utf-8")
     worker_p.write_text(spec["worker"], encoding="utf-8")
-    eval_p.write_text(EVAL_SUBPROC_TEMPLATE.format(use_torchrun=str(spec["torchrun"])), encoding="utf-8")
+    eval_p.write_text(EVAL_SUBPROC_TEMPLATE.replace("__USE_TORCHRUN__", str(spec["torchrun"])), encoding="utf-8")
 
     cfg_yaml = f"""
 max_iterations: {iterations}
