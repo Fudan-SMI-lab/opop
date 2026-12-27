@@ -1,0 +1,62 @@
+{
+  "schema_version": "project-request.v1",
+  "source_root": "/home/ubuntu/opop-v8/benchmarks/pkb/pkb16_gemm_reducescatter",
+  "entry": "run.py",
+  "files": [
+    "run.py"
+  ],
+  "goal": "Minimize end-to-end step_ms of ParallelKernelBench #16: 2-GPU BF16 GEMM + ReduceScatter (M=4096, N=4096) across 2 GPUs while preserving exact output tensor dtype/shape and relative L2 <= 0.01 on primary and held-out random input trials [1, 2].",
+  "objective": {
+    "name": "step_ms",
+    "unit": "ms",
+    "direction": "minimize",
+    "paired_repeats": 2,
+    "noise_factor": 2.0,
+    "parameter_trials": 3
+  },
+  "workload": {
+    "problem_id": 16,
+    "stem": "16_gemm_reducescatter",
+    "shape": [
+      4096,
+      4096
+    ],
+    "dtype": "bfloat16",
+    "primary_case_id": 0,
+    "held_out_case_ids": [
+      1,
+      2
+    ]
+  },
+  "quality": {
+    "mode": "task_metric",
+    "metric": "relative_l2",
+    "max_error": 0.01,
+    "held_out_validation": true,
+    "strict_output_dtype": true
+  },
+  "devices": [
+    "0",
+    "1"
+  ],
+  "distributed_backend": "nccl",
+  "communication": "auto",
+  "profiling": {
+    "gpu_counters": "auto",
+    "gpu_metrics_frequency": 10000,
+    "include_host_pcie_calibration": true,
+    "ncu_launch_count": 2,
+    "agent_plan": true,
+    "feedback_agent_plan": true
+  },
+  "warmup": 2,
+  "repeats": 5,
+  "continuous_steps": 2,
+  "worker_timeout_s": 600.0,
+  "lease_dir": "/home/ubuntu/.cache/opop/device-leases",
+  "notes": [
+    "Run with torch.no_grad() matching run.py main().",
+    "held_out_observations must evaluate held_out_case_ids=[1, 2] outside the timer.",
+    "Clone inputs if any op mutates input tensors in-place across steps."
+  ]
+}
