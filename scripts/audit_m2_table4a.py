@@ -162,14 +162,27 @@ def main() -> int:
 
     report: dict[str, Any] = {"schema_version": "icml2027-m2-table4a-direct-audit.v1", "tasks": {}}
     specs = [
-        ("m2_qwen3_prefill", Path("/home/ubuntu/kc-runs/m2_qwen3_prefill_v8"), Path("/home/ubuntu/kc-runs/table4_vanilla/m2_qwen3_prefill_vanilla")),
-        ("m2_qwen3_decode", Path("/home/ubuntu/kc-runs/m2_qwen3_decode_v8"), Path("/home/ubuntu/kc-runs/table4_vanilla/m2_qwen3_decode_vanilla")),
+        (
+            "m2_qwen3_prefill",
+            Path("/home/ubuntu/kc-runs/m2_qwen3_prefill_v8"),
+            Path("/home/ubuntu/kc-runs/table4_vanilla/m2_qwen3_prefill_vanilla"),
+            Path("/home/ubuntu/kc-runs/table4_true_vanilla/m2_qwen3_prefill_noprof"),
+        ),
+        (
+            "m2_qwen3_decode",
+            Path("/home/ubuntu/kc-runs/m2_qwen3_decode_v8"),
+            Path("/home/ubuntu/kc-runs/table4_vanilla/m2_qwen3_decode_vanilla"),
+            Path("/home/ubuntu/kc-runs/table4_true_vanilla/m2_qwen3_decode_noprof"),
+        ),
     ]
-    for name, kc_dir, van_dir in specs:
+    for name, kc_dir, van_dir, noprof_dir in specs:
         ref = _eval_one(None, kc_dir, ctx)
         ref_tok, ref_log = _extract_tokens_and_logits(ref.pop("obs"))
         entry: dict[str, Any] = {"source_tp2": ref}
-        for label, rdir in (("kernelcompass", kc_dir), ("vanilla_agent", van_dir)):
+        candidates = [("kernelcompass", kc_dir), ("nsys_guided_vanilla", van_dir)]
+        if noprof_dir.is_dir():
+            candidates.append(("true_noprof_vanilla", noprof_dir))
+        for label, rdir in candidates:
             try:
                 res = _eval_one(rdir, kc_dir, ctx)
                 tok, log = _extract_tokens_and_logits(res.pop("obs"))
