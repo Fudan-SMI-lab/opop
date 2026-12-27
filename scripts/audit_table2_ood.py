@@ -318,6 +318,7 @@ def main() -> int:
 
     report: dict[str, Any] = {
         "schema_version": "icml2027-m3v2-ood-audit.v1",
+        "sim_path": str(sim_path),
         "baseline_2gpu_ood_ms": base_ms,
         "baseline_2gpu_ood_nrmse": round(base_err, 6),
         "arms": {},
@@ -329,11 +330,31 @@ def main() -> int:
         "C_resource_slopes_only",
         "D_slack_and_resource_slopes",
     )
+    # Dynamically discover all replicate indices across arms (supports n=3, n=5, etc.)
+    discovered_reps: set[int] = set()
+    for arm in arms:
+        for p in args.table2_root.glob(f"{arm}_rep*"):
+            suf = p.name.rsplit("_rep", 1)[-1]
+            if suf.isdigit():
+                discovered_reps.add(int(suf))
+    summary_p = args.table2_root / "table2_summary.json"
+    if summary_p.is_file():
+        try:
+            sd = json.loads(summary_p.read_text(encoding="utf-8"))
+            for arm_d in (sd.get("arms") or {}).values():
+                for rec in arm_d.get("replicates") or []:
+                    if isinstance(rec.get("rep"), int):
+                        discovered_reps.add(int(rec["rep"]))
+        except Exception:
+            pass
+    reps = sorted(discovered_reps) if discovered_reps else [1, 2, 3]
+    report["replicates_audited"] = reps
+
     for arm in arms:
         arm_rows = []
-        for rep in (1, 2, 3):
+        for rep in reps:
             rdir = args.table2_root / f"{arm}_rep{rep}"
-            trial_dirs = sorted((rdir / "trials").glob("joint-*"))
+            trial_dirs = sorted((rdir / "trials").glob("joint-*")) if (rdir / "trials").is_dir() else []
             if not trial_dirs:
                 arm_rows.append({"rep": rep, "status": "missing"})
                 continue
