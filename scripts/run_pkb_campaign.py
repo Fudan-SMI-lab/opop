@@ -133,6 +133,47 @@ def _patch_shinka_local_openai() -> None:
         raise RuntimeError(f"Failed to patch ShinkaEvolve local_openai.py for SSE streaming (n1={n1}, n2={n2})")
 
 
+def _patch_openevolve_streaming() -> None:
+    """Idempotently patch openevolve OpenAILLM._call_api to use SSE streaming for long max-tier calls."""
+    import importlib.util as _iu
+    sp = _iu.find_spec("openevolve.llm.openai")
+    if sp is None or not sp.origin:
+        return
+    p = Path(sp.origin)
+    txt = p.read_text(encoding="utf-8")
+    if "OE_SSE_STREAM_V1" in txt:
+        return
+    old = "        response = await self.client.chat.completions.create(**params, stream=False)"
+    if old not in txt:
+        return
+    rep = """        # OE_SSE_STREAM_V1: SSE streaming prevents proxy/read timeouts on long max-tier reasoning calls
+        import httpx as _httpx
+        from types import SimpleNamespace as _NS
+        _stream_params = {k: v for k, v in params.items() if k not in ("stream", "stream_options", "timeout")}
+        _stream = await self.client.chat.completions.create(
+            **_stream_params,
+            stream=True,
+            stream_options={"include_usage": True},
+            timeout=_httpx.Timeout(timeout=None, connect=30.0, read=120.0, write=30.0, pool=30.0),
+        )
+        _c_parts, _usage, _finish = [], None, None
+        async for _ch in _stream:
+            if getattr(_ch, "usage", None) is not None:
+                _usage = _ch.usage
+            if _ch.choices:
+                _c0 = _ch.choices[0]
+                if getattr(_c0, "finish_reason", None):
+                    _finish = _c0.finish_reason
+                _dl = getattr(_c0, "delta", None)
+                if _dl is not None and getattr(_dl, "content", None):
+                    _c_parts.append(_dl.content)
+        response = _NS(
+            choices=[_NS(message=_NS(content="".join(_c_parts)), finish_reason=_finish)],
+            usage=_usage,
+        )"""
+    p.write_text(txt.replace(old, rep, 1), encoding="utf-8")
+
+
 _INIT_TEMPLATE = r'''"""ParallelKernelBench __TASK_NAME__ (__STEM__) candidate."""
 from __future__ import annotations
 
@@ -414,14 +455,15 @@ def _materialize_evo_files(task: str, tdir: Path, for_shinka: bool) -> tuple[Pat
 
 
 def _run_openevolve(task: str, out_root: Path, api_base: str, api_key: str, model: str, iterations: int,
-                    reasoning_effort: str = "max", timeout_s: int = 480, api_key_env: str = "KC_GLM53_API_KEY") -> dict[str, Any]:
+                    reasoning_effort: str = "max", timeout_s: int = 1200, api_key_env: str = "KC_GLM53_API_KEY") -> dict[str, Any]:
+    _patch_openevolve_streaming()
     from openevolve import OpenEvolve
     from openevolve.config import Config
 
     tdir = out_root / "openevolve" / task
     init_p, eval_p, sys_msg = _materialize_evo_files(task, tdir, for_shinka=False)
     re_line = f'  reasoning_effort: "{reasoning_effort}"\n' if reasoning_effort else ""
-    oe_timeout = max(int(timeout_s), 360) if timeout_s > 0 else 480
+    oe_timeout = max(int(timeout_s), 1200) if timeout_s > 0 else 1200
     cfg_yaml = f"""
 max_iterations: {iterations}
 checkpoint_interval: 4
@@ -438,7 +480,7 @@ llm:
     - name: "{model}"
       weight: 1.0
   temperature: 0.5
-  max_tokens: 65536
+  max_tokens: 131072
 {re_line}  timeout: {oe_timeout}
   retries: 2
 prompt:
