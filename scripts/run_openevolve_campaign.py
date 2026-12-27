@@ -1007,7 +1007,8 @@ TASKS: dict[str, dict[str, Any]] = {
 }
 
 
-async def _run_task(task: str, out_root: Path, api_base: str, api_key: str, model_name: str, iterations: int) -> dict[str, Any]:
+async def _run_task(task: str, out_root: Path, api_base: str, api_key: str, model_name: str, iterations: int,
+                    reasoning_effort: str = "max", api_key_env: str = "KC_GLM53_API_KEY") -> dict[str, Any]:
     spec = TASKS[task]
     tdir = out_root / task
     tdir.mkdir(parents=True, exist_ok=True)
@@ -1018,6 +1019,7 @@ async def _run_task(task: str, out_root: Path, api_base: str, api_key: str, mode
     worker_p.write_text(spec["worker"], encoding="utf-8")
     eval_p.write_text(EVAL_SUBPROC_TEMPLATE.replace("__USE_TORCHRUN__", str(spec["torchrun"])), encoding="utf-8")
 
+    re_line = f'  reasoning_effort: "{reasoning_effort}"\n' if reasoning_effort else ""
     cfg_yaml = f"""
 max_iterations: {iterations}
 checkpoint_interval: 4
@@ -1029,14 +1031,14 @@ max_code_length: 45000
 enforce_evolve_blocks: true
 llm:
   api_base: "{api_base}"
-  api_key: "${{KC_GLM53_API_KEY}}"
+  api_key: "${{{api_key_env}}}"
   models:
     - name: "{model_name}"
       weight: 1.0
   temperature: 0.5
   max_tokens: 65536
-  timeout: 360
-  retries: 3
+{re_line}  timeout: 480
+  retries: 2
 prompt:
   system_message: {json.dumps(spec["sys_msg"])}
 database:
@@ -1086,6 +1088,7 @@ def main() -> int:
     ap.add_argument("--api-key-env", default="KC_GLM53_API_KEY")
     ap.add_argument("--model", required=True)
     ap.add_argument("--iterations", type=int, default=12)
+    ap.add_argument("--reasoning-effort", default="max")
     args = ap.parse_args()
 
     api_key = os.environ.get(args.api_key_env, "").strip()
@@ -1095,7 +1098,8 @@ def main() -> int:
     out_root.mkdir(parents=True, exist_ok=True)
     sum_p = out_root / "openevolve_summary.json"
     summary = json.loads(sum_p.read_text()) if sum_p.is_file() else {
-        "schema_version": "icml2027-openevolve.v1", "model": args.model, "iterations": args.iterations, "tasks": {}
+        "schema_version": "icml2027-openevolve.v1", "model": args.model,
+        "reasoning_effort": args.reasoning_effort, "iterations": args.iterations, "tasks": {}
     }
 
     for task in args.tasks:
@@ -1103,7 +1107,8 @@ def main() -> int:
             print(f"[OpenEvolve] SKIP {task} (already recorded)", flush=True)
             continue
         try:
-            res = asyncio.run(_run_task(task, out_root, args.api_base, api_key, args.model, args.iterations))
+            res = asyncio.run(_run_task(task, out_root, args.api_base, api_key, args.model, args.iterations,
+                                        reasoning_effort=args.reasoning_effort, api_key_env=args.api_key_env))
         except Exception as exc:
             res = {"task": task, "error": f"{type(exc).__name__}: {exc}", "best_speedup_x": 0.0}
         summary["tasks"][task] = res

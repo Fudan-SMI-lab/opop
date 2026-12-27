@@ -789,8 +789,8 @@ def main() -> int:
     parser.add_argument("--output-root", type=Path, default=Path("/home/ubuntu/kc-runs/table5_shinka_ai4s"))
     parser.add_argument("--model-id", required=True, help="e.g. local/bigmodel/glm-5.3@https://router.shengsuanyun.com/api/v1?api_key_env=KC_GLM53_API_KEY")
     parser.add_argument("--generations", type=int, default=12)
-    parser.add_argument("--reasoning-effort", default="", help="Optional local_openai reasoning_effort (e.g. low, medium)")
-    parser.add_argument("--timeout-s", type=int, default=360, help="Per-call local_openai timeout in seconds")
+    parser.add_argument("--reasoning-effort", default="max", help="Explicit GLM-5.3 reasoning_effort (must match max parity)")
+    parser.add_argument("--timeout-s", type=int, default=480, help="Per-call local_openai timeout in seconds")
     args = parser.parse_args()
 
     if args.reasoning_effort.strip():
@@ -800,7 +800,8 @@ def main() -> int:
 
     out_root = args.output_root.resolve()
     out_root.mkdir(parents=True, exist_ok=True)
-    summary: dict[str, Any] = {"schema_version": "icml2027-shinka-ai4s.v1", "model": args.model_id.split("?")[0], "generations": args.generations, "tasks": {}}
+    summary: dict[str, Any] = {"schema_version": "icml2027-shinka-ai4s.v1", "model": args.model_id.split("?")[0],
+                               "reasoning_effort": args.reasoning_effort, "generations": args.generations, "tasks": {}}
 
     for task in args.tasks:
         spec = TASKS[task]

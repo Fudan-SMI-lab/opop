@@ -344,7 +344,7 @@ def main() -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--rounds", type=int, default=8)
     ap.add_argument("--gpu", default="RTX 4090")
-    ap.add_argument("--reasoning-effort", default="", help="Optional GLM reasoning_effort (e.g. low, medium)")
+    ap.add_argument("--reasoning-effort", default="max", help="Explicit GLM-5.3 reasoning_effort (must match max parity)")
     args = ap.parse_args()
 
     api_key = os.environ.get(args.api_key_env, "").strip()
@@ -356,7 +356,8 @@ def main() -> int:
     out_root.mkdir(parents=True, exist_ok=True)
     sum_p = out_root / "cudaforge_ai4s_summary.json"
     summary = json.loads(sum_p.read_text()) if sum_p.is_file() else {
-        "schema_version": "icml2027-cudaforge-ai4s.v1", "model": args.model, "rounds": args.rounds, "tasks": {}
+        "schema_version": "icml2027-cudaforge-ai4s.v1", "model": args.model,
+        "reasoning_effort": args.reasoning_effort, "rounds": args.rounds, "tasks": {}
     }
 
     env = dict(os.environ)

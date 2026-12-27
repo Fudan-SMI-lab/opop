@@ -343,14 +343,14 @@ def _materialize_evo_files(task: str, tdir: Path, for_shinka: bool) -> tuple[Pat
 
 
 def _run_openevolve(task: str, out_root: Path, api_base: str, api_key: str, model: str, iterations: int,
-                    reasoning_effort: str = "low", timeout_s: int = 240) -> dict[str, Any]:
+                    reasoning_effort: str = "max", timeout_s: int = 480, api_key_env: str = "KC_GLM53_API_KEY") -> dict[str, Any]:
     from openevolve import OpenEvolve
     from openevolve.config import Config
 
     tdir = out_root / "openevolve" / task
     init_p, eval_p, sys_msg = _materialize_evo_files(task, tdir, for_shinka=False)
     re_line = f'  reasoning_effort: "{reasoning_effort}"\n' if reasoning_effort else ""
-    oe_timeout = min(int(timeout_s), 240) if timeout_s > 0 else 240
+    oe_timeout = max(int(timeout_s), 360) if timeout_s > 0 else 480
     cfg_yaml = f"""
 max_iterations: {iterations}
 checkpoint_interval: 4
@@ -362,12 +362,12 @@ max_code_length: 45000
 enforce_evolve_blocks: true
 llm:
   api_base: "{api_base}"
-  api_key: "${{KC_GLM53_API_KEY}}"
+  api_key: "${{{api_key_env}}}"
   models:
     - name: "{model}"
       weight: 1.0
   temperature: 0.5
-  max_tokens: 16384
+  max_tokens: 65536
 {re_line}  timeout: {oe_timeout}
   retries: 2
 prompt:
@@ -516,17 +516,19 @@ def main() -> int:
     ap.add_argument("--evo-budget", type=int, default=12)
     ap.add_argument("--api-base", default="")
     ap.add_argument("--api-model", default="")
+    ap.add_argument("--api-key-env", default="KC_GLM53_API_KEY")
     ap.add_argument("--opencode-model", default="zhipuai/glm-5.3")
     ap.add_argument("--sandbox-config-path", default="/home/ubuntu/.kc-private/opencode-v1-zhipuai.json")
-    ap.add_argument("--reasoning-effort", default="low")
-    ap.add_argument("--timeout-s", type=int, default=360)
+    ap.add_argument("--reasoning-effort", default="max")
+    ap.add_argument("--timeout-s", type=int, default=480)
     args = ap.parse_args()
 
     out_root = args.output_root.resolve()
     out_root.mkdir(parents=True, exist_ok=True)
     sum_p = out_root / "pkb_campaign_summary.json"
     summary = json.loads(sum_p.read_text()) if sum_p.is_file() else {"schema_version": "icml2027-pkb-table3.v1", "tasks": {}}
-    api_key = os.environ.get("KC_GLM53_API_KEY", "").strip()
+    summary["reasoning_effort"] = args.reasoning_effort
+    api_key = os.environ.get(args.api_key_env, "").strip()
 
     for task in args.tasks:
         summary["tasks"].setdefault(task, {})
@@ -540,9 +542,10 @@ def main() -> int:
                     res = _run_kc_or_tv(task, method, out_root, args.repo_root.resolve(), args.rounds, args.opencode_model, args.sandbox_config_path)
                 elif method == "openevolve":
                     res = _run_openevolve(task, out_root, args.api_base, api_key, args.api_model, args.evo_budget,
-                                          reasoning_effort=args.reasoning_effort, timeout_s=args.timeout_s)
+                                          reasoning_effort=args.reasoning_effort, timeout_s=args.timeout_s,
+                                          api_key_env=args.api_key_env)
                 elif method == "shinka":
-                    mid = f"local/{args.api_model}@{args.api_base}?api_key_env=KC_GLM53_API_KEY"
+                    mid = f"local/{args.api_model}@{args.api_base}?api_key_env={args.api_key_env}"
                     res = _run_shinka(task, out_root, mid, args.evo_budget, args.reasoning_effort, args.timeout_s)
                 else:
                     raise ValueError(method)
