@@ -1,0 +1,1141 @@
+{
+ "schema": "infrarsi-run-v1",
+ "run_id": "m1-ddp-gpt2-2gpu-optico-max-20261227-233729",
+ "run_dir": "/home/ubuntu/kc-runs/table4_optico_m1_max/m1-ddp-gpt2-2gpu-optico-max-20261227-233729",
+ "project": {
+  "name": "m1-ddp-gpt2-2gpu-optico-max",
+  "root": "/tmp/m1_optico_work",
+  "knobs": [
+   "bucket_cap_mb",
+   "compile_mode",
+   "fused_adamw",
+   "gradient_as_bucket_view",
+   "nccl_buffsize",
+   "nccl_p2p_disable",
+   "static_graph",
+   "torch_compile"
+  ],
+  "gpus": 2,
+  "world": 2,
+  "steps": 12,
+  "window": [
+   5,
+   12
+  ],
+  "tolerance": 0.01,
+  "mutable": [
+   "train_step_mod.py"
+  ],
+  "frozen": [
+   "run_m1_infrarsi.py"
+  ],
+  "signals": "log",
+  "execution": "local"
+ },
+ "manifest": "/tmp/m1_optico_work/infrarsi_optico_max.yaml",
+ "tolerance": 0.01,
+ "verifier": {
+  "kind": "Verifier",
+  "tolerance": 0.01,
+  "required": [
+   "completes",
+   "same_workload",
+   "loss_within_tolerance"
+  ],
+  "disabled": [],
+  "memory_cap_gib": 24
+ },
+ "reference": {
+  "config": {
+   "bucket_cap_mb": 25,
+   "gradient_as_bucket_view": false,
+   "static_graph": false,
+   "fused_adamw": false,
+   "torch_compile": false,
+   "compile_mode": "default",
+   "nccl_p2p_disable": "0",
+   "nccl_buffsize": 4194304
+  },
+  "attempt_id": "a4e8c50d10ab0",
+  "valid": true,
+  "step_time": 0.13015323675062973,
+  "reasons": [],
+  "coverage": {
+   "checked": 8,
+   "applicable": 11,
+   "unchecked": [
+    "same_data",
+    "same_model",
+    "grad_norm_within_tolerance"
+   ]
+  },
+  "checks": [
+   {
+    "id": "completes",
+    "status": "pass",
+    "detail": "12/12 updates, exit 0"
+   },
+   {
+    "id": "no_errors",
+    "status": "pass",
+    "detail": "no error lines, finite loss and gradient norm"
+   },
+   {
+    "id": "memory_cap",
+    "status": "pass",
+    "detail": "peak 1.6 GiB vs cap 24.0 GiB"
+   },
+   {
+    "id": "same_workload",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "same_data",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "optimizer_steps",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "same_model",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "frozen_files",
+    "status": "pass",
+    "detail": "1 frozen files unchanged"
+   },
+   {
+    "id": "loss_within_tolerance",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "grad_norm_within_tolerance",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "timing_consistent",
+    "status": "pass",
+    "detail": "measured on InfraRSI's clock (0.1302 s/update); the codebase reports no step time to cross-check"
+   },
+   {
+    "id": "precision",
+    "status": "info",
+    "detail": "not reported"
+   }
+  ],
+  "step_time_source": "clock",
+  "rsd_window": 0.01531805310130177,
+  "log": "/home/ubuntu/kc-runs/table4_optico_m1_max/m1-ddp-gpt2-2gpu-optico-max-20261227-233729/attempts/m1-ddp-gpt2-2gpu-optico-max-20261227-233729/c0-reference-a4e8c50d/train.log",
+  "phases": {
+   "unit": "ms",
+   "mean_ms": {
+    "compute": 77.926,
+    "comm": 35.586,
+    "optimizer": 2.661
+   },
+   "top": [
+    "compute",
+    "comm",
+    "optimizer"
+   ],
+   "coverage": "3 profiled updates",
+   "step_ms": 132.086,
+   "share": {
+    "compute": 0.59,
+    "comm": 0.2694,
+    "optimizer": 0.0201
+   },
+   "residual_ms": 15.913,
+   "source": "profile"
+  },
+  "step_log": null,
+  "log_tail": [
+   "W1228 07:37:31.133000 1327051 torch/distributed/run.py:851] ",
+   "W1228 07:37:31.133000 1327051 torch/distributed/run.py:851] *****************************************",
+   "W1228 07:37:31.133000 1327051 torch/distributed/run.py:851] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. ",
+   "W1228 07:37:31.133000 1327051 torch/distributed/run.py:851] *****************************************",
+   "/home/ubuntu/venvs/v7/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.",
+   "  return func(*args, **kwargs)",
+   "step 1 | optim_step 1 | loss 9.187500 | grad_norm 0.635334 | lr 1.000000e-04 | tokens 4096 | step_ms 399.326 | mem 1.07GiB",
+   "step 2 | optim_step 2 | loss 9.187500 | grad_norm 0.629222 | lr 1.000000e-04 | tokens 4096 | step_ms 131.974 | mem 1.65GiB",
+   "step 3 | optim_step 3 | loss 9.187500 | grad_norm 0.620045 | lr 1.000000e-04 | tokens 4096 | step_ms 125.336 | mem 1.65GiB",
+   "step 4 | optim_step 4 | loss 9.187500 | grad_norm 0.616776 | lr 1.000000e-04 | tokens 4096 | step_ms 124.931 | mem 1.65GiB",
+   "step 5 | optim_step 5 | loss 9.187500 | grad_norm 0.611010 | lr 1.000000e-04 | tokens 4096 | step_ms 127.153 | mem 1.65GiB",
+   "step 6 | optim_step 6 | loss 9.187500 | grad_norm 0.605330 | lr 1.000000e-04 | tokens 4096 | step_ms 126.747 | mem 1.65GiB",
+   "step 7 | optim_step 7 | loss 9.187500 | grad_norm 0.599629 | lr 1.000000e-04 | tokens 4096 | step_ms 126.129 | mem 1.65GiB",
+   "step 8 | optim_step 8 | loss 9.187500 | grad_norm 0.594183 | lr 1.000000e-04 | tokens 4096 | step_ms 126.698 | mem 1.65GiB",
+   "step 9 | optim_step 9 | loss 9.125000 | grad_norm 0.591123 | lr 1.000000e-04 | tokens 4096 | step_ms 124.876 | mem 1.65GiB",
+   "step 10 | optim_step 10 | loss 9.187500 | grad_norm 0.579637 | lr 1.000000e-04 | tokens 4096 | step_ms 128.359 | mem 1.65GiB",
+   "step 11 | optim_step 11 | loss 9.187500 | grad_norm 0.578065 | lr 1.000000e-04 | tokens 4096 | step_ms 123.872 | mem 1.65GiB",
+   "step 12 | optim_step 12 | loss 9.187500 | grad_norm 0.572463 | lr 1.000000e-04 | tokens 4096 | step_ms 125.281 | mem 1.65GiB",
+   "training done"
+  ],
+  "gpu_hours": 0.005105277777777778,
+  "loss_repeat": {
+   "noise": 0.002779562828690131,
+   "updates": 8,
+   "tolerance": 0.01,
+   "repeat": null,
+   "draws_vary": null,
+   "paired": false
+  }
+ },
+ "interconnect": {
+  "intra": "pcie"
+ },
+ "outcome": "improved",
+ "strategy": "optico",
+ "promotion": {
+  "promoted": "c4",
+  "config": {
+   "bucket_cap_mb": 100,
+   "gradient_as_bucket_view": true,
+   "static_graph": true,
+   "fused_adamw": true,
+   "torch_compile": true,
+   "compile_mode": "reduce-overhead",
+   "nccl_p2p_disable": "0",
+   "nccl_buffsize": 2097152
+  },
+  "overlay": {},
+  "tried": [
+   {
+    "candidate": "c4",
+    "step_time": 0.11706615225557471,
+    "items": [
+     {
+      "id": "speed_reproduces",
+      "status": "pass",
+      "detail": "re-run speedup x1.041 vs required > x1.038 (noise margin)",
+      "evidence": {
+       "speedup": 1.0414792309147105,
+       "margin": 0.038142746323970605
+      }
+     },
+     {
+      "id": "resume_continues",
+      "status": "unchecked",
+      "detail": "no checkpoint commands configured"
+     },
+     {
+      "id": "eval_matches",
+      "status": "unchecked",
+      "detail": "no eval command (or no checkpoint commands) configured"
+     },
+     {
+      "id": "user_tests",
+      "status": "unchecked",
+      "detail": "no test commands in the manifest"
+     }
+    ],
+    "passed": true,
+    "rescore": [
+     "af8022821d01e",
+     "ad409cce38db2"
+    ],
+    "rerun_vs_screen": {
+     "screen": 0.11706615225557471,
+     "rerun": 0.1169628575007664,
+     "log_ratio": -0.00088,
+     "beyond_margin": false
+    },
+    "reference_repeat": -0.06621,
+    "reference_repeat_loss_deviation": 0.0,
+    "candidate_repeat_loss_deviation": 0.0
+   }
+  ],
+  "gpu_hours": 0.015828055555555554,
+  "ref_offsets": [
+   0.0662140333709957
+  ],
+  "speedup": 1.0414792309147105,
+  "base": {}
+ },
+ "experience": null,
+ "research": {
+  "ablate": [],
+  "phase_cap": false
+ },
+ "accounting": {
+  "basis": "closed-form, per GPU, +-25 %; ideal update = model FLOPs at the GPUs' None matrix throughput (no communication, no recompute)",
+  "memory_gib": 8.27,
+  "capacity_gib": 24,
+  "margin_gib": 15.73,
+  "terms_gib": {
+   "weights_grads_optimizer": 1.46,
+   "activations": 0.28,
+   "logits": 0.02,
+   "cuda_nccl_outside_allocator": 1.5,
+   "allocator_slack": 5.0
+  },
+  "ideal_update_s": null,
+  "tflops_basis": null,
+  "measured_update_s": 0.13015323675062973,
+  "mfu": null,
+  "notes": [
+   "tokens per update unknown (workload.global_batch_tokens): no FLOPs, no MFU"
+  ]
+ },
+ "knob_phases": {},
+ "search": {
+  "stop_reason": "budget:screens",
+  "used": {
+   "screens": 10,
+   "llm_tokens": 224546,
+   "llm_usd": 0.0,
+   "gpu_hours": 0.09645361111111111,
+   "wall_seconds": 936.352,
+   "accounting_complete": false
+  },
+  "budget": {
+   "screens": 10,
+   "llm_tokens": 9007199254740991,
+   "wall_seconds": 3600.0,
+   "gpu_hours": 9007199254740991.0,
+   "llm_usd": null,
+   "scoring_reserve_screens": 0.0,
+   "target_speedup": null,
+   "target_mfu": null
+  },
+  "selected": "c4",
+  "selected_step_time": 0.11706615225557471,
+  "invalid_proposals": {},
+  "verifier": {
+   "calls": 0,
+   "vetoes": 0,
+   "errors": 0
+  },
+  "accounting_complete": false,
+  "stop_numbers": null,
+  "noise": null,
+  "rechecks": null,
+  "stop_rule": null,
+  "job_gpu_hours": null,
+  "design": null,
+  "code_review": null,
+  "residual": null,
+  "remembered": 0,
+  "ledger": null,
+  "bundle_numerics": [],
+  "doctor_repeat_loss_deviation": null,
+  "llm_calls": 20,
+  "llm_errors": []
+ },
+ "candidates": [
+  {
+   "id": "c0",
+   "parent": null,
+   "kind": "start",
+   "origin": "start",
+   "status": "screened",
+   "change": null,
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.13015323675062973,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": null,
+   "config_digest": "f36c0ebe4f23ccedf48f02e06cf0c14680a3222e1367014e4d6170d26921f2b4",
+   "overlay_digest": null,
+   "attempt_id": "a4e8c50d10ab0",
+   "rationale": "search start (ED or FR)",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c1",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     8388608
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12504296963015804,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 0,
+   "config_digest": "5eccefa0c13bf50de8c672918f2d86f2ca98abb04c42fbf8d4ebd7ed4bb43a13",
+   "overlay_digest": null,
+   "attempt_id": "a9b0fce004e51",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c2",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     50
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     8388608
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.1275006436262629,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 1,
+   "config_digest": "0f49f204dd42dff9724b9f6b8d81a7e9af5611ad9c7609820925a1ae969aa621",
+   "overlay_digest": null,
+   "attempt_id": "ab08500cfbeb0",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c3",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12137383925437462,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 2,
+   "config_digest": "963ba1bf1d6e71ca89a68801a795f72a7cdf37d541961f53de0820c85f1eafdb",
+   "overlay_digest": null,
+   "attempt_id": "a3b8e79cf7dec",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c4",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.11706615225557471,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 3,
+   "config_digest": "43771c5e5678153912f46894b0b4475985a072f120219736eb1caa2c26ea8b9c",
+   "overlay_digest": null,
+   "attempt_id": "a347c21b72e63",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c5",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "nccl_p2p_disable": [
+     "0",
+     "1"
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12450161699962337,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 4,
+   "config_digest": "60fac94235267be0ac0b4685e4581befa16974fc061e33276c0502183e892d17",
+   "overlay_digest": null,
+   "attempt_id": "ab2985d53590e",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c6",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     50
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12215541987825418,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 5,
+   "config_digest": "99c33c68fc7be4afe433833eb9d49fe824ec3da1dc296657ddda266004c4a23e",
+   "overlay_digest": null,
+   "attempt_id": "a9d969c4553b3",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c7",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12195246537885396,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 6,
+   "config_digest": "4e411a57ff187368542e463128b0dfab7c585be8affcc78ed9fd05c85b604f4f",
+   "overlay_digest": null,
+   "attempt_id": "a7b489d06d41d",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c8",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12157682525139535,
+   "peak_reserved_gib": 1.44,
+   "reasons": [],
+   "screen_index": 7,
+   "config_digest": "fd927904cb9ac8109884bb71690d3cf9847e3aa20de932b24713bdefb1fc2b02",
+   "overlay_digest": null,
+   "attempt_id": "a386f54618b37",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c9",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "compile_mode": [
+     "default",
+     "reduce-overhead"
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12402001237933291,
+   "peak_reserved_gib": 1.63,
+   "reasons": [],
+   "screen_index": 8,
+   "config_digest": "3d5f7e788f3a3dbfee095df3c5c4cefc1cacaa59e0a80f768cac468047cf7ba5",
+   "overlay_digest": null,
+   "attempt_id": "acbf0b60bb26c",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c10",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "optico",
+   "status": "screened",
+   "change": {
+    "bucket_cap_mb": [
+     25,
+     100
+    ],
+    "fused_adamw": [
+     false,
+     true
+    ],
+    "gradient_as_bucket_view": [
+     false,
+     true
+    ],
+    "nccl_buffsize": [
+     4194304,
+     2097152
+    ],
+    "static_graph": [
+     false,
+     true
+    ],
+    "torch_compile": [
+     false,
+     true
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.12272845362895168,
+   "peak_reserved_gib": 1.65,
+   "reasons": [],
+   "screen_index": 9,
+   "config_digest": "eb7ff3aa2fbcb2811d345a18b1687669506c84412e63f1e88fbf99069d9d3e3e",
+   "overlay_digest": null,
+   "attempt_id": "a19255268643b",
+   "rationale": "",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  }
+ ],
+ "screens": [
+  {
+   "index": 0,
+   "candidate_id": "c1",
+   "kind": "L0",
+   "attempt_id": "a9b0fce004e51",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12504296963015804,
+   "reasons": [],
+   "gpu_hours": 0.013465277777777777,
+   "wall_seconds": 24.464,
+   "cum": {
+    "screens": 1,
+    "llm_tokens": 12906,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.013465277777777777,
+    "wall_seconds": 62.12,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.1,
+    "llm_tokens": 1.4328538355812272e-12,
+    "gpu_hours": 1.4949461421862352e-18,
+    "wall_seconds": 0.017255640759718114
+   },
+   "best_valid": "c1",
+   "best_step_time": 0.12504296963015804
+  },
+  {
+   "index": 1,
+   "candidate_id": "c2",
+   "kind": "L0",
+   "attempt_id": "ab08500cfbeb0",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.1275006436262629,
+   "reasons": [],
+   "gpu_hours": 0.010240277777777779,
+   "wall_seconds": 18.648,
+   "cum": {
+    "screens": 2,
+    "llm_tokens": 33896,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.023705555555555556,
+    "wall_seconds": 161.588,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.2,
+    "llm_tokens": 3.7632119642694314e-12,
+    "gpu_hours": 2.6318453589308576e-18,
+    "wall_seconds": 0.04488565315388971
+   },
+   "best_valid": "c1",
+   "best_step_time": 0.12504296963015804
+  },
+  {
+   "index": 2,
+   "candidate_id": "c3",
+   "kind": "L0",
+   "attempt_id": "a3b8e79cf7dec",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12137383925437462,
+   "reasons": [],
+   "gpu_hours": 0.008765555555555556,
+   "wall_seconds": 15.983,
+   "cum": {
+    "screens": 3,
+    "llm_tokens": 52410,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.03247111111111111,
+    "wall_seconds": 234.921,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.3,
+    "llm_tokens": 5.818678872060446e-12,
+    "gpu_hours": 3.605017519071731e-18,
+    "wall_seconds": 0.06525578412610533
+   },
+   "best_valid": "c3",
+   "best_step_time": 0.12137383925437462
+  },
+  {
+   "index": 3,
+   "candidate_id": "c4",
+   "kind": "L0",
+   "attempt_id": "a347c21b72e63",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.11706615225557471,
+   "reasons": [],
+   "gpu_hours": 0.009783888888888889,
+   "wall_seconds": 17.826,
+   "cum": {
+    "screens": 4,
+    "llm_tokens": 62243,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.042255,
+    "wall_seconds": 278.617,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.4,
+    "llm_tokens": 6.910361172174363e-12,
+    "gpu_hours": 4.6912473905536e-18,
+    "wall_seconds": 0.07739374673639153
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.11706615225557471
+  },
+  {
+   "index": 4,
+   "candidate_id": "c5",
+   "kind": "L0",
+   "attempt_id": "ab2985d53590e",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12450161699962337,
+   "reasons": [],
+   "gpu_hours": 0.009323055555555557,
+   "wall_seconds": 17.003,
+   "cum": {
+    "screens": 5,
+    "llm_tokens": 85271,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.05157805555555556,
+    "wall_seconds": 375.212,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.5,
+    "llm_tokens": 9.466982753281174e-12,
+    "gpu_hours": 5.726314484317326e-18,
+    "wall_seconds": 0.10422555732637799
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.11706615225557471
+  },
+  {
+   "index": 5,
+   "candidate_id": "c6",
+   "kind": "L0",
+   "attempt_id": "a9d969c4553b3",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12215541987825418,
+   "reasons": [],
+   "gpu_hours": 0.008926944444444444,
+   "wall_seconds": 16.285,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 102809,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.060505,
+    "wall_seconds": 445.26,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.6,
+    "llm_tokens": 1.1414091893868773e-11,
+    "gpu_hours": 6.717404410494511e-18,
+    "wall_seconds": 0.12368334944665549
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.11706615225557471
+  },
+  {
+   "index": 6,
+   "candidate_id": "c7",
+   "kind": "L0",
+   "attempt_id": "a7b489d06d41d",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12195246537885396,
+   "reasons": [],
+   "gpu_hours": 0.008845555555555556,
+   "wall_seconds": 16.151,
+   "cum": {
+    "screens": 7,
+    "llm_tokens": 124481,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.06935055555555555,
+    "wall_seconds": 530.841,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.7,
+    "llm_tokens": 1.3820167232836413e-11,
+    "gpu_hours": 7.699458354832386e-18,
+    "wall_seconds": 0.1474557881083294
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.11706615225557471
+  },
+  {
+   "index": 7,
+   "candidate_id": "c8",
+   "kind": "L0",
+   "attempt_id": "a386f54618b37",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12157682525139535,
+   "reasons": [],
+   "gpu_hours": 0.009324722222222222,
+   "wall_seconds": 17.012,
+   "cum": {
+    "screens": 8,
+    "llm_tokens": 167234,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.07867527777777777,
+    "wall_seconds": 708.098,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.8,
+    "llm_tokens": 1.8566703730016346e-11,
+    "gpu_hours": 8.734710485766882e-18,
+    "wall_seconds": 0.1966939279066638
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.11706615225557471
+  },
+  {
+   "index": 8,
+   "candidate_id": "c9",
+   "kind": "L0",
+   "attempt_id": "acbf0b60bb26c",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12402001237933291,
+   "reasons": [],
+   "gpu_hours": 0.008870277777777777,
+   "wall_seconds": 16.179,
+   "cum": {
+    "screens": 9,
+    "llm_tokens": 190595,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.08754555555555556,
+    "wall_seconds": 802.096,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 0.9,
+    "llm_tokens": 2.1160295737843174e-11,
+    "gpu_hours": 9.719509148137858e-18,
+    "wall_seconds": 0.2228043241266601
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.11706615225557471
+  },
+  {
+   "index": 9,
+   "candidate_id": "c10",
+   "kind": "L0",
+   "attempt_id": "a19255268643b",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.12272845362895168,
+   "reasons": [],
+   "gpu_hours": 0.008908055555555556,
+   "wall_seconds": 16.259,
+   "cum": {
+    "screens": 10,
+    "llm_tokens": 224546,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.09645361111111111,
+    "wall_seconds": 936.351,
+    "accounting_complete": false
+   },
+   "fractions": {
+    "screens": 1.0,
+    "llm_tokens": 2.4929613928748043e-11,
+    "gpu_hours": 1.070850198637964e-17,
+    "wall_seconds": 0.26009760050471714
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.11706615225557471
+  }
+ ],
+ "gpu_contention": [],
+ "cost": {
+  "reference_gpu_hours": 0.005105277777777778,
+  "search_gpu_hours": 0.09645361111111111,
+  "promotion_gpu_hours": 0.015828055555555554,
+  "profile_gpu_hours": 0.0062677777777777775,
+  "llm_tokens": 224546,
+  "llm_usd": 0.0,
+  "llm_usd_known": false
+ }
+}
