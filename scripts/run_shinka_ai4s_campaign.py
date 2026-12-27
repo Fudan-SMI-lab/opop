@@ -21,50 +21,104 @@ from typing import Any
 
 
 def _patch_shinka_local_openai() -> None:
-    """Idempotently add optional SHINKA_LOCAL_REASONING_EFFORT and SHINKA_LOCAL_TIMEOUT support."""
+    """Idempotently patch ShinkaEvolve local_openai.py to use SSE streaming + reasoning_effort."""
     import importlib.util as _iu
+    import re as _re_mod
     sp = _iu.find_spec("shinka.llm.providers.local_openai")
     if sp is None or not sp.origin:
         return
     p = Path(sp.origin)
     txt = p.read_text(encoding="utf-8")
-    if "SHINKA_LOCAL_REASONING_EFFORT" in txt:
-        old_to = '    if _to:\n        client = client.with_options(timeout=float(_to))'
-        new_to = '    if _to and "timeout" not in kwargs:\n        kwargs = {**kwargs, "timeout": float(_to)}'
-        if old_to in txt:
-            p.write_text(txt.replace(old_to, new_to), encoding="utf-8")
+    if "SHINKA_LOCAL_STREAM_V1" in txt:
         return
-    sync_old = """    new_msg_history = msg_history + [{"role": "user", "content": msg}]
-    response = client.chat.completions.create("""
-    sync_new = """    import os as _os
+    sync_pat = _re_mod.compile(
+        r'(    if output_model is not None:\n        raise NotImplementedError\(\n            "Structured output is not supported for local OpenAI-compatible backends\."\n        \)\n)'
+        r'(?:(?!    if check_provider_attempt\(\):)[\s\S])*?'
+        r'    new_msg_history\.append\(\{"role": "assistant", "content": content\}\)',
+    )
+    sync_rep = r'''\1
+    # SHINKA_LOCAL_STREAM_V1: SSE streaming keeps long max-tier reasoning chains alive
+    import httpx as _httpx, os as _os
     _re = _os.environ.get("SHINKA_LOCAL_REASONING_EFFORT", "").strip()
     if _re and "extra_body" not in kwargs:
         kwargs = {**kwargs, "extra_body": {"reasoning_effort": _re}}
-    _to = _os.environ.get("SHINKA_LOCAL_TIMEOUT", "").strip()
-    if _to and "timeout" not in kwargs:
-        kwargs = {**kwargs, "timeout": float(_to)}
+    _read_to = float(_os.environ.get("SHINKA_LOCAL_READ_TIMEOUT", "120"))
+    _call_kw = {k: v for k, v in kwargs.items() if k not in ("timeout", "stream", "stream_options")}
     new_msg_history = msg_history + [{"role": "user", "content": msg}]
-    response = client.chat.completions.create("""
-    async_old = """    new_msg_history = msg_history + [{"role": "user", "content": msg}]
-    response = await client.chat.completions.create("""
-    async_new = """    import os as _os
+    _stream = client.chat.completions.create(
+        model=model,
+        messages=[{"role": "system", "content": system_msg}, *new_msg_history],
+        **_call_kw,
+        n=1,
+        stream=True,
+        stream_options={"include_usage": True},
+        timeout=_httpx.Timeout(timeout=None, connect=30.0, read=_read_to, write=30.0, pool=30.0),
+    )
+    _c_parts, _t_parts, _usage = [], [], None
+    for _ch in _stream:
+        if getattr(_ch, "usage", None) is not None:
+            _usage = _ch.usage
+        if _ch.choices:
+            _dl = _ch.choices[0].delta
+            if getattr(_dl, "content", None):
+                _c_parts.append(_dl.content)
+            _rc = getattr(_dl, "reasoning_content", None)
+            if _rc:
+                _t_parts.append(_rc)
+    content = "".join(_c_parts)
+    thought = "".join(_t_parts)
+    class _UsageWrap:
+        usage = _usage
+    response = _UsageWrap()
+    new_msg_history.append({"role": "assistant", "content": content})'''
+
+    async_pat = _re_mod.compile(
+        r'(    if check_provider_attempt\(\):\n        client = client\.with_options\(max_retries=0\)\n)'
+        r'[\s\S]*?'
+        r'    new_msg_history\.append\(\{"role": "assistant", "content": content\}\)',
+    )
+    async_rep = r'''\1
+    # SHINKA_LOCAL_STREAM_V1: SSE streaming keeps long max-tier reasoning chains alive
+    import httpx as _httpx, os as _os
     _re = _os.environ.get("SHINKA_LOCAL_REASONING_EFFORT", "").strip()
     if _re and "extra_body" not in kwargs:
         kwargs = {**kwargs, "extra_body": {"reasoning_effort": _re}}
-    _to = _os.environ.get("SHINKA_LOCAL_TIMEOUT", "").strip()
-    if _to and "timeout" not in kwargs:
-        kwargs = {**kwargs, "timeout": float(_to)}
+    _read_to = float(_os.environ.get("SHINKA_LOCAL_READ_TIMEOUT", "120"))
+    _call_kw = {k: v for k, v in kwargs.items() if k not in ("timeout", "stream", "stream_options")}
     new_msg_history = msg_history + [{"role": "user", "content": msg}]
-    response = await client.chat.completions.create("""
-    changed = False
-    if sync_old in txt:
-        txt = txt.replace(sync_old, sync_new, 1)
-        changed = True
-    if async_old in txt:
-        txt = txt.replace(async_old, async_new, 1)
-        changed = True
-    if changed:
-        p.write_text(txt, encoding="utf-8")
+    _stream = await client.chat.completions.create(
+        model=model,
+        messages=[{"role": "system", "content": system_msg}, *new_msg_history],
+        **_call_kw,
+        n=1,
+        stream=True,
+        stream_options={"include_usage": True},
+        timeout=_httpx.Timeout(timeout=None, connect=30.0, read=_read_to, write=30.0, pool=30.0),
+    )
+    _c_parts, _t_parts, _usage = [], [], None
+    async for _ch in _stream:
+        if getattr(_ch, "usage", None) is not None:
+            _usage = _ch.usage
+        if _ch.choices:
+            _dl = _ch.choices[0].delta
+            if getattr(_dl, "content", None):
+                _c_parts.append(_dl.content)
+            _rc = getattr(_dl, "reasoning_content", None)
+            if _rc:
+                _t_parts.append(_rc)
+    content = "".join(_c_parts)
+    thought = "".join(_t_parts)
+    class _UsageWrap:
+        usage = _usage
+    response = _UsageWrap()
+    new_msg_history.append({"role": "assistant", "content": content})'''
+
+    txt2, n1 = sync_pat.subn(sync_rep, txt, count=1)
+    txt3, n2 = async_pat.subn(async_rep, txt2, count=1)
+    if n1 == 1 and n2 == 1:
+        p.write_text(txt3, encoding="utf-8")
+    else:
+        raise RuntimeError(f"Failed to patch ShinkaEvolve local_openai.py for SSE streaming (n1={n1}, n2={n2})")
 
 
 _patch_shinka_local_openai()
