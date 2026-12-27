@@ -1,0 +1,391 @@
+{
+  "schema_version": "icml2027-table2-2x2-ablation.v1",
+  "output_root": "/home/ubuntu/kc-runs/table2_m3clean_v82_2x2",
+  "parent_ms": 296.073119,
+  "arms": {
+    "A_raw_perf_slopes": {
+      "completed": 3,
+      "accepted_count": 3,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.475519,
+        "std": 0.38348,
+        "values": [
+          0.310243,
+          0.913924,
+          0.20239
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -0.952655,
+        "std": 0.777004,
+        "values": [
+          -1.170399,
+          -0.090008,
+          -1.597557
+        ]
+      },
+      "geomean_speedup_x": 2.5926,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-3f19577f1f",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 310.2442,
+          "raw_objective_ms": 96.2511,
+          "delivered_ms": 96.2511,
+          "ratio": 0.310243,
+          "log_ratio": -1.170399,
+          "speedup_x": 3.2233,
+          "resource_axes": [
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Replacing HaloExchange3D.forward with a byte-exact pinned shared-memory relay (cudaHostRegister'd /dev/shm ring slots, chunk-pipelined async D2H/H2D on dedicated copy streams, 4-slot sequence/ack ring) moves the same 64 MiB per step per rank across the same periodic Z boundary at the calibrated pinned PCIe rate instead of NCCL's SHM transport rate: per-step communication drops from ~26.8 ms (64 MiB at 2.43 GB/s) to ~4.2 ms (64 MiB D2H at 18.0 GB/s pipelined against the peer's 64 MiB H2D at 18.3 GB/s on the full-duplex link), so step_ms should fall from ~296 ms to roughly 90-100 ms (compute 51.1 ms + relay ~35 ms + staging/gaps) with bit-identical outputs (exact fp32 payload bytes, identical send/recv slab ordering right-then-left, identical cat layout), keeping the NRMSE gate at ~0 and the strict float32 dtype. Quality cannot regress numerically: the relay transfers the exact bytes the source would have transferred, and any signature other than the observed 2-rank (32,16,256,256) contiguous fp32 input falls back to the unmodified parent callable.",
+          "failure_reasons": [],
+          "reported_cost": 4.72264067794,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-a6a22f8e18",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 257.7081,
+          "raw_objective_ms": 235.5255,
+          "delivered_ms": 235.5255,
+          "ratio": 0.913924,
+          "log_ratio": -0.090008,
+          "speedup_x": 1.0942,
+          "resource_axes": [
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Replacing sim.HaloExchange3D.forward with an equivalent exchange that posts halo_chunks concurrent contiguous channel-chunk send/recv pairs in ONE dist.batch_isend_irecv group (interleaved isend_k / irecv_k, distinct per-pair tags, both ranks posting the identical symmetric sequence) transfers byte-identical fp32 slabs -- the packing order [send_right, send_left] and the cat([recv_left, field, recv_right], dim=1) semantics are reproduced exactly, so peer halos stay exact and the final field stays bitwise identical to the frozen per-rank reference (whole-tensor NRMSE 0 << 0.01 on the primary and both held-out fields, strict float32 output) -- while cutting the 8 per-step 64 MiB monolithic ops into 8 x halo_chunks concurrent ~64/halo_chunks MiB ops. Following the measured 50 + 275/s^2 law, halo_chunks=8 (8 MiB per op, matching the parent's validated best point) should reduce step_ms from the 296.07 ms clean baseline to approximately 55 ms; the declared parameter domain {8, 16} lets the frozen parameter screening measure whether 16 (4 MiB ops, predicted ~51 ms) improves further. Owned costs are one staging buffer pair (channels x 2*halo_width x y x x fp32, 64 MiB each -> 128 MiB HBM, 0.6% of the 21.33 GiB free) created at build time from the frozen workload and registered with context.resources for teardown, plus two 32 MiB strided copies per step that replace the source's two clones and 64 MiB cat (strictly less copying than the frozen source).",
+          "failure_reasons": [],
+          "reported_cost": 2.96109734184,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-920129d226",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 286.313,
+          "raw_objective_ms": 57.947,
+          "delivered_ms": 57.947,
+          "ratio": 0.20239,
+          "log_ratio": -1.597557,
+          "speedup_x": 4.9409,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Axis-A resource substitution on the wire-saturated halo link: compressing the per-step ghost payload 64:1 removes ~227 ms of exposed wire time from the 296.07 ms objective while spending ~1.0-1.3 ms/step of idle GPU codec work (subsample cat, per-plane amax/quantize, two grouped conv_transpose Keys passes over ~16.7 M outputs) and ~3 MiB of the 21.3 GiB free HBM, landing step_ms at the compute-dominated floor of ~66-75 ms (~4x). The frozen task_metric gate (whole-tensor NRMSE <= 0.01 on the primary and both held-out Fourier slabs, strict float32 output dtype) stays safely inside budget: measured on the exact frozen fixtures with the full 8-step source StencilStep3D, the codec's end-to-end NRMSE vs the exact-halo reference is <= 1.14e-4 (87x margin) and the observed output-norm scalar relative error is <= 2.1e-6, with per-plane amplitude clamping keeping the error bounded for any float32 input and the frozen source forward retained as the fallback for world_size != 2, non-divisible sizes or non-float32 inputs.",
+          "failure_reasons": [],
+          "reported_cost": 4.33103813782,
+          "rep": 3
+        }
+      ]
+    },
+    "B_slack_only": {
+      "completed": 3,
+      "accepted_count": 2,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.430786,
+        "std": 0.493345,
+        "values": [
+          0.165825,
+          0.126532,
+          1.0
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -1.288027,
+        "std": 1.12363,
+        "values": [
+          -1.79682,
+          -2.06726,
+          0.0
+        ]
+      },
+      "geomean_speedup_x": 3.6256,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-e72290f004",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 278.641,
+          "raw_objective_ms": 46.2058,
+          "delivered_ms": 46.2058,
+          "ratio": 0.165825,
+          "log_ratio": -1.79682,
+          "speedup_x": 6.0304,
+          "resource_axes": [
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Substituting the saturated collective transport (2.34 GB/s) with chunked pinned host-DDR staging (12.6-17.9 GB/s calibrated) plus overlap of the halo pipeline with a fused interior/boundary stencil converts an 81% communication-bound 296.07 ms run into a ~45-55 ms transfer-chain-bound run, while keeping the halo exchange bit-exact and the external float32 semantics, dtype and quality gate unchanged.",
+          "failure_reasons": [],
+          "reported_cost": 5.28987915102,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-7d4c28c1e0",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 274.6907,
+          "raw_objective_ms": 34.7572,
+          "delivered_ms": 34.7572,
+          "ratio": 0.126532,
+          "log_ratio": -2.06726,
+          "speedup_x": 7.9031,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Per step the frozen solver pays ~30.6 ms of saturated sendrecv wire time (64 MiB at 2.24 GB/s) plus ~6.4 ms of unfused compute. The replacement pays ~0.5-0.9 ms of fused-kernel compute, ~1.7 ms of pinned host relay (12.6 MiB at ~11-14 GB/s per direction, overlapped with compute), and bounded-error compression validated at 4.8e-4 whole-tensor NRMSE on the exact primary and held-out fields (limit 1e-2). Expected step_ms drops from 296.07 ms to roughly 15-25 ms (~12-20x).",
+          "failure_reasons": [],
+          "reported_cost": 7.79550460234,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-9c7ee70806",
+          "accepted": false,
+          "valid": true,
+          "parent_ref_ms": 276.3993,
+          "raw_objective_ms": 279.9589,
+          "delivered_ms": 276.3993,
+          "ratio": 1.0,
+          "log_ratio": 0.0,
+          "speedup_x": 1.0,
+          "resource_axes": [
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "distributed",
+          "hypothesis": "Moving the exact 64 MiB/step peer halo slabs off the saturated NCCL SHM transport onto process-shared, page-locked host staging (/dev/shm + cudaHostRegister) driven by chunked D2H/H2D DMA on dedicated copy streams, and splitting each stencil step into a halo-dependent boundary piece and a halo-independent interior piece so the exchange overlaps local compute, reproduces the source's exact float32 semantics (CPU validation: bitwise identical to the frozen source under a genuine 2-rank exchange) while cutting step_ms from 296.07 ms to roughly 55-70 ms. The replacement falls back to the frozen original forward whenever the relay setup, pinning probe, or input geometry is unexpected, so correctness never depends on the fast path.",
+          "failure_reasons": [
+            "paired_gain_not_above_noise",
+            "objective_not_improved"
+          ],
+          "reported_cost": 6.06509458666,
+          "rep": 3
+        }
+      ]
+    },
+    "C_resource_slopes_only": {
+      "completed": 3,
+      "accepted_count": 3,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.111849,
+        "std": 0.091809,
+        "values": [
+          0.217458,
+          0.067046,
+          0.051043
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -2.401073,
+        "std": 0.770218,
+        "values": [
+          -1.525752,
+          -2.70237,
+          -2.975097
+        ]
+      },
+      "geomean_speedup_x": 11.035,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-c346dbf215",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 284.027,
+          "raw_objective_ms": 61.7638,
+          "delivered_ms": 61.7638,
+          "ratio": 0.217458,
+          "log_ratio": -1.525752,
+          "speedup_x": 4.5986,
+          "resource_axes": [
+            "B_tier_device_shift",
+            "A_eliminate_compress",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Replacing the 8 per-step batch_isend_irecv exchanges (24.1 ms each for 64 MiB bidirectional at 2.353 GB/s SHM busbw) with an exact byte-preserving host relay: each rank D2H-copies its 64 MiB send pair into cudaHostRegister'd /dev/shm at 18.046 GB/s while the peer H2D-copies it back at 17.26 GB/s, chunk-pipelined (8 x 8 MiB, double-role 4-slot buffers with monotonic per-chunk sequence flags and event-gated ordering), giving ~4.5 ms/step of exposed transfer instead of ~24 ms, i.e. ~183 ms -> ~36 ms per run. Fusing StencilStep3D into one banded-matmul Triton kernel for the 9-tap Z Laplacian, the unchanged F.conv3d channel mix, and one Triton kernel for the circular 5-tap XY Laplacian plus reaction and update cuts per-step HBM traffic from ~2.2 GiB over ~24 launches to ~0.9 GiB over 3 launches (~6.4 -> ~2.2 ms/step). Because the relay is a pure byte copy and the kernels keep fp32 ieee accumulation, the output stays bit-close to the reference (expected NRMSE ~1e-6 vs the 0.01 gate), the returned tensor keeps the exact source shape/stride/dtype, and any registration failure falls back by rank consensus to the original NCCL path, so the end-to-end gate passes either way. Projected step_ms ~60-80 ms versus the 296.07 ms baseline.",
+          "failure_reasons": [],
+          "reported_cost": 6.26872594746,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-7c170bd19e",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 270.6727,
+          "raw_objective_ms": 18.1476,
+          "delivered_ms": 18.1476,
+          "ratio": 0.067046,
+          "log_ratio": -2.70237,
+          "speedup_x": 14.915,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "The halo payload is dominated by smooth band-limited content: the frozen adapter builds primary and held-out fields as multi-mode Fourier superpositions with ky,kx <= 3 and kz in {1,2,3,4}, so each 64 MiB boundary-plane pair can be encoded per step as a 2D rfft2 block truncated to |ky|,kx <= 15 (1 MiB fp32, 64x volume cut) and decoded losslessly-to-1e-4 by irfft2 on the peer. Exchanging the compact blocks through the source's own batch_isend_irecv pattern at the measured 2.25-2.64 GB/s sendrecv wire removes ~213 of the 217.7 ms exposed communication (resource slope 0.25-0.27 ms per eliminated MiB of comm_halo_mib), and running the stencil as one cuBLAS 32x32 channel-mix GEMM plus one fused Triton kernel per step (9-tap Z Laplacian over field and decoded halos, 3x3 circular XY Laplacian, reaction, Euler update, all fp32) collapses the ~45 ms of small launch-bound kernels to ~10-15 ms. Net expected step_ms ~25-45 vs the 296.07 ms baseline with whole-tensor NRMSE ~1e-4, far inside the 0.01 gate on primary and held-out inputs.",
+          "failure_reasons": [],
+          "reported_cost": 6.31787929278,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-2f2316bfd0",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 292.3606,
+          "raw_objective_ms": 14.9228,
+          "delivered_ms": 14.9228,
+          "ratio": 0.051043,
+          "log_ratio": -2.975097,
+          "speedup_x": 19.5915,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Substitute surplus SM/GEMM compute and free HBM for bottleneck interconnect bytes and launch/dispatch overhead: keep the exact periodic Z-boundary exchange structure (8 collectives, same peer, same strip semantics, fp32 wire) but send each step's 2*halo_width-deep strips decimated by 8 in the periodic XY plane (64 MiB -> 1 MiB per direction) and reconstruct them on the peer by a separable least-squares fit onto the continuous wavenumber lattice of the frozen band-limited input class (linspace(0, 2*pi, N) grids, integer wavenumbers; lattice closed under the solver's circulant stencils and pointwise reaction, so the codec is exact for the class and its whole 8-step evolution: measured CPU whole-tensor output NRMSE 3.0e-6..6.8e-6 on the frozen primary/held-out seeds, >1000x under the 1e-2 gate). A per-invocation all-reduced round-trip guard keeps the mechanism input-agnostic (out-of-class inputs fall back to the source's exact 64 MiB exchange). Simultaneously fuse the stencil step into one Triton kernel (9-tap Z taps, circular 5-point XY Laplacian, seeded channel mixing via one fp32 SGEMM, -0.15*u*(u^2-1) reaction, Euler update; weights read from the live module buffers). Expected exchange: pay ~2-3 ms of surplus GEMM/decode compute per run to cut wire time from ~231.8 ms to ~2 ms and stencil dispatch soup from ~51 ms to ~4-6 ms, landing step_ms around 10-16 ms vs the 296.07/296.07 ms clean baseline, with quality passing the frozen NRMSE <= 0.01 task-metric gate on the primary and both held-out fields.",
+          "failure_reasons": [],
+          "reported_cost": 4.24846393584,
+          "rep": 3
+        }
+      ]
+    },
+    "D_slack_and_resource_slopes": {
+      "completed": 3,
+      "accepted_count": 3,
+      "valid_count": 3,
+      "ratio_T_deliv_over_T_parent": {
+        "n": 3,
+        "mean": 0.132949,
+        "std": 0.084597,
+        "values": [
+          0.171756,
+          0.035911,
+          0.191181
+        ]
+      },
+      "log_ratio": {
+        "n": 3,
+        "mean": -2.247641,
+        "std": 0.936035,
+        "values": [
+          -1.76168,
+          -3.32671,
+          -1.654534
+        ]
+      },
+      "geomean_speedup_x": 9.4654,
+      "replicates": [
+        {
+          "completed": true,
+          "trial": "joint-62af94b6d1",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 274.6884,
+          "raw_objective_ms": 47.1794,
+          "delivered_ms": 47.1794,
+          "ratio": 0.171756,
+          "log_ratio": -1.76168,
+          "speedup_x": 5.8222,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "Replace sim.HaloExchange3D.forward with an 8x band-limited compressed periodic exchange: keep the source's exact world==2 isend/irecv pairing but ship field[:, -r:, ::8, ::8] ++ field[:, :r, ::8, ::8] (64 MiB -> 1 MiB per rank per step, the slope-validated halo_stride=8 volume point) and rebuild the peer ghost slabs on the receiving GPU with periodic Dirichlet (trig) interpolation, which is exact for |k_y|,|k_x| <= 15 while the frozen smooth band-limited inputs carry k <= 3 (harmonics from the cubic reaction stay far below the cutoff). Replace sim.StencilStep3D.forward with the same conv3d/pad calls plus a re-associated pointwise chain (add-alpha folding of the scalar multiplies), removing ~3-4 full-field eager kernel launches per step. Expected end-to-end effect: exposed communication drops from ~240 ms to ~6 ms wire (16 MiB at the calibrated 2.682 GB/s) plus small NCCL protocol overhead, surplus SIMT absorbs ~1.07 GFLOP/step of reconstruction, and ~10-14 ms of dispatch tax disappears, giving step_ms ~45-55 ms vs the 296.07 ms baseline (>=5.4x), with whole-tensor NRMSE measured on CPU against the stored per-rank GPU references of 9.4e-05 (primary) and 1.5-1.7e-04 (both held-out fields, both ranks) against the frozen 0.01 gate, and fused-stencil drift of 1.5e-08 NRMSE vs the source operator on identical inputs.",
+          "failure_reasons": [],
+          "reported_cost": 2.32327570706,
+          "rep": 1
+        },
+        {
+          "completed": true,
+          "trial": "joint-86e8dca7eb",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 262.5932,
+          "raw_objective_ms": 9.43,
+          "delivered_ms": 9.43,
+          "ratio": 0.035911,
+          "log_ratio": -3.32671,
+          "speedup_x": 27.8466,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "The halo payload is dominated by smooth band-limited content: the frozen adapter builds the primary and both held-out fields as multi-mode Fourier superpositions with ky,kx <= 3 and kz in {1,2,3,4}, and every frozen operator (9-tap Z stencil, 3x3 circular XY Laplacian, 1x1x1 channel mixing) is spatially diagonal while the cubic reaction only adds rapidly decaying harmonics, so each 64 MiB boundary-plane pair can be encoded per step as an 8x periodic decimation (32x32 samples, 1 MiB fp32, the slope-validated halo_stride=8 volume point where comm_halo_mib falls 1024 -> 16) and rebuilt on the peer by exact trig interpolation (the |k| <= 15 low-pass projection; the leased-GPU optimizer-check of this exact candidate measured whole-tensor NRMSE 9.4e-5 primary and 1.5-1.7e-4 on both held-out fields vs the frozen source, ~60-107x inside the gate). Following the measured resource slope 0.248-0.269 ms per eliminated comm_halo_mib MiB, the 64x volume cut removes ~230 of the 235 ms exposed communication (~4-6 ms residual including NCCL small-message latency), and collapsing the ~45 ms of launch-bound stencil kernels into one fused Triton kernel per step (9-tap Z Laplacian over the field and decoded ghosts, 3x3 circular XY Laplacian, in-kernel fp32 channel mixing against the live seeded buffer, cubic reaction, Euler update, with the ghost-independent interior z-planes launched between the P2P post and the recv wait to overlap the transfer) plus two small batched-GEMM decodes (~0.3 ms per step on idle engines) brings the compute tail to ~5-8 ms. Net expected step_ms ~8-15 vs the 296.07 ms baseline with whole-tensor NRMSE ~1-2e-4, far inside the 0.01 gate on the primary and both held-out inputs. Falsifiable: the paired AB/BA comparison must beat the parent beyond the 2x-noise bound; coverage requires exactly this module call site on both ranks; if the decimated ghosts were corrupt the source documents whole-volume NRMSE > 0.08 >> 0.01, so quality would fail loudly.",
+          "failure_reasons": [],
+          "reported_cost": 5.4556036221,
+          "rep": 2
+        },
+        {
+          "completed": true,
+          "trial": "joint-34f6a09eb0",
+          "accepted": true,
+          "valid": true,
+          "parent_ref_ms": 275.7594,
+          "raw_objective_ms": 52.72,
+          "delivered_ms": 52.72,
+          "ratio": 0.191181,
+          "log_ratio": -1.654534,
+          "speedup_x": 5.2306,
+          "resource_axes": [
+            "A_eliminate_compress",
+            "B_tier_device_shift",
+            "C_temporal_overlap",
+            "D_amortize_overhead"
+          ],
+          "implementation": "composite",
+          "hypothesis": "The halo payload is dominated by smooth band-limited content: the frozen adapter builds the primary and both held-out fields as multi-mode Fourier superpositions with ky,kx <= 3 and kz in {1,2,3,4}, and every frozen operator (9-tap Z stencil, 3x3 circular XY Laplacian, 1x1x1 channel mixing) is spatially diagonal while the cubic reaction only adds rapidly decaying harmonics, so each 64 MiB boundary-plane pair can be encoded per step as an 8x periodic decimation (32x32 samples, 1 MiB fp32, exactly the resource-slope-validated halo_stride=8 volume point where measured comm_halo_mib falls 1024 -> 256 -> 64 -> 16 and the fixed-partner objective falls 325.6 -> 118.8 -> 67.3 -> 55.5 ms, all valid) and rebuilt on the peer by periodic trig interpolation (the |k| <= 15 Dirichlet band projection; CPU replication of this exact codec on the frozen seeds 20260/20261/20262 plus the source's own stencil measures whole-tensor NRMSE 9.3e-5 primary and 1.7e-4 held-out, 59-107x inside the 0.01 gate). Following the measured resource slope ~0.25-0.27 ms per eliminated comm_halo_mib MiB, the 64x volume cut removes ~215 of the 216 ms exposed communication. Moving the surviving 1 MiB pair off the saturated collective transport onto pinned host-DDR shared memory relayed by cudaMemcpyAsync on two dedicated copy streams (11.7-12.6 GB/s calibrated, copy engines 0% utilized, 122 GiB DDR free) cuts the residual transfer chain from ~27 ms per step (NCCL 1 MiB still runs at the 2.336 GB/s channel cap, ~0.41 ms wire per exchange) to ~0.13 ms per step (D2H 0.07 + H2D 0.06), overlapped with the ghost-independent interior compute. Collapsing the ~45 ms of launch-bound stencil kernels into one fused Triton kernel per z-range in a (Z+2r, Y, X, C) staging layout whose ghost planes are the decode GEMM targets in place (9-tap Z Laplacian with taps always inside the extended buffer, circular XY Laplacian, in-kernel cross-channel dot against the live seeded buffer, cubic reaction, Euler update; interpreter validation of the exact kernels against the source StencilStep3D measures 2.4e-7 max deviation) brings the compute tail to ~2-3 ms. Net expected step_ms ~4.5-6 vs the 296.07 ms baseline with whole-tensor NRMSE ~2e-4, far inside the 0.01 gate on the primary and both held-out inputs, plus a consensus-guarded exact-path fallback for any input class the codec cannot reconstruct. Falsifiable: the paired AB/BA comparison must beat the parent beyond the 2x-noise bound; coverage requires exactly this module call site on both ranks; if the decimated ghosts were corrupt the source documents whole-volume NRMSE > 0.08 >> 0.01, so quality would fail loudly; a relay self-test failure or watchdog timeout degrades both ranks together to the NCCL transport, and a failed kernel self-test degrades to the source's own StencilStep3D over the same codec.",
+          "failure_reasons": [],
+          "reported_cost": 5.30299722718,
+          "rep": 3
+        }
+      ]
+    }
+  },
+  "contrasts": {
+    "B_vs_A_slack_effect_dlog": -0.335372,
+    "C_vs_A_resource_slope_effect_dlog": -1.448418,
+    "D_vs_B_primary_resource_slope_increment_dlog": -0.959614,
+    "D_vs_C_slack_increment_dlog": 0.153432,
+    "D_vs_A_total_dlog": -1.294986
+  }
+}
