@@ -196,11 +196,23 @@ def patch_cudaforge_repo(cf_root: Path) -> None:
     old_bin = 'conda_bin: str = "/root/miniconda3/envs/CudaForge/bin"'
     if old_bin in ncu_txt:
         ncu_txt = ncu_txt.replace(old_bin, 'conda_bin: str = str(Path(sys.executable).parent)')
+    if "repeat: int = 100," in ncu_txt:
+        ncu_txt = ncu_txt.replace("repeat: int = 100,", "repeat: int = 5,")
     old_nan = 'if first_row_str.apply(lambda x: any(tok in x for tok in unit_tokens)).any():'
     new_nan = 'if first_row_str.apply(lambda x: any(tok in str(x) for tok in unit_tokens)).any():'
     if old_nan in ncu_txt:
         ncu_txt = ncu_txt.replace(old_nan, new_nan)
     ncu_p.write_text(ncu_txt, encoding="utf-8")
+
+    # Replace torch.inference_mode() with torch.no_grad() in CudaForge benchmark helpers so
+    # scientific models requiring internal autograd (MACE forces, PYSEQM SCF) can use enable_grad().
+    for bp in list(cf_root.glob("bench_ref_inputs*.py")) + list((cf_root / "scripts").glob("*.py")):
+        try:
+            bt = bp.read_text(encoding="utf-8")
+            if "torch.inference_mode()" in bt:
+                bp.write_text(bt.replace("torch.inference_mode()", "torch.no_grad()"), encoding="utf-8")
+        except Exception:
+            pass
 
     spec_p = cf_root / "prompts" / "hardware" / "gpu_specs.py"
     spec_txt = spec_p.read_text(encoding="utf-8")
