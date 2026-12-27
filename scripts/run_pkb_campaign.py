@@ -342,12 +342,15 @@ def _materialize_evo_files(task: str, tdir: Path, for_shinka: bool) -> tuple[Pat
     return init_p, eval_p, sys_msg
 
 
-def _run_openevolve(task: str, out_root: Path, api_base: str, api_key: str, model: str, iterations: int) -> dict[str, Any]:
+def _run_openevolve(task: str, out_root: Path, api_base: str, api_key: str, model: str, iterations: int,
+                    reasoning_effort: str = "low", timeout_s: int = 240) -> dict[str, Any]:
     from openevolve import OpenEvolve
     from openevolve.config import Config
 
     tdir = out_root / "openevolve" / task
     init_p, eval_p, sys_msg = _materialize_evo_files(task, tdir, for_shinka=False)
+    re_line = f'  reasoning_effort: "{reasoning_effort}"\n' if reasoning_effort else ""
+    oe_timeout = min(int(timeout_s), 240) if timeout_s > 0 else 240
     cfg_yaml = f"""
 max_iterations: {iterations}
 checkpoint_interval: 4
@@ -364,9 +367,9 @@ llm:
     - name: "{model}"
       weight: 1.0
   temperature: 0.5
-  max_tokens: 65536
-  timeout: 360
-  retries: 3
+  max_tokens: 16384
+{re_line}  timeout: {oe_timeout}
+  retries: 2
 prompt:
   system_message: {json.dumps(sys_msg)}
 database:
@@ -528,14 +531,16 @@ def main() -> int:
     for task in args.tasks:
         summary["tasks"].setdefault(task, {})
         for method in args.methods:
-            if method in summary["tasks"][task] and summary["tasks"][task][method].get("best_speedup_x", 0) or summary["tasks"][task].get(method, {}).get("cumulative_speedup_x"):
+            prev = summary["tasks"][task].get(method) or {}
+            if prev.get("best_speedup_x", 0) or prev.get("cumulative_speedup_x"):
                 print(f"[PKB] SKIP {task}/{method} (already recorded)", flush=True)
                 continue
             try:
                 if method in ("kc", "true_vanilla"):
                     res = _run_kc_or_tv(task, method, out_root, args.repo_root.resolve(), args.rounds, args.opencode_model, args.sandbox_config_path)
                 elif method == "openevolve":
-                    res = _run_openevolve(task, out_root, args.api_base, api_key, args.api_model, args.evo_budget)
+                    res = _run_openevolve(task, out_root, args.api_base, api_key, args.api_model, args.evo_budget,
+                                          reasoning_effort=args.reasoning_effort, timeout_s=args.timeout_s)
                 elif method == "shinka":
                     mid = f"local/{args.api_model}@{args.api_base}?api_key_env=KC_GLM53_API_KEY"
                     res = _run_shinka(task, out_root, mid, args.evo_budget, args.reasoning_effort, args.timeout_s)
