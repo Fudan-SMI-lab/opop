@@ -5,15 +5,71 @@ from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
+import gc
 import hashlib
 import importlib.util
 import inspect
+import sys
 import threading
 from pathlib import Path
 from types import MappingProxyType
 
 from kernel_optimizer.project.discovery import _phase, tensor_description
 from kernel_optimizer.project.resource_lifecycle import ResourceCleanupError, SessionResources
+
+
+def _triton_kernel_kind(obj) -> str | None:
+    """Detect Triton JIT/Autotuner/Heuristics objects without importing triton."""
+    if isinstance(obj, type):
+        return None
+    cls = type(obj)
+    mod = getattr(cls, "__module__", "") or ""
+    name = cls.__name__
+    if "triton" in mod and name in {"JITFunction", "Autotuner", "Heuristics"}:
+        return name
+    if getattr(obj, "__opop_triton_jit__", False):
+        return name
+    return None
+
+
+def _triton_compiled_count(obj) -> int:
+    """Count compiled specializations across Triton 2.x/3.x JIT/Autotuner caches."""
+    total = 0
+    seen: set[int] = set()
+    cur = obj
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        dc = getattr(cur, "device_caches", None)
+        if isinstance(dc, dict):
+            for entry in dc.values():
+                if isinstance(entry, tuple) and entry and hasattr(entry[0], "__len__"):
+                    total += len(entry[0])
+                elif hasattr(entry, "__len__"):
+                    total += len(entry)
+        cache = getattr(cur, "cache", None)
+        if isinstance(cache, dict):
+            for val in cache.values():
+                total += len(val) if isinstance(val, dict) else 1
+        cur = getattr(cur, "fn", None)
+    return total
+
+
+def _triton_underlying_module(obj) -> str | None:
+    """Resolve the defining Python module name of a Triton kernel wrapper."""
+    seen: set[int] = set()
+    cur = obj
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        base = getattr(cur, "base_fn", None)
+        if base is not None and getattr(base, "__module__", None):
+            return str(base.__module__)
+        fn = getattr(cur, "fn", None)
+        if fn is None:
+            return getattr(cur, "__module__", None)
+        if getattr(fn, "__module__", None) and _triton_kernel_kind(fn) is None:
+            return str(fn.__module__)
+        cur = fn
+    return None
 
 
 # Stable identifier of the synthetic top-level project scope. Functional sites
@@ -53,8 +109,10 @@ class BindingSession:
         self.references, self.modules = {}, {}
         self.counts = Counter()
         self.fallbacks = Counter()
+        self.candidate_fallbacks = Counter()
         self.reference_calls = Counter()
         self.routes = Counter()
+        self.loaded_modules = []
         self.tracking = True
         self.diagnostic = False
         self.bundle_id = bundle_id
@@ -169,6 +227,7 @@ class BindingSession:
         else:
             loader = importlib.util.spec_from_file_location("opop_candidate_" + str(len(self.restores)), file)
             module = importlib.util.module_from_spec(loader); loader.loader.exec_module(module)
+            self.loaded_modules.append(module)
             # context.resources lets the candidate register cleanup for resources
             # it owns across this session's invocations; it is additive, so old
             # build dictionaries that ignore it stay valid. The additive
@@ -179,7 +238,8 @@ class BindingSession:
             context = {"state": self.state, "models": self.models, "modules": self.modules,
                        "references": observed_references, "targets": self.specs, "parameters": parameters,
                        "rank": self.rank, "world_size": self.world_size, "all_targets": self.all_specs,
-                       "record_route": self.record_route, "resources": self.resources,
+                       "record_route": self.record_route, "record_fallback": self.record_fallback,
+                       "resources": self.resources,
                        "replacement_calls": declaration,
                        # Detached metadata, not copies of models or references.
                        # The outer mapping is read-only; nested values are owned
@@ -271,10 +331,73 @@ class BindingSession:
             raise ValueError("route telemetry requires a declared call and a nonempty path label")
         self.routes[(call_id, route)] += 1
 
+    def record_fallback(self, call_id, reason):
+        """Optional candidate-declared fallback telemetry for fail-loud authoring checks."""
+        if not self.tracking:
+            return
+        if call_id not in self.specs or not isinstance(reason, str) or not reason.strip():
+            raise ValueError("fallback telemetry requires a declared call and a nonempty reason string")
+        self.candidate_fallbacks[(call_id, reason.strip()[:200])] += 1
+
     def path_telemetry(self):
         return {"reference_invocations": dict(self.reference_calls),
                 "candidate_declared_routes": [{"call": c, "route": r, "count": n} for (c, r), n in sorted(self.routes.items())],
-                "interpretation": "Reference counters observe calls through context.references only, not all possible captured aliases. A reference call may be fallback or part of a composite; declared route labels are candidate telemetry, not independent proof. Corroborate implementation with traces."}
+                "candidate_declared_fallbacks": [{"call": c, "reason": r, "count": n} for (c, r), n in sorted(self.candidate_fallbacks.items())],
+                "interpretation": "Reference counters observe calls through context.references only, not all possible captured aliases. A reference call may be fallback or part of a composite; declared route/fallback labels are candidate telemetry, not independent proof. Corroborate implementation with traces."}
+
+    def fast_path_audit(self) -> dict:
+        """Objective non-timing audit of custom-kernel activation and fallback signals.
+
+        Inspects compiled specialization caches of any Triton kernels defined by
+        the candidate module(s) plus framework reference/fallback counters. Zero
+        timing data is collected or exposed, so this audit is safe under
+        no_timing=True authoring checks.
+        """
+        kernels: dict[str, int] = {}
+        mod_names = {getattr(m, "__name__", "") for m in self.loaded_modules if getattr(m, "__name__", "")}
+        for mod in self.loaded_modules:
+            for attr_name, obj in vars(mod).items():
+                if _triton_kernel_kind(obj) is not None:
+                    kernels[attr_name] = max(kernels.get(attr_name, 0), _triton_compiled_count(obj))
+        # Also catch @triton.jit kernels defined inside build() closures when triton is loaded.
+        if mod_names and "triton" in sys.modules:
+            for obj in gc.get_objects():
+                try:
+                    if _triton_kernel_kind(obj) is None:
+                        continue
+                    if _triton_underlying_module(obj) not in mod_names:
+                        continue
+                    kname = (getattr(obj, "__name__", None)
+                             or getattr(getattr(obj, "fn", None), "__name__", None)
+                             or getattr(getattr(obj, "base_fn", None), "__name__", None)
+                             or "anonymous_triton_kernel")
+                    kernels[kname] = max(kernels.get(kname, 0), _triton_compiled_count(obj))
+                except Exception:
+                    continue
+        defined = sorted(kernels)
+        executed = sorted(k for k, cnt in kernels.items() if cnt > 0)
+        unexecuted = sorted(k for k, cnt in kernels.items() if cnt == 0)
+        flags: list[str] = []
+        if unexecuted:
+            flags.append(f"unexecuted_triton_kernels:{','.join(unexecuted)}")
+        if self.candidate_fallbacks:
+            flags.append("candidate_declared_fallbacks_recorded")
+        if self.fallbacks:
+            flags.append("framework_signature_fallbacks_recorded")
+        for cid, cnt in sorted(self.counts.items()):
+            if cnt > 0 and self.reference_calls.get(cid, 0) >= cnt and not executed:
+                flags.append(f"reference_callable_invoked_on_all_calls:{cid}")
+        return {
+            "defined_triton_kernels": defined,
+            "executed_triton_kernels": executed,
+            "unexecuted_triton_kernels": unexecuted,
+            "candidate_declared_routes": [{"call": c, "route": r, "count": n} for (c, r), n in sorted(self.routes.items())],
+            "candidate_declared_fallbacks": [{"call": c, "reason": r, "count": n} for (c, r), n in sorted(self.candidate_fallbacks.items())],
+            "framework_signature_fallbacks": dict(self.fallbacks),
+            "reference_call_counts": dict(self.reference_calls),
+            "replacement_call_counts": dict(self.counts),
+            "flags": flags,
+        }
 
     def _create_dispatch_mode(self):
         from torch.utils._python_dispatch import TorchDispatchMode

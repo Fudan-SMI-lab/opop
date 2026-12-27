@@ -567,6 +567,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         return {"valid": True, "coverage": {
             bundle["id"]: {"counts": dict(binding.counts), "fallbacks": dict(binding.fallbacks),
                            **binding.path_telemetry()} for bundle, binding in bindings},
+                "fast_path_audit": {bundle["id"]: binding.fast_path_audit() for bundle, binding in bindings},
                 "scope": "Diagnostic execution only; no quality or performance acceptance"}
     if action == "collective_calibration":
         from kernel_optimizer.project.calibration import capture as calibrate
@@ -651,22 +652,34 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         return {"valid": True, "discovery": str(destination), "coverage": observed["coverage"],
                 "call_sites": len(observed["calls"]), "groups": len(observed["groups"])}
     if action in {"evaluate", "evaluate_quality_only", "binding_ablation"}:
+        import warnings as _warnings
         from kernel_optimizer.project.reference_store import load_reference
         reference = load_reference(reference_path)
         reset(state)
         checks = []
         failed_records = []
-        for index in range(request["continuous_steps"]):
-            result, _ = invoke(track=True)
-            observed = adapter.observe(state, result)
-            check = compare(observed, reference[index], quality)
-            checks.append({"continuous_step": index, **check})
-            if not check["passed"]:
-                # Copy at observation time so a later invocation cannot turn
-                # this evidence into a later value; review evidence only.
-                failed_records.append(failed_observation_record(
-                    context["rank"], "evaluate", "failed_quality_comparison", index,
-                    check, reference[index], observed))
+        captured_warnings: list[str] = []
+        with _warnings.catch_warnings(record=True) as _caught_w:
+            _warnings.simplefilter("always")
+            for index in range(request["continuous_steps"]):
+                result, _ = invoke(track=True)
+                observed = adapter.observe(state, result)
+                check = compare(observed, reference[index], quality)
+                checks.append({"continuous_step": index, **check})
+                if not check["passed"]:
+                    # Copy at observation time so a later invocation cannot turn
+                    # this evidence into a later value; review evidence only.
+                    failed_records.append(failed_observation_record(
+                        context["rank"], "evaluate", "failed_quality_comparison", index,
+                        check, reference[index], observed))
+        seen_w: set[str] = set()
+        for w in _caught_w:
+            msg = f"{getattr(w.category, '__name__', 'Warning')}: {str(w.message)[:200]}"
+            if msg not in seen_w:
+                seen_w.add(msg)
+                captured_warnings.append(msg)
+                if len(captured_warnings) >= 10:
+                    break
         # Strict consensus-checked held-out multi-input generalization gate (prevents
         # fixture overfitting when candidates fit auxiliary transforms/codecs, and never
         # silently passes when held_out_validation=true has missing/empty/asymmetric data).
@@ -718,6 +731,7 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
         observed = None
         coverage = {bundle["id"]: {"counts": dict(binding.counts), "fallbacks": dict(binding.fallbacks),
                                    "required": bundle["expected_calls"], **binding.path_telemetry()} for bundle, binding in bindings}
+        fast_path_audit = {bundle["id"]: binding.fast_path_audit() for bundle, binding in bindings}
         covered = all(set(bundle["expected_calls"]) <= set(binding.counts) for bundle, binding in bindings)
         unchanged = policies == math_policy_snapshot()
         # Policy violations join the SAME consensus boundary as the existing
@@ -757,6 +771,8 @@ def _evaluate_entry(context: dict, resources, *, candidate_trace=None, scope=Non
                              **({"held_out_checks": held_out_checks} if held_out_checks else {}),
                              **({"held_out_failure": held_out_failure} if held_out_failure is not None else {}),
                              "coverage": coverage,
+                             "fast_path_audit": fast_path_audit,
+                             **({"runtime_warnings": captured_warnings} if captured_warnings else {}),
                              "math_policy_unchanged": unchanged,
                              "math_policy_initial": policies,
                              **({"failure": "execution_policy_violated"}

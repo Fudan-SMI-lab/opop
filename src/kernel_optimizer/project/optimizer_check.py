@@ -52,7 +52,7 @@ def capability(search, parent, allowed_scopes, eligible_groups, trial_root, *, a
                  f"runpy.run_module({__name__!r}, run_name='__main__')")
     mode_docs = {
         "quality": (
-            "Run the saved files through the existing leased full-quality correctness & coverage check only (timing withheld)."
+            "Run the saved files through the existing leased full-quality correctness, coverage, and non-timing fast_path_audit check only (timing withheld)."
             if no_timing else
             "Run the saved files through the existing leased full-quality evaluate endpoint once, with the dynamic selection validated before execution."
         ),
@@ -66,8 +66,10 @@ def capability(search, parent, allowed_scopes, eligible_groups, trial_root, *, a
                                   "Validates scope, group membership, effect closure, bundle inheritance, exact parameter domains and the frozen parent before any worker runs. "
                                   "No publication, no collectors, no parameter search, no acceptance, no retry loop.",
                        "evidence": "Each invocation records the exact selection/code/proposal bytes and hashes and writes one unique immutable result. "
-                                   "Every endpoint delivers each rank's recorded samples (tails included), metric names/values, metric samples, setup timing, "
-                                   "math-policy observations, execution provenance and failures exactly as the worker measured them; missing values stay null. "
+                                   "Every endpoint delivers each rank's recorded checks, coverage, non-timing fast_path_audit (defined vs executed Triton kernels, "
+                                   "candidate-declared fallbacks, reference-call counts, and silent-fallback flags), runtime warnings, samples (tails included, withheld under no_timing), "
+                                   "metric names/values, metric samples, setup timing, math-policy observations, execution provenance and failures exactly as the worker measured them; "
+                                   "missing values stay null. Always inspect ranks[*].fast_path_audit to verify custom kernels/fast paths actually executed without silent fallback. "
                                    "A paired check returns complete ordered rank evidence and the measured comparison with all samples and noise bounds, but is exploratory: "
                                    "accepted=false and published=false even when its measured criterion passes. Final ordinary screening and paired acceptance run "
                                    "independently on the final submitted bytes. Route labels are candidate declarations; kernel times are not recoverable latency. "

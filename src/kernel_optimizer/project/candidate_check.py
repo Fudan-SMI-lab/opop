@@ -42,6 +42,8 @@ def _rank_evidence(rank):
     result = rank.get("result") or {}
     return {"rank": rank["rank"], "status": rank.get("status"),
             "checks": result.get("checks"), "coverage": result.get("coverage"),
+            "fast_path_audit": result.get("fast_path_audit"),
+            **({"runtime_warnings": result.get("runtime_warnings")} if result.get("runtime_warnings") else {}),
             "error": rank.get("error"),
             "valid": result.get("valid"),
             "metrics": result.get("metrics"),

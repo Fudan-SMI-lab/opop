@@ -234,7 +234,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--table2-root", type=Path, required=True)
     parser.add_argument("--parent-run", type=Path, required=True)
-    parser.add_argument("--sim-path", type=Path, default=Path("/home/ubuntu/opop-v8/benchmarks/m3_halo3d_v2/sim.py"))
+    parser.add_argument("--sim-path", type=Path, default=None,
+                        help="Optional path to sim.py; defaults to request['source_root']/sim.py or parent_run/project/sim.py")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
@@ -269,7 +270,24 @@ def main() -> int:
         "output": str(args.output.parent),
     }
 
-    sim_ref = _load_module("sim_ref", args.sim_path)
+    sim_path = args.sim_path
+    if sim_path is None:
+        candidates = []
+        if request.get("source_root"):
+            candidates.append(Path(request["source_root"]) / "sim.py")
+        candidates.extend([
+            args.parent_run / "project" / "sim.py",
+            args.parent_run / "sim.py",
+            Path("/home/ubuntu/opop-v8/benchmarks/m3_halo3d_t2_clean/sim.py"),
+            Path("/home/ubuntu/opop-v8/benchmarks/m3_halo3d_v2/sim.py"),
+        ])
+        for cand_sp in candidates:
+            if cand_sp.is_file():
+                sim_path = cand_sp
+                break
+        if sim_path is None:
+            raise FileNotFoundError(f"sim.py not found in request source_root or {args.parent_run}")
+    sim_ref = _load_module("sim_ref", sim_path)
     u_global = make_ood_smooth_field(device=device)
     z_local = u_global.shape[1] // world
     u_local = u_global[:, rank * z_local : (rank + 1) * z_local].contiguous()

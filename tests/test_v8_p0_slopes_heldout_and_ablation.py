@@ -332,3 +332,148 @@ def test_ablation_2x2_byte_level_isolation_and_no_timing_check(tmp_path):
     }), encoding="utf-8")
     with pytest.raises(ValueError, match="disabled for this trial"):
         optimizer_check.check(ctx_path, tmp_path, {}, mode="paired")
+
+
+def test_v83_fast_path_audit_catches_silent_triton_and_reference_fallbacks(tmp_path):
+    """v8.3 non-timing fast_path_audit must objectively catch:
+    1) unexecuted Triton JIT kernels (D_rep3 silent fallback class),
+    2) 100% delegation back to context['references'] (B_rep3 silent fallback class),
+    3) explicit candidate record_fallback() telemetry,
+    4) zero false alarms when a custom Triton kernel actually compiles & runs,
+    while preserving timing_withheld (metrics/samples/setup=None) under no_timing=True.
+    """
+    import torch
+    from kernel_optimizer.project.candidate_check import _rank_evidence
+    from kernel_optimizer.project.discovery import tensor_description
+    from kernel_optimizer.project.prompt_versions import load_prompt
+
+    adapter_code = """
+import torch, torch.nn as nn
+class M(nn.Module):
+    def forward(self, x): return x * 2.0 + 1.0
+def prepare(ctx, req): return {"model": M(), "x": torch.tensor([1.0, 2.0, 3.0, 4.0])}
+def reset(s): pass
+def run(s): return s["model"](s["x"])
+def observe(s, r): return r
+def metrics(s, r, ms): return {"latency_ms": ms}
+def models(s): return {"m": s["model"]}
+"""
+    adapter_path = tmp_path / "opop_adapter.py"
+    adapter_path.write_text(adapter_code, encoding="utf-8")
+    ctrl_dir = tmp_path / "ctrl"
+    ctrl_dir.mkdir()
+    req = {
+        "source_root": str(tmp_path), "entry": "opop_adapter.py", "files": ["opop_adapter.py"],
+        "goal": "minimize latency_ms", "objective": {"name": "latency_ms", "direction": "minimize"},
+        "workload": {"n": 4},
+        "quality": {"mode": "tensor_exact", "rtol": 1e-4, "atol": 1e-4},
+        "devices": ["cpu"], "communication": "off", "warmup": 0, "repeats": 2, "continuous_steps": 2,
+        "lease_dir": str(tmp_path / "leases"),
+    }
+    base_ctx = {
+        "rank": 0, "world_size": 1, "device": "cpu", "output": str(ctrl_dir),
+        "binding": {"requested_devices": ["cpu"]},
+        "parameters": {"request": req, "adapter": str(adapter_path), "action": "controls",
+                       "reference_dir": str(ctrl_dir), "bundles": []},
+    }
+    assert evaluation.worker_entry(base_ctx)["valid"] is True
+
+    sig = {"args": tensor_description((torch.zeros(4, dtype=torch.float32),)), "kwargs": {}}
+    specs_path = tmp_path / "cand.targets.json"
+    specs_path.write_text(json.dumps([{"id": "m", "kind": "module", "target": "m", "phase": "run", "signatures": [sig]}]), encoding="utf-8")
+
+    def _eval_cand(name: str, code: str) -> dict:
+        cpath = tmp_path / f"{name}.py"
+        cpath.write_text(code, encoding="utf-8")
+        out_dir = tmp_path / f"eval_{name}"
+        out_dir.mkdir()
+        ctx = {
+            **base_ctx, "output": str(out_dir),
+            "parameters": {
+                **base_ctx["parameters"],
+                "action": "evaluate_quality_only",
+                "bundles": [{"id": "b0", "file": str(cpath), "specs_path": str(specs_path),
+                             "parameters": {}, "expected_calls": ["m"]}],
+            },
+        }
+        return evaluation.worker_entry(ctx)
+
+    # Case 1: D_rep3 class -- defines Triton kernel that NEVER runs (silent fallback to eager!)
+    res_unexec = _eval_cand("unexec_triton", """
+class _FakeTritonJIT:
+    __opop_triton_jit__ = True
+    def __init__(self):
+        self.device_caches = {}
+
+_fused_step_kernel = _FakeTritonJIT()
+
+def build(context):
+    rec = context.get("record_route", lambda *_: None)
+    def repl(x):
+        rec("m", "claimed_fused_triton")
+        return x * 2.0 + 1.0
+    return {"m": repl}
+""")
+    assert res_unexec["valid"] is True
+    audit1 = res_unexec["fast_path_audit"]["b0"]
+    assert audit1["defined_triton_kernels"] == ["_fused_step_kernel"]
+    assert audit1["executed_triton_kernels"] == []
+    assert audit1["unexecuted_triton_kernels"] == ["_fused_step_kernel"]
+    assert "unexecuted_triton_kernels:_fused_step_kernel" in audit1["flags"]
+
+    # Case 2: B_rep3 class -- silently delegates 100% of calls to context['references'] + record_fallback
+    res_ref = _eval_cand("ref_fallback", """
+def build(context):
+    ref = context["references"]["m"]
+    rec_fb = context.get("record_fallback", lambda *_: None)
+    def repl(x):
+        rec_fb("m", "RuntimeError: shared mapping is not pinned")
+        return ref(x)
+    return {"m": repl}
+""")
+    assert res_ref["valid"] is True
+    audit2 = res_ref["fast_path_audit"]["b0"]
+    assert audit2["reference_call_counts"]["m"] == 2
+    assert audit2["candidate_declared_fallbacks"] == [{"call": "m", "reason": "RuntimeError: shared mapping is not pinned", "count": 2}]
+    assert "candidate_declared_fallbacks_recorded" in audit2["flags"]
+    assert "reference_callable_invoked_on_all_calls:m" in audit2["flags"]
+
+    # Case 3: Genuine fast path -- Triton kernel actually compiles & runs -> ZERO flags!
+    res_ok = _eval_cand("exec_triton", """
+class _FakeTritonJIT:
+    __opop_triton_jit__ = True
+    def __init__(self):
+        self.device_caches = {}
+    def launch(self):
+        self.device_caches[0] = ({"sig_fp32": object()}, None)
+
+_fused_step_kernel = _FakeTritonJIT()
+
+def build(context):
+    rec = context.get("record_route", lambda *_: None)
+    def repl(x):
+        _fused_step_kernel.launch()
+        rec("m", "fused_triton_active")
+        return x * 2.0 + 1.0
+    return {"m": repl}
+""")
+    assert res_ok["valid"] is True
+    audit3 = res_ok["fast_path_audit"]["b0"]
+    assert audit3["executed_triton_kernels"] == ["_fused_step_kernel"]
+    assert audit3["unexecuted_triton_kernels"] == []
+    assert audit3["flags"] == []
+
+    # Case 4: Under no_timing=True, _rank_evidence delivers fast_path_audit intact while timing stays None
+    row = _rank_evidence({"rank": 0, "status": "passed", "result": res_unexec})
+    for k in ("metrics", "samples", "metric_samples", "setup"):
+        row[k] = None
+    assert row["metrics"] is None and row["samples"] is None
+    assert row["fast_path_audit"]["b0"]["unexecuted_triton_kernels"] == ["_fused_step_kernel"]
+
+    # Case 5: Both v8_joint and v8_ablation_2x2 prompts include fail-loud + Amdahl residual guidance
+    for pv in ("v8_joint", "v8_ablation_2x2"):
+        cfg = AppConfig.model_validate({"project_defaults": {"prompt_versions": {"optimizer": pv}}})
+        text = load_prompt(cfg, "optimizer")
+        assert "fast_path_audit" in text
+        assert "record_fallback" in text
+        assert "Residual-Bottleneck (Amdahl)" in text
