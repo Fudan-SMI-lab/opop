@@ -274,14 +274,23 @@ def evaluate(program_path: str) -> EvaluationResult:
             cmd = ["/home/ubuntu/venvs/v7/bin/python", str(_WORKER),
                    "--program_path", str(program_path), "--out_json", str(out_json)]
         try:
-            proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=240)
+            import signal
+            proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            try:
+                stdout, stderr = proc.communicate(timeout=240)
+                rc = proc.returncode
+            finally:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             if out_json.is_file():
                 d = json.loads(out_json.read_text(encoding="utf-8"))
                 return EvaluationResult(
                     metrics={"combined_score": float(d.get("combined_score", 0.0)), "valid": 1.0 if d.get("correct") else 0.0},
                     artifacts={"feedback": str(d.get("feedback", "")), "detail": json.dumps(d)},
                 )
-            err = (proc.stderr or proc.stdout or f"rc={proc.returncode}")[-1200:]
+            err = (stderr or stdout or f"rc={rc}")[-1200:]
             return EvaluationResult(metrics={"combined_score": 0.0, "valid": 0.0}, artifacts={"feedback": f"CRASH: {err}"})
         except Exception as exc:
             return EvaluationResult(metrics={"combined_score": 0.0, "valid": 0.0}, artifacts={"feedback": f"TIMEOUT/ERR: {type(exc).__name__}: {exc}"})

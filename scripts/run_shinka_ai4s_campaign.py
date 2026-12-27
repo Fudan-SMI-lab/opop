@@ -29,6 +29,10 @@ def _patch_shinka_local_openai() -> None:
     p = Path(sp.origin)
     txt = p.read_text(encoding="utf-8")
     if "SHINKA_LOCAL_REASONING_EFFORT" in txt:
+        old_to = '    if _to:\n        client = client.with_options(timeout=float(_to))'
+        new_to = '    if _to and "timeout" not in kwargs:\n        kwargs = {**kwargs, "timeout": float(_to)}'
+        if old_to in txt:
+            p.write_text(txt.replace(old_to, new_to), encoding="utf-8")
         return
     sync_old = """    new_msg_history = msg_history + [{"role": "user", "content": msg}]
     response = client.chat.completions.create("""
@@ -37,8 +41,8 @@ def _patch_shinka_local_openai() -> None:
     if _re and "extra_body" not in kwargs:
         kwargs = {**kwargs, "extra_body": {"reasoning_effort": _re}}
     _to = _os.environ.get("SHINKA_LOCAL_TIMEOUT", "").strip()
-    if _to:
-        client = client.with_options(timeout=float(_to))
+    if _to and "timeout" not in kwargs:
+        kwargs = {**kwargs, "timeout": float(_to)}
     new_msg_history = msg_history + [{"role": "user", "content": msg}]
     response = client.chat.completions.create("""
     async_old = """    new_msg_history = msg_history + [{"role": "user", "content": msg}]
@@ -48,8 +52,8 @@ def _patch_shinka_local_openai() -> None:
     if _re and "extra_body" not in kwargs:
         kwargs = {**kwargs, "extra_body": {"reasoning_effort": _re}}
     _to = _os.environ.get("SHINKA_LOCAL_TIMEOUT", "").strip()
-    if _to:
-        client = client.with_options(timeout=float(_to))
+    if _to and "timeout" not in kwargs:
+        kwargs = {**kwargs, "timeout": float(_to)}
     new_msg_history = msg_history + [{"role": "user", "content": msg}]
     response = await client.chat.completions.create("""
     changed = False
@@ -590,13 +594,22 @@ def main() -> int:
     env = dict(os.environ)
     env["CUDA_VISIBLE_DEVICES"] = "0,1"
     try:
-        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=240)
+        import signal
+        proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            stdout, stderr = proc.communicate(timeout=240)
+            rc = proc.returncode
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         if not (out_dir / "metrics.json").is_file():
-            err = (proc.stderr or proc.stdout or f"torchrun rc={proc.returncode}")[-1500:]
+            err = (stderr or stdout or f"torchrun rc={rc}")[-1500:]
             (out_dir / "correct.json").write_text(json.dumps({"correct": False, "error": err}, indent=2))
             (out_dir / "metrics.json").write_text(json.dumps({
                 "combined_score": 0.0, "public": {"speedup_x": 0.0}, "private": {},
-                "text_feedback": f"FAILED (rc={proc.returncode}): {err}",
+                "text_feedback": f"FAILED (rc={rc}): {err}",
             }, indent=2))
     except Exception as exc:
         err = f"{type(exc).__name__}: {exc}"
@@ -680,7 +693,16 @@ def main() -> int:
             cmd = ["/home/ubuntu/venvs/v7/bin/python", str(worker),
                    "--program_path", str(args.program_path), "--out_json", str(out_json)]
         try:
-            proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=260)
+            import signal
+            proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            try:
+                stdout, stderr = proc.communicate(timeout=260)
+                rc = proc.returncode
+            finally:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             if out_json.is_file():
                 d = json.loads(out_json.read_text(encoding="utf-8"))
                 ok = bool(d.get("correct", False))
@@ -693,7 +715,7 @@ def main() -> int:
                     "text_feedback": str(d.get("feedback", "")),
                 }, indent=2))
                 return 0
-            err = (proc.stderr or proc.stdout or f"rc={proc.returncode}")[-1500:]
+            err = (stderr or stdout or f"rc={rc}")[-1500:]
         except Exception as exc:
             err = f"{type(exc).__name__}: {exc}"
         (out_dir / "correct.json").write_text(json.dumps({"correct": False, "error": err}, indent=2))

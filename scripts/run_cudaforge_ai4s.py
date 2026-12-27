@@ -77,13 +77,14 @@ class Model(nn.Module):
         batch: torch.Tensor,
         ptr: torch.Tensor,
     ) -> torch.Tensor:
-        pos = positions.detach().clone().requires_grad_(True)
-        out = self.mace({
-            "positions": pos, "node_attrs": node_attrs, "edge_index": edge_index,
-            "shifts": shifts, "unit_shifts": unit_shifts, "cell": cell,
-            "batch": batch, "ptr": ptr,
-        }, compute_force=True)
-        return torch.cat([out["energy"].reshape(-1), out["forces"].reshape(-1)], dim=0)
+        with torch.enable_grad():
+            pos = positions.detach().clone().requires_grad_(True)
+            out = self.mace({
+                "positions": pos, "node_attrs": node_attrs, "edge_index": edge_index,
+                "shifts": shifts, "unit_shifts": unit_shifts, "cell": cell,
+                "batch": batch, "ptr": ptr,
+            }, compute_force=True)
+            return torch.cat([out["energy"].reshape(-1), out["forces"].reshape(-1)], dim=0)
 
 
 def get_inputs():
@@ -110,7 +111,8 @@ class Model(nn.Module):
         self.runner = _BASE.PyseqmScfRunner(device="cpu")
 
     def forward(self, species: torch.Tensor, coords: torch.Tensor) -> torch.Tensor:
-        return self.runner(species, coords)
+        with torch.enable_grad():
+            return self.runner(species, coords)
 
 
 def get_inputs():
@@ -193,7 +195,12 @@ def patch_cudaforge_repo(cf_root: Path) -> None:
     ncu_txt = ncu_p.read_text(encoding="utf-8")
     old_bin = 'conda_bin: str = "/root/miniconda3/envs/CudaForge/bin"'
     if old_bin in ncu_txt:
-        ncu_p.write_text(ncu_txt.replace(old_bin, 'conda_bin: str = str(Path(sys.executable).parent)'), encoding="utf-8")
+        ncu_txt = ncu_txt.replace(old_bin, 'conda_bin: str = str(Path(sys.executable).parent)')
+    old_nan = 'if first_row_str.apply(lambda x: any(tok in x for tok in unit_tokens)).any():'
+    new_nan = 'if first_row_str.apply(lambda x: any(tok in str(x) for tok in unit_tokens)).any():'
+    if old_nan in ncu_txt:
+        ncu_txt = ncu_txt.replace(old_nan, new_nan)
+    ncu_p.write_text(ncu_txt, encoding="utf-8")
 
     spec_p = cf_root / "prompts" / "hardware" / "gpu_specs.py"
     spec_txt = spec_p.read_text(encoding="utf-8")
