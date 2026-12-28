@@ -1036,8 +1036,8 @@ llm:
     - name: "{model_name}"
       weight: 1.0
   temperature: 0.5
-  max_tokens: 65536
-{re_line}  timeout: 480
+  max_tokens: 131072
+{re_line}  timeout: 600
   retries: 2
 prompt:
   system_message: {json.dumps(spec["sys_msg"])}

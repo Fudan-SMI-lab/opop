@@ -140,56 +140,90 @@ def patch_cudaforge_repo(cf_root: Path) -> None:
     qs_txt = qs_p.read_text(encoding="utf-8")
     patch = '''        case "openai_compat":
             import os as _os
+            import httpx as _httpx
             from openai import OpenAI
+            # CUDAFORGE_SSE_STREAM_V1
             client = OpenAI(
                 api_key=_os.environ.get("KC_GLM53_API_KEY") or OPENAI_KEY,
                 base_url=_os.environ.get("OPENAI_BASE_URL"),
-                timeout=360,
+                timeout=_httpx.Timeout(timeout=None, connect=30.0, read=180.0, write=30.0, pool=30.0),
                 max_retries=3,
             )
             model = model_name
 
         case "openai":'''
-    if 'api_key=os.environ.get("KC_GLM53_API_KEY")' in qs_txt:
-        qs_txt = qs_txt.replace(
-            '        case "openai_compat":\n            from openai import OpenAI\n            client = OpenAI(\n                api_key=os.environ.get("KC_GLM53_API_KEY") or OPENAI_KEY,\n                base_url=os.environ.get("OPENAI_BASE_URL"),\n                timeout=360,\n                max_retries=3,\n            )\n            model = model_name\n\n        case "openai":',
-            patch,
-            1,
+    if "CUDAFORGE_SSE_STREAM_V1" not in qs_txt:
+        old_oc_pat = re.compile(
+            r'        case "openai_compat":.*?        case "openai":',
+            re.DOTALL,
         )
+        if old_oc_pat.search(qs_txt):
+            qs_txt = old_oc_pat.sub(patch, qs_txt, count=1)
+        else:
+            anchor = '        case "openai":'
+            if anchor not in qs_txt:
+                raise RuntimeError("Could not find openai case anchor in CudaForge query_server.py")
+            qs_txt = qs_txt.replace(anchor, patch, 1)
         qs_p.write_text(qs_txt, encoding="utf-8")
-    elif 'case "openai_compat":' not in qs_txt:
-        anchor = '        case "openai":'
-        if anchor not in qs_txt:
-            raise RuntimeError("Could not find openai case anchor in CudaForge query_server.py")
-        qs_p.write_text(qs_txt.replace(anchor, patch, 1), encoding="utf-8")
 
     qs_txt = qs_p.read_text(encoding="utf-8")
-    old_call = """        else:
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-                n=num_completions,
-                max_tokens=max_tokens,
-                top_p=top_p,
-            )"""
-    new_call = """        else:
+    sse_call = """        else:
+            # CUDAFORGE_SSE_CALL_V1
             import os as _os
+            from types import SimpleNamespace as _NS
             _extra = {}
             _re = _os.environ.get("CUDAFORGE_REASONING_EFFORT", "").strip()
             if _re:
                 _extra["extra_body"] = {"reasoning_effort": _re}
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-                n=num_completions,
-                max_tokens=max_tokens,
-                top_p=top_p,
-                **_extra,
-            )"""
-    if old_call in qs_txt and "CUDAFORGE_REASONING_EFFORT" not in qs_txt:
-        qs_p.write_text(qs_txt.replace(old_call, new_call, 1), encoding="utf-8")
+            if server_type == "openai_compat" and num_completions == 1:
+                _stream = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=temperature,
+                    n=1,
+                    max_tokens=max_tokens,
+                    top_p=top_p,
+                    stream=True,
+                    stream_options={"include_usage": True},
+                    **_extra,
+                )
+                _parts = []
+                _fr = None
+                _usage = None
+                for _chunk in _stream:
+                    if getattr(_chunk, "usage", None) is not None:
+                        _usage = _chunk.usage
+                    _chs = getattr(_chunk, "choices", None) or []
+                    if _chs:
+                        if getattr(_chs[0], "finish_reason", None):
+                            _fr = _chs[0].finish_reason
+                        _d = getattr(_chs[0], "delta", None)
+                        if _d is not None and getattr(_d, "content", None):
+                            _parts.append(_d.content)
+                response = _NS(
+                    choices=[_NS(finish_reason=_fr or "stop", message=_NS(content="".join(_parts)))],
+                    usage=_usage,
+                )
+            else:
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=temperature,
+                    n=num_completions,
+                    max_tokens=max_tokens,
+                    top_p=top_p,
+                    **_extra,
+                )"""
+    if "CUDAFORGE_SSE_CALL_V1" not in qs_txt:
+        old_call_pat = re.compile(
+            r'        else:\n(?:            import os as _os\n.*?            \)\n|            response = client\.chat\.completions\.create\(\n.*?            \)\n)',
+            re.DOTALL,
+        )
+        m_call = old_call_pat.search(qs_txt)
+        if not m_call:
+            raise RuntimeError("Could not find openai create() call block in CudaForge query_server.py")
+        qs_txt = qs_txt[:m_call.start()] + sse_call + "\n" + qs_txt[m_call.end():]
+        qs_p.write_text(qs_txt, encoding="utf-8")
 
     ncu_p = cf_root / "run_ncu.py"
     ncu_txt = ncu_p.read_text(encoding="utf-8")
@@ -385,7 +419,7 @@ def main() -> int:
             "--warmup", "2",
             "--repeat", "5",
             "--tol", str(TASK_SPECS[task]["tol"]),
-            "--max_tokens", "65536",
+            "--max_tokens", "131072",
             "--temperature", "0.2",
         ]
         t0 = time.time()
