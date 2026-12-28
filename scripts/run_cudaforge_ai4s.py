@@ -140,19 +140,18 @@ def patch_cudaforge_repo(cf_root: Path) -> None:
     qs_txt = qs_p.read_text(encoding="utf-8")
     patch = '''        case "openai_compat":
             import os as _os
-            import httpx as _httpx
             from openai import OpenAI
-            # CUDAFORGE_SSE_STREAM_V1
+            # CUDAFORGE_SSE_STREAM_V2
             client = OpenAI(
                 api_key=_os.environ.get("KC_GLM53_API_KEY") or OPENAI_KEY,
                 base_url=_os.environ.get("OPENAI_BASE_URL"),
-                timeout=_httpx.Timeout(timeout=None, connect=30.0, read=180.0, write=30.0, pool=30.0),
+                timeout=180.0,
                 max_retries=3,
             )
             model = model_name
 
         case "openai":'''
-    if "CUDAFORGE_SSE_STREAM_V1" not in qs_txt:
+    if "CUDAFORGE_SSE_STREAM_V2" not in qs_txt:
         old_oc_pat = re.compile(
             r'        case "openai_compat":.*?        case "openai":',
             re.DOTALL,
