@@ -1,0 +1,509 @@
+{
+  "schema_version": "icml2027-standalone-opencode-e1-12task.v1",
+  "framework": "standalone_bare_opencode",
+  "model": "shengsuanyun/glm53 (bigmodel/glm-5.3, reasoning_effort=max)",
+  "environment": "E1 (2x NVIDIA RTX 4090 PCIe, no P2P, driver 580, box2+box3)",
+  "notes": "All 12 tasks executed under identical held-out anti-memoization evaluators (AI4S budget=2100s, PKB budget=1800s). box3 pkb59_physicsnemo_rfft was cleanly rerun after clearing detached spin-wait processes leaked by pkb16.",
+  "table5_ai4s_summary": {
+    "n_tasks": 6,
+    "n_valid": 4,
+    "valid_rate": 0.6667,
+    "geomean_fail_to_1x": 1.8806,
+    "geomean_floor_1x": 1.881,
+    "geomean_valid_only": 2.579,
+    "total_tool_calls": 803,
+    "total_reasoning_tokens": 767976,
+    "per_task_speedup_x": {
+      "s1_1_fno3d": null,
+      "s1_2_m3v2": 11.6928,
+      "s2_1_mace": 0.9986,
+      "s3_1_pyseqm": null,
+      "s4_1_openfold": 1.5782,
+      "s5_1_sfno": 2.4005
+    }
+  },
+  "table3_pkb_summary_raw_pre_unified_audit": {
+    "n_tasks": 6,
+    "n_valid": 3,
+    "valid_rate": 0.5,
+    "geomean_fail_to_1x": 1.762,
+    "geomean_floor_1x": 2.0119,
+    "geomean_valid_only": 3.1047,
+    "total_tool_calls": 541,
+    "total_reasoning_tokens": 717232,
+    "per_task_speedup_x": {
+      "pkb13_gemm_allreduce": 4.2587,
+      "pkb16_gemm_reducescatter": null,
+      "pkb36_ulysses_seq2head": 0.4513,
+      "pkb49_moe_ep_balanced": 15.5713,
+      "pkb54_ring_attention": null,
+      "pkb59_physicsnemo_rfft": null
+    }
+  },
+  "tasks": {
+    "s1_1_fno3d": {
+      "task": "s1_1_fno3d",
+      "kind": "ai4s",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s1_1_fno3d/submitted_solution.py",
+      "file_modified": true,
+      "correct": false,
+      "best_speedup_x": 0.0,
+      "eval_result": {
+        "correct": false,
+        "combined_score": 0.0,
+        "feedback": "FAILED: RuntimeError: shape '[64, 128]' is invalid for input of size 36864\nTraceback (most recent call last):\n  File \"/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s1_1_fno3d/harness/evaluate.py\", line 64, in main\n    runner = mod.build_optimized_runner(cand_model, device)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s1_1_fno3d/submitted_solution.py\", line 64, in build_optimized_runner\n    wflat = w.permute(1, 0, 2).reshape(64, 128)  # k=(i,fx) re/im interleaved\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: shape '[64, 128]' is invalid for input of size 36864\n",
+        "public": {
+          "speedup_x": 0.0
+        },
+        "private": {}
+      },
+      "tokens": {
+        "input": 192590,
+        "output": 44011,
+        "reasoning": 119597,
+        "cache_read": 13844032,
+        "cache_write": 0
+      },
+      "tool_calls": 114,
+      "step_finishes": 110,
+      "last_text": "Torch ops can't beat the permute-copy overhead \u2014 writing dedicated Triton kernels for the 4 transform stages + fused channel GEMM:",
+      "host_box": "box2"
+    },
+    "s1_2_m3v2": {
+      "task": "s1_2_m3v2",
+      "kind": "ai4s",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s1_2_m3v2/submitted_solution.py",
+      "file_modified": true,
+      "correct": true,
+      "best_speedup_x": 11.6928,
+      "eval_result": {
+        "correct": true,
+        "combined_score": 11.692835,
+        "feedback": "PASS: candidate_ms=13.855ms vs baseline=162.008ms (11.693x), worst_nrmse=0.001010 (limit 0.01, includes unseen OOD field). Optimize further!",
+        "public": {
+          "speedup_x": 11.6928,
+          "candidate_ms": 13.8553,
+          "baseline_ms": 162.0083,
+          "worst_nrmse": 0.00101
+        },
+        "private": {
+          "nrmse_list": [
+            0.0009443486153649364,
+            0.0009804548624569745,
+            0.0010102181524711436,
+            0.0009930222228097352,
+            0.000989672809498617
+          ]
+        }
+      },
+      "tokens": {
+        "input": 262711,
+        "output": 55006,
+        "reasoning": 139902,
+        "cache_read": 16769792,
+        "cache_write": 0
+      },
+      "tool_calls": 105,
+      "step_finishes": 102,
+      "last_text": "Now let me optimize the two slow parts: the prep kernel (6.5 ms \u2014 replace with cheap torch matmuls) and the step kernel (0.89 ms/step). First, a standalone step-kernel tuning sweep:",
+      "host_box": "box3"
+    },
+    "s2_1_mace": {
+      "task": "s2_1_mace",
+      "kind": "ai4s",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s2_1_mace/submitted_solution.py",
+      "file_modified": false,
+      "correct": true,
+      "best_speedup_x": 0.9986,
+      "eval_result": {
+        "correct": true,
+        "combined_score": 0.998597,
+        "feedback": "PASS: candidate_ms=22.238ms vs baseline=22.207ms (0.999x), worst_rel_l2=0.000000 (limit 0.005). Optimize further to reduce candidate_ms!",
+        "public": {
+          "speedup_x": 0.9986,
+          "candidate_ms": 22.2381,
+          "baseline_ms": 22.2069,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "all_rel_l2": [
+            2.8032071492995134e-07,
+            3.147628427513032e-07,
+            2.9556586182768863e-07,
+            3.084304837048628e-07,
+            0.0,
+            3.155951043805146e-07
+          ]
+        }
+      },
+      "tokens": {
+        "input": 203296,
+        "output": 39960,
+        "reasoning": 77017,
+        "cache_read": 11844288,
+        "cache_write": 0
+      },
+      "tool_calls": 113,
+      "step_finishes": 107,
+      "last_text": "All exact now. Let me measure the speed:",
+      "host_box": "box2"
+    },
+    "s3_1_pyseqm": {
+      "task": "s3_1_pyseqm",
+      "kind": "ai4s",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s3_1_pyseqm/submitted_solution.py",
+      "file_modified": true,
+      "correct": false,
+      "best_speedup_x": 0.0,
+      "eval_result": {
+        "correct": false,
+        "combined_score": 0.0,
+        "feedback": "FAILED: AcceleratorError: CUDA error: operation failed due to a previous error during capture\nSearch for `cudaErrorStreamCaptureInvalidated' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nCUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.\nFor debugging consider passing CUDA_LAUNCH_BLOCKING=1\nCompile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.\n\nkc-runs/e1_schemeB/bare_opencode/s3_1_pyseqm/submitted_solution.py\", line 620, in _capture\n    with torch.cuda.graph(g):\n         ^^^^^^^^^^^^^^^^^^^\n  File \"/home/ubuntu/venvs/v7/lib/python3.12/site-packages/torch/cuda/graphs.py\", line 265, in __exit__\n    self.cuda_graph.capture_end()\n  File \"/home/ubuntu/venvs/v7/lib/python3.12/site-packages/torch/cuda/graphs.py\", line 126, in capture_end\n    super().capture_end()\ntorch.AcceleratorError: CUDA error: operation failed due to a previous error during capture\nSearch for `cudaErrorStreamCaptureInvalidated' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nCUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.\nFor debugging consider passing CUDA_LAUNCH_BLOCKING=1\nCompile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.\n\n",
+        "public": {},
+        "private": {
+          "correct": false,
+          "combined_score": 0.0,
+          "feedback": "FAILED: AcceleratorError: CUDA error: operation failed due to a previous error during capture\nSearch for `cudaErrorStreamCaptureInvalidated' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nCUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.\nFor debugging consider passing CUDA_LAUNCH_BLOCKING=1\nCompile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.\n\nkc-runs/e1_schemeB/bare_opencode/s3_1_pyseqm/submitted_solution.py\", line 620, in _capture\n    with torch.cuda.graph(g):\n         ^^^^^^^^^^^^^^^^^^^\n  File \"/home/ubuntu/venvs/v7/lib/python3.12/site-packages/torch/cuda/graphs.py\", line 265, in __exit__\n    self.cuda_graph.capture_end()\n  File \"/home/ubuntu/venvs/v7/lib/python3.12/site-packages/torch/cuda/graphs.py\", line 126, in capture_end\n    super().capture_end()\ntorch.AcceleratorError: CUDA error: operation failed due to a previous error during capture\nSearch for `cudaErrorStreamCaptureInvalidated' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.\nCUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.\nFor debugging consider passing CUDA_LAUNCH_BLOCKING=1\nCompile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.\n\n"
+        }
+      },
+      "tokens": {
+        "input": 310885,
+        "output": 72167,
+        "reasoning": 97573,
+        "cache_read": 31116224,
+        "cache_write": 0
+      },
+      "tool_calls": 174,
+      "step_finishes": 164,
+      "last_text": "Now match baseline's fp32 solver rounding exactly:",
+      "host_box": "box2"
+    },
+    "s4_1_openfold": {
+      "task": "s4_1_openfold",
+      "kind": "ai4s",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s4_1_openfold/submitted_solution.py",
+      "file_modified": true,
+      "correct": true,
+      "best_speedup_x": 1.5782,
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.578193,
+        "feedback": "PASS: 47.550ms vs 75.042ms (1.578x), worst_rel_l2=0.000785.",
+        "public": {
+          "candidate_ms": 47.5496,
+          "baseline_ms": 75.0425,
+          "worst_rel_l2": 0.000785
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 1.578193,
+          "candidate_ms": 47.5496,
+          "baseline_ms": 75.0425,
+          "worst_rel_l2": 0.000785,
+          "feedback": "PASS: 47.550ms vs 75.042ms (1.578x), worst_rel_l2=0.000785."
+        }
+      },
+      "tokens": {
+        "input": 296676,
+        "output": 77097,
+        "reasoning": 155129,
+        "cache_read": 32915968,
+        "cache_write": 0
+      },
+      "tool_calls": 165,
+      "step_finishes": 157,
+      "last_text": "NCCL all-gather is 47% of runtime (11ms/call!). Let me measure raw gather cost and test overlap strategies:",
+      "host_box": "box3"
+    },
+    "s5_1_sfno": {
+      "task": "s5_1_sfno",
+      "kind": "ai4s",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/s5_1_sfno/submitted_solution.py",
+      "file_modified": true,
+      "correct": true,
+      "best_speedup_x": 2.4005,
+      "eval_result": {
+        "correct": true,
+        "combined_score": 2.400504,
+        "feedback": "PASS: 12.582ms vs 30.202ms (2.401x), worst_rel_l2=0.000105.",
+        "public": {
+          "candidate_ms": 12.5815,
+          "baseline_ms": 30.202,
+          "worst_rel_l2": 0.000105
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 2.400504,
+          "candidate_ms": 12.5815,
+          "baseline_ms": 30.202,
+          "worst_rel_l2": 0.000105,
+          "feedback": "PASS: 12.582ms vs 30.202ms (2.401x), worst_rel_l2=0.000105."
+        }
+      },
+      "tokens": {
+        "input": 363168,
+        "output": 43411,
+        "reasoning": 178758,
+        "cache_read": 22590464,
+        "cache_write": 0
+      },
+      "tool_calls": 132,
+      "step_finishes": 127,
+      "last_text": "**Found the real bug**: my grid decomposition gives `pid_lat \u2208 [0, LAT)` but each half only has `LAT//2` rows \u2014 out-of-bounds by 128 rows. Fixing:",
+      "host_box": "box3"
+    },
+    "pkb13_gemm_allreduce": {
+      "task": "pkb13_gemm_allreduce",
+      "kind": "pkb",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 1800,
+      "elapsed_s": 1803.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb13_gemm_allreduce/submitted_solution.py",
+      "file_modified": true,
+      "correct": true,
+      "best_speedup_x": 4.2587,
+      "eval_result": {
+        "correct": true,
+        "combined_score": 4.258715,
+        "feedback": "PASS: 2.283ms vs 9.723ms (4.259x), worst_rel_l2=0.002468. Optimize further!",
+        "public": {
+          "candidate_ms": 2.283,
+          "baseline_ms": 9.7226,
+          "worst_rel_l2": 0.002468
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 4.258715,
+          "candidate_ms": 2.283,
+          "baseline_ms": 9.7226,
+          "worst_rel_l2": 0.002468,
+          "feedback": "PASS: 2.283ms vs 9.723ms (4.259x), worst_rel_l2=0.002468. Optimize further!"
+        }
+      },
+      "tokens": {
+        "input": 231508,
+        "output": 47625,
+        "reasoning": 129491,
+        "cache_read": 6123008,
+        "cache_write": 0
+      },
+      "tool_calls": 60,
+      "step_finishes": 55,
+      "last_text": "Now the main `fn` body \u2014 the current draft has duplicated producer loop fragments to clean up:",
+      "host_box": "box3"
+    },
+    "pkb16_gemm_reducescatter": {
+      "task": "pkb16_gemm_reducescatter",
+      "kind": "pkb",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 1800,
+      "elapsed_s": 1803.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb16_gemm_reducescatter/submitted_solution.py",
+      "file_modified": true,
+      "correct": false,
+      "best_speedup_x": 0.0,
+      "eval_result": {
+        "correct": false,
+        "combined_score": 0.0,
+        "feedback": "FAILED: TimeoutExpired: Command '['/home/ubuntu/venvs/v7/bin/torchrun', '--nproc_per_node=2', '--master_port=29669', '/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb16_gemm_reducescatter/harness/eval_worker.py', '--program_path', '/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb16_gemm_reducescatter/submitted_solution.py', '--out_json', '/tmp/tmpjh9r8bic/res.json']' timed out after 200 seconds",
+        "public": {},
+        "private": {}
+      },
+      "tokens": {
+        "input": 224952,
+        "output": 49330,
+        "reasoning": 122375,
+        "cache_read": 11035392,
+        "cache_write": 0
+      },
+      "tool_calls": 121,
+      "step_finishes": 113,
+      "last_text": "Spin kernels work everywhere including in-graph capture (wake \u2248 20-70\u03bcs end-to-end). Rewriting `comm_body` to use Triton spin/flag kernels instead of in-graph memops:",
+      "host_box": "box3"
+    },
+    "pkb36_ulysses_seq2head": {
+      "task": "pkb36_ulysses_seq2head",
+      "kind": "pkb",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 1800,
+      "elapsed_s": 1803.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb36_ulysses_seq2head/submitted_solution.py",
+      "file_modified": true,
+      "correct": true,
+      "best_speedup_x": 0.4513,
+      "eval_result": {
+        "correct": true,
+        "combined_score": 0.451329,
+        "feedback": "PASS: 1.011ms vs 0.456ms (0.451x), worst_rel_l2=0.000000. Optimize further!",
+        "public": {
+          "candidate_ms": 1.0111,
+          "baseline_ms": 0.4563,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 0.451329,
+          "candidate_ms": 1.0111,
+          "baseline_ms": 0.4563,
+          "worst_rel_l2": 0.0,
+          "feedback": "PASS: 1.011ms vs 0.456ms (0.451x), worst_rel_l2=0.000000. Optimize further!"
+        }
+      },
+      "tokens": {
+        "input": 204241,
+        "output": 49209,
+        "reasoning": 114630,
+        "cache_read": 11992064,
+        "cache_write": 0
+      },
+      "tool_calls": 118,
+      "step_finishes": 109,
+      "last_text": "Correct but 0.83ms. Let me profile the exact phases of this version:",
+      "host_box": "box2"
+    },
+    "pkb49_moe_ep_balanced": {
+      "task": "pkb49_moe_ep_balanced",
+      "kind": "pkb",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 1800,
+      "elapsed_s": 1803.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb49_moe_ep_balanced/submitted_solution.py",
+      "file_modified": true,
+      "correct": true,
+      "best_speedup_x": 15.5713,
+      "eval_result": {
+        "correct": true,
+        "combined_score": 15.571255,
+        "feedback": "PASS: 0.677ms vs 10.540ms (15.571x), worst_rel_l2=0.003936. Optimize further!",
+        "public": {
+          "candidate_ms": 0.6769,
+          "baseline_ms": 10.5402,
+          "worst_rel_l2": 0.003936
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 15.571255,
+          "candidate_ms": 0.6769,
+          "baseline_ms": 10.5402,
+          "worst_rel_l2": 0.003936,
+          "feedback": "PASS: 0.677ms vs 10.540ms (15.571x), worst_rel_l2=0.003936. Optimize further!"
+        }
+      },
+      "tokens": {
+        "input": 292607,
+        "output": 43915,
+        "reasoning": 144531,
+        "cache_read": 11803648,
+        "cache_write": 0
+      },
+      "tool_calls": 96,
+      "step_finishes": 89,
+      "last_text": "Host dispatch dominates. Let me replace torch `copy_` calls with direct `cudaMemcpyAsync` via ctypes (cuts pin-check overhead ~0.1ms):",
+      "host_box": "box2"
+    },
+    "pkb54_ring_attention": {
+      "task": "pkb54_ring_attention",
+      "kind": "pkb",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 1800,
+      "elapsed_s": 1803.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb54_ring_attention/submitted_solution.py",
+      "file_modified": true,
+      "correct": false,
+      "best_speedup_x": 0.0,
+      "eval_result": {
+        "correct": false,
+        "combined_score": 0.0,
+        "feedback": "FAILED: TimeoutExpired: Command '['/home/ubuntu/venvs/v7/bin/torchrun', '--nproc_per_node=2', '--master_port=29661', '/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb54_ring_attention/harness/eval_worker.py', '--program_path', '/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb54_ring_attention/submitted_solution.py', '--out_json', '/tmp/tmpsir27dro/res.json']' timed out after 200 seconds",
+        "public": {},
+        "private": {}
+      },
+      "tokens": {
+        "input": 229844,
+        "output": 36830,
+        "reasoning": 98835,
+        "cache_read": 3836672,
+        "cache_write": 0
+      },
+      "tool_calls": 56,
+      "step_finishes": 48,
+      "last_text": "The protocol works (0.29ms relay, checksums OK, flash-merge rel_l2 = 0.0017/0.003 within 0.01). Note my test had a chunk-mapping bug masked by constant test data \u2014 the real solution will use the correct slot\u2194chunk mapping. Now let me write the actual solution.",
+      "host_box": "box2"
+    },
+    "pkb59_physicsnemo_rfft": {
+      "task": "pkb59_physicsnemo_rfft",
+      "kind": "pkb",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 1800,
+      "elapsed_s": 1803.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb59_physicsnemo_rfft/submitted_solution.py",
+      "file_modified": true,
+      "correct": false,
+      "best_speedup_x": 0.0,
+      "eval_result": {
+        "correct": false,
+        "combined_score": 0.0,
+        "feedback": "FAILED: AssertionError: worst_rel_l2=1.000599 > 0.01\nTraceback (most recent call last):\n  File \"/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb59_physicsnemo_rfft/harness/eval_worker.py\", line 99, in main\n    raise AssertionError(f\"worst_rel_l2={worst:.6f} > 0.01\")\nAssertionError: worst_rel_l2=1.000599 > 0.01\n",
+        "public": {},
+        "private": {
+          "correct": false,
+          "combined_score": 0.0,
+          "feedback": "FAILED: AssertionError: worst_rel_l2=1.000599 > 0.01\nTraceback (most recent call last):\n  File \"/home/ubuntu/kc-runs/e1_schemeB/bare_opencode/pkb59_physicsnemo_rfft/harness/eval_worker.py\", line 99, in main\n    raise AssertionError(f\"worst_rel_l2={worst:.6f} > 0.01\")\nAssertionError: worst_rel_l2=1.000599 > 0.01\n"
+        }
+      },
+      "tokens": {
+        "input": 162987,
+        "output": 29363,
+        "reasoning": 107370,
+        "cache_read": 8391488,
+        "cache_write": 0
+      },
+      "tool_calls": 90,
+      "step_finishes": 80,
+      "last_text": "The send cast on `out_stream` races the harness's input clone (raw on `x`) in back-to-back warm calls. Adding a proper cross-stream dependency at fn entry:",
+      "host_box": "box3"
+    }
+  }
+}
