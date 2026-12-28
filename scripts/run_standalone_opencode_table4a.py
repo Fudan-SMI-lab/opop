@@ -453,6 +453,7 @@ def run_one_task(
     cmd = [
         "opencode", "run",
         "--model", model,
+        "--agent", "build",
         "--dir", str(work_dir),
         "--format", "json",
         "--pure",
@@ -465,7 +466,10 @@ def run_one_task(
     rc = -1
     print(f"[Standalone-OpenCode] START {task} (model={model}, budget={budget_s}s, dir={work_dir})", flush=True)
     with open(events_p, "w", encoding="utf-8") as fout, open(stderr_p, "w", encoding="utf-8") as ferr:
-        proc = subprocess.Popen(cmd, cwd=str(work_dir), env=env, stdout=fout, stderr=ferr, start_new_session=True)
+        proc = subprocess.Popen(
+            cmd, cwd=str(work_dir), env=env,
+            stdin=subprocess.DEVNULL, stdout=fout, stderr=ferr, start_new_session=True,
+        )
         try:
             rc = proc.wait(timeout=budget_s)
         except subprocess.TimeoutExpired:
