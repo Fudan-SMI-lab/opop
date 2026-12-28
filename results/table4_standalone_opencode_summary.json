@@ -1,0 +1,66 @@
+{
+  "schema_version": "icml2027-standalone-opencode-table4a.v1",
+  "model": "shengsuanyun/glm53",
+  "tasks": {
+    "m2_qwen3_prefill": {
+      "task": "m2_qwen3_prefill",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/standalone_opencode_table4a/m2_qwen3_prefill/submitted_infer_tp2.py",
+      "file_modified": true,
+      "tokens": {
+        "input": 264232,
+        "output": 39338,
+        "reasoning": 136086,
+        "cache_read": 11141888,
+        "cache_write": 0
+      },
+      "tool_calls": 95,
+      "step_finishes": 92,
+      "last_text": "Major discovery: **GEMMs are bitwise M-invariant** (row-chunking safe \u2192 my DP batch-split is bitwise-safe), but **N-invariance fails for q/gate/up** (must keep ref's half-N GEMM shapes), and the AR rounding differs from full-K accumulation by design. So the winning architecture is: **DP batch-split + replicate TP's exact numerics** (both half-GEMMs computed locally, AR emulated as bf16 add). Let m"
+    },
+    "m2_qwen3_decode": {
+      "task": "m2_qwen3_decode",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2100,
+      "elapsed_s": 2103.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/standalone_opencode_table4a/m2_qwen3_decode/submitted_infer_tp2.py",
+      "file_modified": true,
+      "tokens": {
+        "input": 289739,
+        "output": 64206,
+        "reasoning": 146461,
+        "cache_read": 9893632,
+        "cache_write": 0
+      },
+      "tool_calls": 72,
+      "step_finishes": 68,
+      "last_text": "The diag had a grid bug (`[(1,)]` for silu with N=4864). The engine itself may be fine \u2014 the remaining failures might be near-tie flips plus a stale finalize. Let me check determinism of the failures across repeated runs:"
+    },
+    "m1_ddp_gpt2": {
+      "task": "m1_ddp_gpt2",
+      "model": "shengsuanyun/glm53",
+      "budget_s": 2700,
+      "elapsed_s": 2703.0,
+      "timed_out": true,
+      "returncode": 124,
+      "submitted_file": "/home/ubuntu/kc-runs/standalone_opencode_table4a/m1_ddp_gpt2/submitted_train.py",
+      "file_modified": true,
+      "tokens": {
+        "input": 164595,
+        "output": 23041,
+        "reasoning": 96733,
+        "cache_read": 4668672,
+        "cache_write": 0
+      },
+      "tool_calls": 68,
+      "step_finishes": 62,
+      "last_text": "Missing `epoch_off` arg in `_k_set_done` call:"
+    }
+  }
+}

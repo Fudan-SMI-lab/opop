@@ -1,0 +1,148 @@
+{
+  "schema_version": "icml2027-m2-table4a-unified-audit.v1",
+  "protocol": "Fresh isolated 2-GPU torchrun process per method on same box1 session; checks primary seed=2026 AND unseen hidden prompt seed",
+  "tasks": {
+    "m2_qwen3_prefill": {
+      "source_tp2": {
+        "status": "ok",
+        "warm_median_ms": 960.6706,
+        "warm_samples_ms": [
+          1064.6812,
+          960.6706,
+          1008.1959,
+          937.61,
+          956.6146
+        ],
+        "peak_hbm_gib": 4.8598,
+        "unseen_warm_median_ms": 960.5594
+      },
+      "expert_dp2_compile": {
+        "status": "ok",
+        "warm_median_ms": 105.1514,
+        "warm_samples_ms": [
+          105.4657,
+          105.1264,
+          105.1514,
+          105.1393,
+          105.1514
+        ],
+        "peak_hbm_gib": 8.27,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.004845,
+        "speedup_vs_source_x": 9.136,
+        "unseen_warm_median_ms": 107.6703,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.010336,
+        "unseen_speedup_vs_source_x": 8.921,
+        "valid_0p01": false
+      },
+      "standalone_opencode_max": {
+        "status": "ok",
+        "warm_median_ms": 104.0546,
+        "warm_samples_ms": [
+          104.0546,
+          104.1121,
+          104.0316,
+          103.8634,
+          104.1285
+        ],
+        "peak_hbm_gib": 8.27,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.006793,
+        "speedup_vs_source_x": 9.232,
+        "unseen_warm_median_ms": 106.894,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.008846,
+        "unseen_speedup_vs_source_x": 8.986,
+        "valid_0p01": true
+      },
+      "kernelcompass_v8": {
+        "status": "ok",
+        "warm_median_ms": 107.3677,
+        "warm_samples_ms": [
+          107.1994,
+          107.3677,
+          107.393,
+          107.4154,
+          107.321
+        ],
+        "peak_hbm_gib": 12.407,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.006849,
+        "speedup_vs_source_x": 8.947,
+        "valid_0p01": true
+      }
+    },
+    "m2_qwen3_decode": {
+      "source_tp2": {
+        "status": "ok",
+        "warm_median_ms": 1284.2011,
+        "warm_samples_ms": [
+          1272.7648,
+          1308.5697,
+          1304.3657,
+          1284.2011,
+          1277.8025
+        ],
+        "peak_hbm_gib": 4.8598,
+        "unseen_warm_median_ms": 1297.6836
+      },
+      "expert_pure_cuda_graph": {
+        "status": "ok",
+        "warm_median_ms": 270.3486,
+        "warm_samples_ms": [
+          270.3486,
+          270.3822,
+          270.5126,
+          270.3349,
+          270.2242
+        ],
+        "peak_hbm_gib": 4.8598,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.0,
+        "speedup_vs_source_x": 4.75,
+        "unseen_warm_median_ms": 270.9068,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.0,
+        "unseen_speedup_vs_source_x": 4.79,
+        "valid_0p01": true
+      },
+      "standalone_opencode_max": {
+        "status": "ok",
+        "warm_median_ms": 196.6067,
+        "warm_samples_ms": [
+          196.8185,
+          196.8388,
+          196.6067,
+          196.4921,
+          196.606
+        ],
+        "peak_hbm_gib": 6.5162,
+        "exact_tokens": false,
+        "logits_rel_l2": 0.661511,
+        "speedup_vs_source_x": 6.532,
+        "unseen_warm_median_ms": 196.9512,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.00547,
+        "unseen_speedup_vs_source_x": 6.589,
+        "valid_0p01": false
+      },
+      "kernelcompass_v8": {
+        "status": "ok",
+        "warm_median_ms": 213.5799,
+        "warm_samples_ms": [
+          213.3154,
+          213.3157,
+          213.6072,
+          213.5799,
+          213.6926
+        ],
+        "peak_hbm_gib": 4.8598,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.0,
+        "speedup_vs_source_x": 6.013,
+        "valid_0p01": true
+      }
+    }
+  }
+}

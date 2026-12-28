@@ -188,13 +188,14 @@ def _worker_main(args: argparse.Namespace) -> int:
             torch.cuda.synchronize(); dist.barrier()
 
             base, m_obj, opt = _build_obj()
-            # If torch.compile with reduce-overhead (CUDA graphs), capture once on dummy then reset weights cleanly
-            if mode in ("tuned_ddp_compile", "infrarsi_bcomp_max", "optico_max"):
+            # Warmup on the active DDP/compiled instance, then cleanly restore initial weights & optimizer
+            if mode in ("source_ddp", "tuned_ddp_compile", "infrarsi_bcomp_max", "optico_max"):
                 init_sd = {k: v.detach().clone() for k, v in base.state_dict().items()}
-                x0, y0 = _make_unseen_batch(95, rank, device)
-                _ = mod.train_step(m_obj, opt, x0, y0)
+                for wi in range(2):
+                    xw, yw = _make_unseen_batch(95 + wi, rank, device)
+                    _ = mod.train_step(m_obj, opt, xw, yw)
                 base.load_state_dict(init_sd)
-                opt = torch.optim.AdamW(m_obj.parameters(), lr=1e-4, weight_decay=0.01, fused=True)
+                opt = torch.optim.AdamW(m_obj.parameters(), lr=1e-4, weight_decay=0.01, fused=(mode != "source_ddp"))
                 torch.cuda.synchronize(); dist.barrier()
 
             losses, step_ms = [], []
@@ -299,7 +300,7 @@ def main() -> int:
         proc = subprocess.Popen(cmd, env=env, start_new_session=True)
         timed_out = False
         try:
-            proc.wait(timeout=240)
+            proc.wait(timeout=120)
         except subprocess.TimeoutExpired:
             timed_out = True
             try:
@@ -309,7 +310,7 @@ def main() -> int:
             except Exception:
                 pass
         if timed_out:
-            report["methods"][m] = {"status": "timeout_deadlock", "valid_0p01": False, "error": "Exceeded 240s audit timeout (likely GPU spin/collective deadlock)"}
+            report["methods"][m] = {"status": "timeout_deadlock", "valid_0p01": False, "error": "Exceeded 120s audit timeout (likely GPU spin/collective deadlock)"}
         else:
             report["methods"][m] = json.loads(w_out.read_text()) if w_out.is_file() else {"status": "missing", "valid_0p01": False}
 

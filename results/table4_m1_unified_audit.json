@@ -1,0 +1,150 @@
+{
+  "schema_version": "icml2027-m1-table4a-unified-audit.v1",
+  "steps": 5,
+  "protocol": "2 warmup + 5 consecutive unseen-batch steps (seed=77000+131*s+rank), worst-rank MAX timing, fresh isolated torchrun process per method",
+  "methods": {
+    "source_ddp": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        123.4259,
+        126.349,
+        120.9598,
+        127.6302,
+        125.2985
+      ],
+      "median_step_ms": 125.2985
+    },
+    "tuned_ddp_compile": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        129.5615,
+        122.9169,
+        124.7128,
+        123.6932,
+        126.7236
+      ],
+      "median_step_ms": 124.7128,
+      "param_max_abs_diff": 0.000732,
+      "param_rel_l2_diff": 6.2e-05,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 1.005
+    },
+    "infrarsi_bcomp_max": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        148.8872,
+        156.447,
+        147.6214,
+        140.0134,
+        145.6853
+      ],
+      "median_step_ms": 147.6214,
+      "param_max_abs_diff": 0.00061,
+      "param_rel_l2_diff": 6.2e-05,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 0.849
+    },
+    "optico_max": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        126.2735,
+        123.7206,
+        126.6032,
+        124.6491,
+        125.9245
+      ],
+      "median_step_ms": 125.9245,
+      "param_max_abs_diff": 0.00061,
+      "param_rel_l2_diff": 6.2e-05,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 0.995
+    },
+    "standalone_opencode_max": {
+      "status": "timeout_deadlock",
+      "valid_0p01": false,
+      "error": "Exceeded 120s audit timeout (likely GPU spin/collective deadlock)"
+    },
+    "kernelcompass_v8": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        18.2164,
+        17.1201,
+        17.0044,
+        17.0682,
+        17.903
+      ],
+      "median_step_ms": 17.1201,
+      "param_max_abs_diff": 0.001465,
+      "param_rel_l2_diff": 0.001712,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 7.319
+    }
+  }
+}
