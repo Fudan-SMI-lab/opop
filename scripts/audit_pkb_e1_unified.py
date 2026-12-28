@@ -79,23 +79,31 @@ def _clone_inp(x: Any) -> Any:
     return x
 
 
-class _PkbThinAdapter:
-    def models(self, state: dict) -> dict:
-        return {"model": state["model"]}
-
-
-def _load_kc_callable(task: str, bundle_dir: Path, rank: int, world_size: int, device: torch.device):
-    """Load materialized KC / raw_prof_v7 bundle onto PkbReferenceModule via BindingSession."""
+def _load_kc_callable(task: str, bundle_dir: Path, rank: int, local_rank: int, world_size: int, device: torch.device, work_dir: Path):
+    """Load materialized KC / raw_prof_v7 bundle using the task's real opop_adapter.py + BindingSession."""
     from kernel_optimizer.project.binding import BindingSession
     from kernel_optimizer.project.evaluation import load_bundle_specs
     from kernel_optimizer.project.resource_lifecycle import ResourceCleanupStack
 
-    spec = PKB_TASKS[task]
-    model = PkbReferenceModule(spec["stem"]).to(device=device).eval()
     src_dir = bundle_dir / "source"
+    adapter_path = src_dir / "opop_adapter.py"
+    spec_mod = importlib.util.spec_from_file_location(f"pkb_adapter_{task}", str(adapter_path))
+    adapter = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(adapter)
+
+    req_path = REPO_ROOT / "benchmarks" / "pkb" / task / "request.json"
+    request = json.loads(req_path.read_text(encoding="utf-8"))
+    request["source_root"] = str(req_path.parent)
+    ctx = {
+        "rank": rank,
+        "world_size": world_size,
+        "local_rank": local_rank,
+        "device": f"cuda:{local_rank}",
+        "output": str(work_dir),
+    }
+    state = adapter.prepare(ctx, request)
+
     meta = json.loads((bundle_dir / "bundles_meta.json").read_text(encoding="utf-8"))
-    adapter = _PkbThinAdapter()
-    state = {"model": model}
     resources = ResourceCleanupStack()
     resources.__enter__()
     for b in meta:
@@ -111,9 +119,16 @@ def _load_kc_callable(task: str, bundle_dir: Path, rank: int, world_size: int, d
         binding.tracking = False
         binding.install(Path(b_dict["file"]), b_dict["parameters"])
 
+    # Detect which key run(state) reads inputs from (standard: "inputs", fallback: "primary_inputs" / "args")
+    in_key = "inputs" if "inputs" in state else ("primary_inputs" if "primary_inputs" in state else ("args" if "args" in state else None))
+
     def fn(*inputs):
+        if in_key is not None:
+            state[in_key] = inputs
         with torch.no_grad():
-            return model(*inputs)
+            if in_key is not None and hasattr(adapter, "run"):
+                return adapter.run(state)
+            return state["model"](*inputs)
 
     return fn, resources
 
@@ -149,7 +164,7 @@ def _worker_main(args) -> int:
         if method == "source":
             cand_fn = ref_fn
         elif method in ("kc", "raw_prof_v7"):
-            cand_fn, session = _load_kc_callable(task, Path(args.worker_artifact), rank, world_size, device)
+            cand_fn, session = _load_kc_callable(task, Path(args.worker_artifact), rank, local_rank, world_size, device, out_json.parent)
         else:
             cand_fn = _load_evo_callable(Path(args.worker_artifact), rank, world_size, device)
 
