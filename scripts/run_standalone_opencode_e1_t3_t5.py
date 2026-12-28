@@ -18,6 +18,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ from e1_sota_task_bridge import (
     ALL_12_TASKS,
     ALL_PKB_TASKS,
     evaluate_program_via_harness,
+    kill_tagged_descendants,
     materialize_task_harness,
 )
 
@@ -143,6 +145,8 @@ def run_one_task(
     env["OPENCODE_CONFIG"] = opencode_config
     env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"] = "131072"
     env.setdefault("CUDA_VISIBLE_DEVICES", "0,1")
+    oc_tag = f"kc_oc_{task}_{uuid.uuid4().hex[:8]}"
+    env["KC_OPENCODE_TAG"] = oc_tag
 
     cmd = [
         "opencode", "run",
@@ -164,17 +168,29 @@ def run_one_task(
             cmd, cwd=str(work_dir), env=env,
             stdin=subprocess.DEVNULL, stdout=fout, stderr=ferr, start_new_session=True,
         )
+        pgid = proc.pid
         try:
             rc = proc.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
             timed_out = True
             try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-                time.sleep(3)
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            except Exception:
+                os.killpg(pgid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            time.sleep(3)
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError:
                 pass
             rc = 124
+        finally:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            n_killed = kill_tagged_descendants("KC_OPENCODE_TAG", oc_tag)
+            if n_killed:
+                print(f"[Bare-OpenCode] Cleaned {n_killed} detached descendant proc(s) after {task}", flush=True)
     elapsed_s = round(time.time() - t0, 1)
 
     sub_p = tdir / "submitted_solution.py"

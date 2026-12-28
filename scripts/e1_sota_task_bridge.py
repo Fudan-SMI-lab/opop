@@ -15,6 +15,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -121,38 +123,88 @@ def materialize_task_harness(task: str, harness_dir: Path) -> dict[str, Any]:
     }
 
 
+def kill_tagged_descendants(tag_key: str, tag_val: str) -> int:
+    """SIGKILL every same-UID process whose /proc/<pid>/environ contains tag_key=tag_val.
+
+    Catches detached setsid() children (e.g., torchrun rank workers, inductor compile workers,
+    stray debug scripts) that escape os.killpg(pgid, SIGKILL).
+    """
+    needle = f"{tag_key}={tag_val}".encode("utf-8")
+    my_pid = os.getpid()
+    my_uid = os.getuid() if hasattr(os, "getuid") else -1
+    killed = 0
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return 0
+    for _pass in range(3):
+        pids: list[int] = []
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            pid = int(entry.name)
+            if pid == my_pid:
+                continue
+            try:
+                if my_uid >= 0 and entry.stat().st_uid != my_uid:
+                    continue
+                env_bytes = (entry / "environ").read_bytes()
+            except OSError:
+                continue
+            if needle in env_bytes.split(b"\x00"):
+                pids.append(pid)
+        if not pids:
+            break
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                killed += 1
+            except (ProcessLookupError, PermissionError):
+                pass
+        time.sleep(0.3)
+    return killed
+
+
 def evaluate_program_via_harness(
     eval_path: str | Path,
     program_path: str | Path,
     timeout_s: int = 240,
 ) -> dict[str, Any]:
-    """Execute the standardized Shinka/PKB subprocess evaluator with killpg safety."""
+    """Execute the standardized Shinka/PKB subprocess evaluator with killpg + env-tag sweep safety."""
     with tempfile.TemporaryDirectory(prefix="e1_sota_eval_") as td:
         rdir = Path(td) / "res"
         rdir.mkdir(parents=True, exist_ok=True)
         cmd = [PY_BIN, str(eval_path), "--program_path", str(program_path), "--results_dir", str(rdir)]
         env = dict(os.environ)
         env.setdefault("CUDA_VISIBLE_DEVICES", "0,1")
+        eval_tag = f"kc_eval_{os.getpid()}_{uuid.uuid4().hex[:10]}"
+        env["KC_EVAL_TAG"] = eval_tag
         try:
             proc = subprocess.Popen(
                 cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, start_new_session=True,
             )
+            pgid = proc.pid
             try:
                 stdout, stderr = proc.communicate(timeout=timeout_s)
                 rc = proc.returncode
             except subprocess.TimeoutExpired:
                 try:
-                    os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                    os.killpg(pgid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
                 try:
                     proc.wait(timeout=3)
                 except Exception:
-                    try:
-                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                    pass
+                try:
+                    os.killpg(pgid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                kill_tagged_descendants("KC_EVAL_TAG", eval_tag)
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    pass
                 return {
                     "correct": False,
                     "combined_score": 0.0,
@@ -161,9 +213,10 @@ def evaluate_program_via_harness(
                 }
             finally:
                 try:
-                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                    os.killpg(pgid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+                kill_tagged_descendants("KC_EVAL_TAG", eval_tag)
 
             cf = rdir / "correct.json"
             mf = rdir / "metrics.json"
