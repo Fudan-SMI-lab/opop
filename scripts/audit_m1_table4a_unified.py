@@ -24,6 +24,7 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -295,8 +296,22 @@ def main() -> int:
         if args.standalone_file and args.standalone_file.is_file():
             cmd += ["--standalone-file", str(args.standalone_file)]
         print(f"[M1-Unified-Audit] Running {m} ...", flush=True)
-        subprocess.run(cmd, env=env, check=False)
-        report["methods"][m] = json.loads(w_out.read_text()) if w_out.is_file() else {"status": "missing"}
+        proc = subprocess.Popen(cmd, env=env, start_new_session=True)
+        timed_out = False
+        try:
+            proc.wait(timeout=240)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                time.sleep(2)
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                pass
+        if timed_out:
+            report["methods"][m] = {"status": "timeout_deadlock", "valid_0p01": False, "error": "Exceeded 240s audit timeout (likely GPU spin/collective deadlock)"}
+        else:
+            report["methods"][m] = json.loads(w_out.read_text()) if w_out.is_file() else {"status": "missing", "valid_0p01": False}
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
