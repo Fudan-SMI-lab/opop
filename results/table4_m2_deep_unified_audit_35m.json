@@ -1,0 +1,148 @@
+{
+  "schema_version": "icml2027-m2-table4a-unified-audit.v1",
+  "protocol": "Fresh isolated 2-GPU torchrun process per method on same box1 session; checks primary seed=2026 AND unseen hidden prompt seed",
+  "tasks": {
+    "m2_qwen3_prefill": {
+      "source_tp2": {
+        "status": "ok",
+        "warm_median_ms": 1010.9257,
+        "warm_samples_ms": [
+          1010.6241,
+          1013.7718,
+          1003.5527,
+          1010.9257,
+          1024.9901
+        ],
+        "peak_hbm_gib": 4.8598,
+        "unseen_warm_median_ms": 1018.2224
+      },
+      "expert_dp2_compile": {
+        "status": "ok",
+        "warm_median_ms": 105.1214,
+        "warm_samples_ms": [
+          108.9138,
+          105.1333,
+          105.1214,
+          105.0944,
+          104.9541
+        ],
+        "peak_hbm_gib": 8.27,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.004845,
+        "speedup_vs_source_x": 9.617,
+        "unseen_warm_median_ms": 106.6795,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.010336,
+        "unseen_speedup_vs_source_x": 9.545,
+        "valid_0p01": false
+      },
+      "standalone_opencode_max": {
+        "status": "ok",
+        "warm_median_ms": 103.9808,
+        "warm_samples_ms": [
+          103.7322,
+          104.1172,
+          103.9808,
+          103.9446,
+          104.0778
+        ],
+        "peak_hbm_gib": 8.27,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.006793,
+        "speedup_vs_source_x": 9.722,
+        "unseen_warm_median_ms": 106.7656,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.008846,
+        "unseen_speedup_vs_source_x": 9.537,
+        "valid_0p01": true
+      },
+      "kernelcompass_v8": {
+        "status": "ok",
+        "warm_median_ms": 103.9995,
+        "warm_samples_ms": [
+          103.6347,
+          103.9995,
+          103.945,
+          104.2382,
+          104.4214
+        ],
+        "peak_hbm_gib": 12.407,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.005747,
+        "speedup_vs_source_x": 9.72,
+        "valid_0p01": true
+      }
+    },
+    "m2_qwen3_decode": {
+      "source_tp2": {
+        "status": "ok",
+        "warm_median_ms": 1696.7808,
+        "warm_samples_ms": [
+          1696.9714,
+          1661.6201,
+          1696.7808,
+          1729.5183,
+          1352.2423
+        ],
+        "peak_hbm_gib": 4.8598,
+        "unseen_warm_median_ms": 1512.4813
+      },
+      "expert_pure_cuda_graph": {
+        "status": "ok",
+        "warm_median_ms": 270.0333,
+        "warm_samples_ms": [
+          270.0333,
+          270.0262,
+          269.9948,
+          270.4985,
+          270.173
+        ],
+        "peak_hbm_gib": 4.8598,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.0,
+        "speedup_vs_source_x": 6.284,
+        "unseen_warm_median_ms": 270.6408,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.0,
+        "unseen_speedup_vs_source_x": 5.589,
+        "valid_0p01": true
+      },
+      "standalone_opencode_max": {
+        "status": "ok",
+        "warm_median_ms": 196.7188,
+        "warm_samples_ms": [
+          196.811,
+          196.7449,
+          196.7188,
+          196.6451,
+          196.6441
+        ],
+        "peak_hbm_gib": 6.5162,
+        "exact_tokens": false,
+        "logits_rel_l2": 0.661511,
+        "speedup_vs_source_x": 8.625,
+        "unseen_warm_median_ms": 196.8193,
+        "unseen_exact_tokens": true,
+        "unseen_logits_rel_l2": 0.00547,
+        "unseen_speedup_vs_source_x": 7.685,
+        "valid_0p01": false
+      },
+      "kernelcompass_v8": {
+        "status": "ok",
+        "warm_median_ms": 213.1182,
+        "warm_samples_ms": [
+          213.5642,
+          213.6074,
+          213.1182,
+          212.6481,
+          212.54
+        ],
+        "peak_hbm_gib": 4.8598,
+        "exact_tokens": true,
+        "logits_rel_l2": 0.0,
+        "speedup_vs_source_x": 7.962,
+        "valid_0p01": true
+      }
+    }
+  }
+}

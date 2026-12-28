@@ -1,0 +1,145 @@
+{
+  "schema_version": "icml2027-m1-table4a-unified-audit.v1",
+  "steps": 5,
+  "protocol": "2 warmup + 5 consecutive unseen-batch steps (seed=77000+131*s+rank), worst-rank MAX timing, fresh isolated torchrun process per method",
+  "methods": {
+    "source_ddp": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        129.185,
+        130.7519,
+        128.62,
+        126.4646,
+        126.917
+      ],
+      "median_step_ms": 128.62
+    },
+    "tuned_ddp_compile": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        131.3163,
+        126.4916,
+        126.9261,
+        123.6632,
+        126.3673
+      ],
+      "median_step_ms": 126.4916,
+      "param_max_abs_diff": 0.000732,
+      "param_rel_l2_diff": 6.2e-05,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 1.017
+    },
+    "infrarsi_bcomp_max": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        131.1362,
+        126.9812,
+        129.0074,
+        127.3844,
+        124.6104
+      ],
+      "median_step_ms": 127.3844,
+      "param_max_abs_diff": 0.000732,
+      "param_rel_l2_diff": 6.2e-05,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 1.01
+    },
+    "optico_max": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        125.7835,
+        123.9605,
+        123.0536,
+        126.8859,
+        124.4226
+      ],
+      "median_step_ms": 124.4226,
+      "param_max_abs_diff": 0.00061,
+      "param_rel_l2_diff": 6.2e-05,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 1.034
+    },
+    "kernelcompass_v8": {
+      "status": "ok",
+      "losses": [
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875,
+        9.1875
+      ],
+      "step_ms": [
+        15.2761,
+        15.1349,
+        15.1517,
+        15.2133,
+        15.1723
+      ],
+      "median_step_ms": 15.1723,
+      "param_max_abs_diff": 0.001465,
+      "param_rel_l2_diff": 0.001709,
+      "loss_abs_diffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "max_loss_diff": 0.0,
+      "valid_0p01": true,
+      "speedup_vs_source_x": 8.477
+    }
+  }
+}
