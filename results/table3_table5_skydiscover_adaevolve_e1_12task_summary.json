@@ -1,0 +1,451 @@
+{
+  "schema_version": "icml2027-skydiscover-e1-12task.v1",
+  "framework": "skydiscover_adaevolve",
+  "model": "bigmodel/glm-5.3",
+  "reasoning_effort": "max",
+  "iterations": 12,
+  "environment": "E1 (2x NVIDIA RTX 4090 PCIe, no P2P, driver 580, box2+box3)",
+  "table5_ai4s_summary": {
+    "n_tasks": 6,
+    "n_valid": 6,
+    "valid_rate": 1.0,
+    "geomean_fail_to_1x": 1.2832,
+    "geomean_valid_only": 1.2832,
+    "per_task_speedup_x": {
+      "s1_1_fno3d": 1.0213,
+      "s1_2_m3v2": 1.1057,
+      "s2_1_mace": 1.7088,
+      "s3_1_pyseqm": 1.0019,
+      "s4_1_openfold": 2.2862,
+      "s5_1_sfno": 1.0101
+    }
+  },
+  "table3_pkb_summary_raw_pre_unified_audit": {
+    "n_tasks": 6,
+    "n_valid": 6,
+    "valid_rate": 1.0,
+    "geomean_fail_to_1x": 1.6931,
+    "geomean_valid_only": 1.6931,
+    "per_task_speedup_x": {
+      "pkb13_gemm_allreduce": 3.4345,
+      "pkb16_gemm_reducescatter": 3.8974,
+      "pkb36_ulysses_seq2head": 1.0307,
+      "pkb49_moe_ep_balanced": 1.6866,
+      "pkb54_ring_attention": 1.0059,
+      "pkb59_physicsnemo_rfft": 1.0064
+    }
+  },
+  "tasks": {
+    "s1_1_fno3d": {
+      "task": "s1_1_fno3d",
+      "kind": "ai4s",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.0225,
+      "correct": true,
+      "best_speedup_x": 1.0213,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/s1_1_fno3d/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.021328,
+        "feedback": "PASS: candidate_ms=16.962ms vs baseline=17.324ms (1.021x), worst_rel_l2=0.000163 (limit 0.01). Optimize further to reduce candidate_ms!",
+        "public": {
+          "speedup_x": 1.0213,
+          "candidate_ms": 16.9623,
+          "baseline_ms": 17.3241,
+          "worst_rel_l2": 0.000163
+        },
+        "private": {
+          "rel_l2_primary": 0.00016270009314974836,
+          "rel_l2_ho1": 0.00016188270456655554,
+          "rel_l2_ho2": 0.00016152619288148297
+        }
+      },
+      "elapsed_s": 6595.6,
+      "host_box": "box2"
+    },
+    "s1_2_m3v2": {
+      "task": "s1_2_m3v2",
+      "kind": "ai4s",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.1267,
+      "correct": true,
+      "best_speedup_x": 1.1057,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/s1_2_m3v2/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.105688,
+        "feedback": "PASS: candidate_ms=147.139ms vs baseline=162.690ms (1.106x), worst_nrmse=0.000000 (limit 0.01, includes unseen OOD field). Optimize further!",
+        "public": {
+          "speedup_x": 1.1057,
+          "candidate_ms": 147.1388,
+          "baseline_ms": 162.6896,
+          "worst_nrmse": 0.0
+        },
+        "private": {
+          "nrmse_list": [
+            1.1924070606315265e-08,
+            1.0914663213657085e-08,
+            1.1103899602133758e-08,
+            1.1618345617900681e-08,
+            1.117229453481059e-08
+          ]
+        }
+      },
+      "elapsed_s": 5149.0,
+      "host_box": "box3"
+    },
+    "s2_1_mace": {
+      "task": "s2_1_mace",
+      "kind": "ai4s",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.9696,
+      "correct": true,
+      "best_speedup_x": 1.7088,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/s2_1_mace/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.708824,
+        "feedback": "PASS: candidate_ms=11.381ms vs baseline=19.448ms (1.709x), worst_rel_l2=0.000000 (limit 0.005). Optimize further to reduce candidate_ms!",
+        "public": {
+          "speedup_x": 1.7088,
+          "candidate_ms": 11.3811,
+          "baseline_ms": 19.4483,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "all_rel_l2": [
+            2.8032071492995134e-07,
+            3.2979251530516893e-07,
+            9.852199276887982e-08,
+            3.3035569416910054e-07,
+            2.9945941586248506e-07,
+            3.3211310950338303e-07
+          ]
+        }
+      },
+      "elapsed_s": 2717.2,
+      "host_box": "box2"
+    },
+    "s3_1_pyseqm": {
+      "task": "s3_1_pyseqm",
+      "kind": "ai4s",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.0179,
+      "correct": true,
+      "best_speedup_x": 1.0019,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/s3_1_pyseqm/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.001945,
+        "feedback": "PASS: 135.031ms vs 135.294ms (1.002x), max_err=1.36e-12 eV.",
+        "public": {
+          "candidate_ms": 135.0313,
+          "baseline_ms": 135.2939,
+          "max_abs_err_eV": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 1.001945,
+          "candidate_ms": 135.0313,
+          "baseline_ms": 135.2939,
+          "max_abs_err_eV": 0.0,
+          "feedback": "PASS: 135.031ms vs 135.294ms (1.002x), max_err=1.36e-12 eV."
+        }
+      },
+      "elapsed_s": 3578.1,
+      "host_box": "box2"
+    },
+    "s4_1_openfold": {
+      "task": "s4_1_openfold",
+      "kind": "ai4s",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 2.3279,
+      "correct": true,
+      "best_speedup_x": 2.2862,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/s4_1_openfold/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 2.286247,
+        "feedback": "PASS: 15.118ms vs 34.564ms (2.286x), worst_rel_l2=0.001064.",
+        "public": {
+          "candidate_ms": 15.1181,
+          "baseline_ms": 34.5637,
+          "worst_rel_l2": 0.001064
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 2.286247,
+          "candidate_ms": 15.1181,
+          "baseline_ms": 34.5637,
+          "worst_rel_l2": 0.001064,
+          "feedback": "PASS: 15.118ms vs 34.564ms (2.286x), worst_rel_l2=0.001064."
+        }
+      },
+      "elapsed_s": 2356.5,
+      "host_box": "box3"
+    },
+    "s5_1_sfno": {
+      "task": "s5_1_sfno",
+      "kind": "ai4s",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.0293,
+      "correct": true,
+      "best_speedup_x": 1.0101,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/s5_1_sfno/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.010102,
+        "feedback": "PASS: 28.175ms vs 28.460ms (1.010x), worst_rel_l2=0.000336.",
+        "public": {
+          "candidate_ms": 28.1751,
+          "baseline_ms": 28.4597,
+          "worst_rel_l2": 0.000336
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 1.010102,
+          "candidate_ms": 28.1751,
+          "baseline_ms": 28.4597,
+          "worst_rel_l2": 0.000336,
+          "feedback": "PASS: 28.175ms vs 28.460ms (1.010x), worst_rel_l2=0.000336."
+        }
+      },
+      "elapsed_s": 3515.5,
+      "host_box": "box3"
+    },
+    "pkb13_gemm_allreduce": {
+      "task": "pkb13_gemm_allreduce",
+      "kind": "pkb",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 4.0673,
+      "correct": true,
+      "best_speedup_x": 3.4345,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/pkb13_gemm_allreduce/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 3.434477,
+        "feedback": "PASS: 2.695ms vs 9.257ms (3.434x), worst_rel_l2=0.000000. Optimize further!",
+        "public": {
+          "candidate_ms": 2.6952,
+          "baseline_ms": 9.2565,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 3.434477,
+          "candidate_ms": 2.6952,
+          "baseline_ms": 9.2565,
+          "worst_rel_l2": 0.0,
+          "feedback": "PASS: 2.695ms vs 9.257ms (3.434x), worst_rel_l2=0.000000. Optimize further!"
+        }
+      },
+      "elapsed_s": 9682.7,
+      "host_box": "box3"
+    },
+    "pkb16_gemm_reducescatter": {
+      "task": "pkb16_gemm_reducescatter",
+      "kind": "pkb",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 3.8202,
+      "correct": true,
+      "best_speedup_x": 3.8974,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/pkb16_gemm_reducescatter/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 3.897355,
+        "feedback": "PASS: 1.453ms vs 5.665ms (3.897x), worst_rel_l2=0.000000. Optimize further!",
+        "public": {
+          "candidate_ms": 1.4534,
+          "baseline_ms": 5.6645,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 3.897355,
+          "candidate_ms": 1.4534,
+          "baseline_ms": 5.6645,
+          "worst_rel_l2": 0.0,
+          "feedback": "PASS: 1.453ms vs 5.665ms (3.897x), worst_rel_l2=0.000000. Optimize further!"
+        }
+      },
+      "elapsed_s": 11822.7,
+      "host_box": "box3"
+    },
+    "pkb36_ulysses_seq2head": {
+      "task": "pkb36_ulysses_seq2head",
+      "kind": "pkb",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.0415,
+      "correct": true,
+      "best_speedup_x": 1.0307,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/pkb36_ulysses_seq2head/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.030688,
+        "feedback": "PASS: 0.433ms vs 0.446ms (1.031x), worst_rel_l2=0.000000. Optimize further!",
+        "public": {
+          "candidate_ms": 0.4326,
+          "baseline_ms": 0.4459,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 1.030688,
+          "candidate_ms": 0.4326,
+          "baseline_ms": 0.4459,
+          "worst_rel_l2": 0.0,
+          "feedback": "PASS: 0.433ms vs 0.446ms (1.031x), worst_rel_l2=0.000000. Optimize further!"
+        }
+      },
+      "elapsed_s": 14242.0,
+      "host_box": "box2"
+    },
+    "pkb49_moe_ep_balanced": {
+      "task": "pkb49_moe_ep_balanced",
+      "kind": "pkb",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.4381,
+      "correct": true,
+      "best_speedup_x": 1.6866,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/pkb49_moe_ep_balanced/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.686579,
+        "feedback": "PASS: 6.757ms vs 11.396ms (1.687x), worst_rel_l2=0.000000. Optimize further!",
+        "public": {
+          "candidate_ms": 6.7567,
+          "baseline_ms": 11.3957,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 1.686579,
+          "candidate_ms": 6.7567,
+          "baseline_ms": 11.3957,
+          "worst_rel_l2": 0.0,
+          "feedback": "PASS: 6.757ms vs 11.396ms (1.687x), worst_rel_l2=0.000000. Optimize further!"
+        }
+      },
+      "elapsed_s": 12922.2,
+      "host_box": "box2"
+    },
+    "pkb54_ring_attention": {
+      "task": "pkb54_ring_attention",
+      "kind": "pkb",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.0742,
+      "correct": true,
+      "best_speedup_x": 1.0059,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/pkb54_ring_attention/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.005902,
+        "feedback": "PASS: 0.920ms vs 0.926ms (1.006x), worst_rel_l2=0.000000. Optimize further!",
+        "public": {
+          "candidate_ms": 0.9201,
+          "baseline_ms": 0.9255,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 1.005902,
+          "candidate_ms": 0.9201,
+          "baseline_ms": 0.9255,
+          "worst_rel_l2": 0.0,
+          "feedback": "PASS: 0.920ms vs 0.926ms (1.006x), worst_rel_l2=0.000000. Optimize further!"
+        }
+      },
+      "elapsed_s": 9230.6,
+      "host_box": "box2"
+    },
+    "pkb59_physicsnemo_rfft": {
+      "task": "pkb59_physicsnemo_rfft",
+      "kind": "pkb",
+      "framework": "skydiscover_adaevolve",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "iterations": 12,
+      "completed": true,
+      "error": null,
+      "search_best_score": 1.2141,
+      "correct": true,
+      "best_speedup_x": 1.0064,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/skydiscover_adaevolve/pkb59_physicsnemo_rfft/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.006439,
+        "feedback": "PASS: 9.720ms vs 9.783ms (1.006x), worst_rel_l2=0.000000. Optimize further!",
+        "public": {
+          "candidate_ms": 9.7201,
+          "baseline_ms": 9.7826,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 1.006439,
+          "candidate_ms": 9.7201,
+          "baseline_ms": 9.7826,
+          "worst_rel_l2": 0.0,
+          "feedback": "PASS: 9.720ms vs 9.783ms (1.006x), worst_rel_l2=0.000000. Optimize further!"
+        }
+      },
+      "elapsed_s": 12115.1,
+      "host_box": "box3"
+    }
+  }
+}
