@@ -18,6 +18,10 @@ performance remain legitimate outcomes.
 from __future__ import annotations
 
 import json
+import os
+import signal
+import time
+from pathlib import Path
 from uuid import uuid4
 
 from kernel_optimizer.project.agents import ProjectAgents
@@ -33,6 +37,42 @@ def expand_closure(affected, discovery):
         if closure == affected:
             return affected
         affected = closure
+
+
+def _cleanup_exploratory_microbench_procs() -> int:
+    """Reap any stray same-UID processes launched under /tmp/kc_microbench/ before formal eval."""
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return 0
+    my_pid = os.getpid()
+    my_uid = os.getuid() if hasattr(os, "getuid") else -1
+    killed = 0
+    for _pass in range(2):
+        pids: list[int] = []
+        for entry in proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            pid = int(entry.name)
+            if pid == my_pid:
+                continue
+            try:
+                if my_uid >= 0 and entry.stat().st_uid != my_uid:
+                    continue
+                cmdline = (entry / "cmdline").read_bytes()
+            except OSError:
+                continue
+            if b"/tmp/kc_microbench" in cmdline and b"opencode" not in cmdline:
+                pids.append(pid)
+        if not pids:
+            break
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                killed += 1
+            except (ProcessLookupError, PermissionError):
+                pass
+        time.sleep(0.2)
+    return killed
 
 
 def validate_joint_outputs(path, discovery, allowed_scopes, eligible):
@@ -104,7 +144,9 @@ def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
         common["optimizer-diagnostics.json"] = optimizer_diagnostics.capability(
             search, parent, allowed_scopes, [g["id"] for g in eligible], trial_root,
             max_probes=search.config.project_defaults.optimizer_diagnostics_budget)
-        common["optimizer-diagnostics-contract.md"] = optimizer_diagnostics.contract_text()
+        common["optimizer-diagnostics-contract.md"] = optimizer_diagnostics.contract_text(
+            allow_exploratory_microbench=search.config.project_defaults.allow_exploratory_microbench
+        )
         prompt = prompt + optimizer_diagnostics.AUTHORING_INSTRUCTION
     if search.config.project_defaults.mechanism_ledger:
         from kernel_optimizer.project.feedback import build_mechanism_ledger
@@ -116,9 +158,13 @@ def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
         validate_joint_outputs(path, discovery, allowed_scopes, eligible)
 
     with Runtime(search.config, log_dir=trial_root) as runtime:
-        generated, receipt = ProjectAgents(runtime, search.store).generate(
-            "optimizer", common, prompt,
-            ("selection.json", "candidate.py", "proposal.json"), routed, validator=validator)
+        try:
+            generated, receipt = ProjectAgents(runtime, search.store).generate(
+                "optimizer", common, prompt,
+                ("selection.json", "candidate.py", "proposal.json"), routed, validator=validator)
+        finally:
+            if search.config.project_defaults.allow_exploratory_microbench:
+                _cleanup_exploratory_microbench_procs()
     selection = json.loads((generated / "selection.json").read_text())
     selection["affected_calls"] = sorted(expand_closure(set(selection["affected_calls"]), discovery))
     bundle, proposal = search.bundle_from_outputs(generated, selection, parent, discovery, trial_id)

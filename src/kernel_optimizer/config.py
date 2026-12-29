@@ -913,6 +913,14 @@ class ProjectDefaults(StrictConfig):
     # Optional path to a frozen parent fixed-partner probe table JSON so all 4
     # ablation arms start from byte-identical fixed-partner observations.
     parent_probe_observations_path: str | None = None
+    # v8.4 opt-in exploratory microbenchmarking for the joint optimizer.
+    # Default false preserves exact v8.3 prompts and sandbox instructions.
+    # When true, the joint optimizer is explicitly permitted to author and run
+    # bounded, timeout-protected GPU microbenchmarks under /tmp/kc_microbench/
+    # to rapidly iterate on kernels/transports/precision before packaging into
+    # selection.json + candidate.py + proposal.json for mandatory leased
+    # optimizer-check and independent AB/BA acceptance.
+    allow_exploratory_microbench: bool = False
 
 
 class AppConfig(StrictConfig):

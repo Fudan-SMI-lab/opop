@@ -44,7 +44,13 @@ against your strict per-session probe budget.
 """
 
 
-def contract_text() -> str:
+def contract_text(*, allow_exploratory_microbench: bool = False) -> str:
+    shell_rule = (
+        "  - Use this command for clean zero-hook whole-project Nsys/NCU deltas against\n"
+        "    the frozen parent; exploratory component microbenchmarks belong in /tmp/kc_microbench/.\n"
+        if allow_exploratory_microbench
+        else "  - Do not run ad hoc GPU profiling in the shell; always use this command.\n"
+    )
     return (
         "In-session draft hardware diagnostics contract (v8)\n"
         "===================================================\n\n"
@@ -67,7 +73,7 @@ def contract_text() -> str:
         "  - Exploratory authoring evidence ONLY: accepted=false, published=false.\n"
         "  - Never modifies current revision, discovery, request, or controls.\n"
         "  - Every call stages immutable copies of your saved bytes and hashes.\n"
-        "  - Do not run ad hoc GPU profiling in the shell; always use this command.\n"
+        + shell_rule
     )
 
 

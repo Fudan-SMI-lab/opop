@@ -76,9 +76,25 @@ class ProjectAgents:
         environment = worker_environment()
         if not prepared_prompt:
             sb.write_input("inputs/worker-environment.json", json.dumps(environment, indent=2))
-        environment_note = (" Read inputs/worker-environment.json before library/API inspection. "
-            f"The measured worker uses Python {environment['python']}; use that executable for CPU checks. "
-            "Other system/Conda environments may have different library versions. GPU work remains in leased framework workers.")
+        allow_microbench = (
+            role == "optimizer"
+            and bool(getattr(self.runtime.cfg.project_defaults, "allow_exploratory_microbench", False))
+        )
+        if allow_microbench:
+            environment_note = (
+                " Read inputs/worker-environment.json before library/API inspection. "
+                f"The measured worker uses Python {environment['python']}; use that executable for checks and microbenchmarks. "
+                "Other system/Conda environments may have different library versions. "
+                "For rapid exploratory prototyping (kernel latency, DMA/transport bandwidth, numeric error checks), "
+                "you MAY run bounded, timeout-protected GPU/torchrun microbenchmarks under `/tmp/kc_microbench/` "
+                "(always with explicit `timeout` and clean process exit); however, microbenchmarks are exploratory only — "
+                "before finalizing, you MUST package your best solution into `selection.json`, `candidate.py`, and `proposal.json` "
+                "and verify end-to-end correctness and speedup through leased `inputs/optimizer-check.json`."
+            )
+        else:
+            environment_note = (" Read inputs/worker-environment.json before library/API inspection. "
+                f"The measured worker uses Python {environment['python']}; use that executable for CPU checks. "
+                "Other system/Conda environments may have different library versions. GPU work remains in leased framework workers.")
         # The joint optimizer role composes the same selection/candidate boundaries,
         # so it reads the same worker binding contract as the staged roles.
         if role in {"selection", "candidate", "optimizer"} and not prepared_prompt:
@@ -173,7 +189,8 @@ class ProjectAgents:
                     self.store.append("PROJECT_PROVIDER_RETRY", {"session": session, "role": role, **scheduling})
                     prompt = ("The provider interrupted the previous response with a temporary service/rate error. "
                               "Continue the same requested task from this session and saved files. Preserve all original "
-                              "instructions, frozen inputs and output schemas; do not restart completed work or run ad hoc GPU tests."
+                              "instructions, frozen inputs and output schemas; do not restart completed work"
+                              + ("." if allow_microbench else " or run ad hoc GPU tests.")
                               + environment_note)
                     continue
                 raise RuntimeError(response.error)
