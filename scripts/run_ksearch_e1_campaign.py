@@ -38,14 +38,18 @@ from k_search.tasks.task_base import (
 
 
 class _SSECompletionsProxy:
-    def __init__(self, real_client, reasoning_effort: str = "max", max_tokens: int = 65536):
+    def __init__(self, real_client, reasoning_effort: str = "max", max_tokens: int = 128000, usage_path: Path | None = None, t0: float = 0.0):
         self._real = real_client
         self._effort = reasoning_effort
         self._max_tokens = max_tokens
+        self._usage_path = usage_path
+        self._t0 = t0 or time.time()
+        self._call_idx = 0
 
     def create(self, **kwargs):
         import httpx
 
+        t_req = time.time()
         call_kw = {k: v for k, v in kwargs.items() if k not in ("stream", "stream_options", "timeout")}
         call_kw["max_tokens"] = max(self._max_tokens, int(call_kw.get("max_tokens") or 0))
         if self._effort:
@@ -56,18 +60,46 @@ class _SSECompletionsProxy:
             **call_kw,
             stream=True,
             stream_options={"include_usage": True},
-            timeout=httpx.Timeout(timeout=None, connect=30.0, read=120.0, write=30.0, pool=30.0),
+            timeout=httpx.Timeout(timeout=None, connect=30.0, read=180.0, write=30.0, pool=30.0),
         )
         parts: list[str] = []
+        r_parts: list[str] = []
         usage = None
         for ch in stream:
             if getattr(ch, "usage", None) is not None:
                 usage = ch.usage
             if ch.choices:
                 dl = getattr(ch.choices[0], "delta", None)
-                if dl is not None and getattr(dl, "content", None):
-                    parts.append(dl.content)
+                if dl is not None:
+                    if getattr(dl, "content", None):
+                        parts.append(dl.content)
+                    if getattr(dl, "reasoning_content", None):
+                        r_parts.append(dl.reasoning_content)
         content = "".join(parts)
+        if self._usage_path is not None:
+            try:
+                self._call_idx += 1
+                pt = int(getattr(usage, "prompt_tokens", 0) or 0) if usage is not None else 0
+                ct = int(getattr(usage, "completion_tokens", 0) or 0) if usage is not None else 0
+                tt = int(getattr(usage, "total_tokens", 0) or (pt + ct)) if usage is not None else 0
+                det = getattr(usage, "completion_tokens_details", None) if usage is not None else None
+                rt = int(getattr(det, "reasoning_tokens", 0) or (det.get("reasoning_tokens", 0) if isinstance(det, dict) else 0)) if det is not None else 0
+                rec = {
+                    "ts": time.time(),
+                    "elapsed_s": round(time.time() - self._t0, 1),
+                    "call_idx": self._call_idx,
+                    "call_dur_s": round(time.time() - t_req, 1),
+                    "content_chars": len(content),
+                    "reasoning_chars": len("".join(r_parts)),
+                    "prompt_tokens": pt,
+                    "completion_tokens": ct,
+                    "reasoning_tokens": rt,
+                    "total_tokens": tt,
+                }
+                with open(self._usage_path, "a", encoding="utf-8") as uf:
+                    uf.write(json.dumps(rec) + "\n")
+            except Exception:
+                pass
         return SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
             usage=usage,
@@ -75,10 +107,10 @@ class _SSECompletionsProxy:
 
 
 class _SSEClientProxy:
-    def __init__(self, real_client, reasoning_effort: str = "max", max_tokens: int = 65536):
+    def __init__(self, real_client, reasoning_effort: str = "max", max_tokens: int = 128000, usage_path: Path | None = None, t0: float = 0.0):
         self._real = real_client
         self.chat = SimpleNamespace(
-            completions=_SSECompletionsProxy(real_client, reasoning_effort, max_tokens)
+            completions=_SSECompletionsProxy(real_client, reasoning_effort, max_tokens, usage_path=usage_path, t0=t0)
         )
         self.responses = real_client.responses
 
@@ -101,6 +133,10 @@ class E1UnifiedKSearchTask:
         self._best_eval: dict[str, Any] = {}
         self._last_feedback = ""
         self._last_passed = 0
+        self._t0 = time.time()
+        self._eval_traj_path = self._work_dir / "eval_trajectory.jsonl"
+        if self._eval_traj_path.exists():
+            self._eval_traj_path.unlink()
         self._solutions: dict[str, Solution] = {}
 
         # Register base solution
@@ -203,6 +239,22 @@ class E1UnifiedKSearchTask:
                 self._best_eval = res
                 (self._work_dir / "best_program.py").write_text(code, encoding="utf-8")
 
+        try:
+            rec_t = {
+                "ts": time.time(),
+                "elapsed_s": round(time.time() - self._t0, 1),
+                "eval_idx": self._eval_count,
+                "round_num": round_num,
+                "correct": ok,
+                "speedup_x": round(sp, 6),
+                "best_speedup_x": round(self._best_score, 6),
+                "public": pub,
+            }
+            with open(self._eval_traj_path, "a", encoding="utf-8") as tf:
+                tf.write(json.dumps(rec_t) + "\n")
+        except Exception:
+            pass
+
         print(
             f"[K-Search:{self._task_name}] eval#{self._eval_count} (r={round_num}): "
             f"status={'passed' if ok else 'failed'} speedup={sp:.4f}x best={self._best_score:.4f}x",
@@ -275,10 +327,13 @@ def run_one_task(
         enable_world_model=True,
         artifacts_dir=str(tdir / "artifacts"),
     )
-    # Inject SSE streaming + explicit reasoning_effort="max" on BOTH generator and WorldModelManager
-    gen.client = _SSEClientProxy(gen.client, reasoning_effort=reasoning_effort, max_tokens=128000)
-
     t0 = time.time()
+    usage_trace_p = tdir / "llm_usage_trace.jsonl"
+    if usage_trace_p.exists():
+        usage_trace_p.unlink()
+    # Inject SSE streaming + explicit reasoning_effort="max" + exact per-call usage trace on BOTH generator and WorldModelManager
+    gen.client = _SSEClientProxy(gen.client, reasoning_effort=reasoning_effort, max_tokens=128000, usage_path=usage_trace_p, t0=t0)
+
     print(f"[K-Search] START {task} (model={model}, rounds={max_opt_rounds}, debug={debug_rounds}, effort={reasoning_effort})", flush=True)
     err_msg = None
     try:
@@ -293,6 +348,18 @@ def run_one_task(
         err_msg = f"{type(exc).__name__}: {exc}"
         print(f"[K-Search] ERROR on {task}: {err_msg}", flush=True)
     elapsed_s = round(time.time() - t0, 1)
+
+    tok_sum = {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0, "total_tokens": 0}
+    if usage_trace_p.is_file():
+        for ln in usage_trace_p.read_text(encoding="utf-8", errors="replace").splitlines():
+            if ln.strip():
+                try:
+                    u = json.loads(ln)
+                    tok_sum["llm_calls"] += 1
+                    for k in ("prompt_tokens", "completion_tokens", "reasoning_tokens", "total_tokens"):
+                        tok_sum[k] += int(u.get(k) or 0)
+                except Exception:
+                    pass
 
     best_p = tdir / "best_program.py"
     if not best_p.is_file():
@@ -315,6 +382,9 @@ def run_one_task(
         "correct": bool(eval_res.get("correct", False)),
         "best_speedup_x": round(float(eval_res.get("combined_score", 0.0)), 4) if eval_res.get("correct") else 0.0,
         "best_program_path": str(best_p),
+        "tokens": tok_sum,
+        "llm_usage_trace": str(usage_trace_p),
+        "eval_trajectory": str(ks_task._eval_traj_path),
         "eval_result": eval_res,
         "elapsed_s": elapsed_s,
     }

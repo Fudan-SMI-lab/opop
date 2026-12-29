@@ -30,8 +30,24 @@ from e1_sota_task_bridge import (
 )
 
 
+_ACTIVE_TRACE_CTX: dict[str, Any] = {"usage_path": None, "t0": 0.0, "calls": 0}
+
+
+def _extract_usage_dict(usage: Any) -> dict[str, int]:
+    if usage is None:
+        return {"prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0, "total_tokens": 0}
+    pt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    ct = int(getattr(usage, "completion_tokens", 0) or 0)
+    tt = int(getattr(usage, "total_tokens", 0) or (pt + ct))
+    rt = 0
+    det = getattr(usage, "completion_tokens_details", None)
+    if det is not None:
+        rt = int(getattr(det, "reasoning_tokens", 0) or (det.get("reasoning_tokens", 0) if isinstance(det, dict) else 0))
+    return {"prompt_tokens": pt, "completion_tokens": ct, "reasoning_tokens": rt, "total_tokens": tt}
+
+
 def _patch_skydiscover_sse_streaming(reasoning_effort: str = "max") -> None:
-    """Monkey-patch SkyDiscover OpenAILLM._call_api to use SSE streaming + reasoning_effort."""
+    """Monkey-patch SkyDiscover OpenAILLM._call_api to use SSE streaming + reasoning_effort + usage logging."""
     import httpx
     from skydiscover.optimize.llm.openai import OpenAILLM
 
@@ -42,6 +58,7 @@ def _patch_skydiscover_sse_streaming(reasoning_effort: str = "max") -> None:
         loop = asyncio.get_running_loop()
 
         def _sync_stream() -> str:
+            t_req = time.time()
             call_p = {k: v for k, v in params.items() if k not in ("stream", "stream_options", "timeout")}
             re_val = call_p.pop("reasoning_effort", None) or reasoning_effort
             if re_val:
@@ -55,12 +72,38 @@ def _patch_skydiscover_sse_streaming(reasoning_effort: str = "max") -> None:
                 timeout=httpx.Timeout(timeout=None, connect=30.0, read=180.0, write=30.0, pool=30.0),
             )
             parts: list[str] = []
+            r_parts: list[str] = []
+            usage = None
             for ch in stream:
+                if getattr(ch, "usage", None) is not None:
+                    usage = ch.usage
                 if ch.choices:
                     dl = getattr(ch.choices[0], "delta", None)
-                    if dl is not None and getattr(dl, "content", None):
-                        parts.append(dl.content)
-            return "".join(parts)
+                    if dl is not None:
+                        if getattr(dl, "content", None):
+                            parts.append(dl.content)
+                        if getattr(dl, "reasoning_content", None):
+                            r_parts.append(dl.reasoning_content)
+            content = "".join(parts)
+            up = _ACTIVE_TRACE_CTX.get("usage_path")
+            if up is not None:
+                try:
+                    _ACTIVE_TRACE_CTX["calls"] = int(_ACTIVE_TRACE_CTX.get("calls", 0)) + 1
+                    u = _extract_usage_dict(usage)
+                    rec = {
+                        "ts": time.time(),
+                        "elapsed_s": round(time.time() - float(_ACTIVE_TRACE_CTX.get("t0") or t_req), 1),
+                        "call_idx": _ACTIVE_TRACE_CTX["calls"],
+                        "call_dur_s": round(time.time() - t_req, 1),
+                        "content_chars": len(content),
+                        "reasoning_chars": len("".join(r_parts)),
+                        **u,
+                    }
+                    with open(up, "a", encoding="utf-8") as uf:
+                        uf.write(json.dumps(rec) + "\n")
+                except Exception:
+                    pass
+            return content
 
         return await loop.run_in_executor(None, _sync_stream)
 
@@ -68,10 +111,10 @@ def _patch_skydiscover_sse_streaming(reasoning_effort: str = "max") -> None:
     OpenAILLM._KC_SSE_PATCHED = True  # type: ignore[attr-defined]
 
 
-def _make_sky_evaluator_file(eval_path: str, out_path: Path) -> Path:
+def _make_sky_evaluator_file(eval_path: str, out_path: Path, traj_path: Path, t0: float) -> Path:
     code = f"""#!/usr/bin/env python3
 from __future__ import annotations
-import json, sys
+import json, sys, time
 from pathlib import Path
 
 sys.path.insert(0, "{REPO_ROOT}")
@@ -81,11 +124,32 @@ if "{SKY_ROOT}" not in sys.path:
 from e1_sota_task_bridge import evaluate_program_via_harness
 from skydiscover.optimize.evaluation.evaluation_result import EvaluationResult
 
+_EVAL_N = 0
+_BEST_SC = 0.0
+
 
 def evaluate(program_path: str) -> EvaluationResult:
+    global _EVAL_N, _BEST_SC
+    _EVAL_N += 1
     d = evaluate_program_via_harness("{eval_path}", program_path, timeout_s=220)
     ok = bool(d.get("correct", False))
     sc = float(d.get("combined_score", 0.0)) if ok else 0.0
+    if ok and sc > _BEST_SC:
+        _BEST_SC = sc
+    try:
+        rec = {{
+            "ts": time.time(),
+            "elapsed_s": round(time.time() - {t0:.3f}, 1),
+            "eval_idx": _EVAL_N,
+            "correct": ok,
+            "speedup_x": round(sc, 6),
+            "best_speedup_x": round(_BEST_SC, 6),
+            "public": d.get("public") or {{}},
+        }}
+        with open("{traj_path}", "a", encoding="utf-8") as tf:
+            tf.write(json.dumps(rec) + "\\n")
+    except Exception:
+        pass
     return EvaluationResult(
         metrics={{"combined_score": sc, "valid": 1.0 if ok else 0.0}},
         artifacts={{"feedback": str(d.get("feedback", "")), "detail": json.dumps(d.get("public") or {{}})}},
@@ -116,9 +180,19 @@ def run_one_task(
             print(f"[SkyDiscover-{search_algo}] SKIP {task} (already done: {prev.get('best_speedup_x')}x)", flush=True)
             return prev
 
+    t0 = time.time()
+    usage_trace_p = tdir / "llm_usage_trace.jsonl"
+    eval_traj_p = tdir / "eval_trajectory.jsonl"
+    for stale in (usage_trace_p, eval_traj_p):
+        if stale.exists():
+            stale.unlink()
+    _ACTIVE_TRACE_CTX["usage_path"] = str(usage_trace_p)
+    _ACTIVE_TRACE_CTX["t0"] = t0
+    _ACTIVE_TRACE_CTX["calls"] = 0
+
     harness_dir = tdir / "harness"
     bundle = materialize_task_harness(task, harness_dir)
-    sky_eval_p = _make_sky_evaluator_file(bundle["eval_path"], tdir / "sky_evaluator.py")
+    sky_eval_p = _make_sky_evaluator_file(bundle["eval_path"], tdir / "sky_evaluator.py", eval_traj_p, t0)
     sky_out = tdir / "sky_out"
     sky_out.mkdir(parents=True, exist_ok=True)
 
@@ -155,7 +229,6 @@ def run_one_task(
     if hasattr(cfg, "max_parallel_evaluations"):
         cfg.max_parallel_evaluations = 1
 
-    t0 = time.time()
     print(f"[SkyDiscover-{search_algo}] START {task} (model={model}, iters={iterations}, effort={reasoning_effort})", flush=True)
     err_msg = None
     best_code = ""
@@ -176,7 +249,21 @@ def run_one_task(
     except Exception as exc:
         err_msg = f"{type(exc).__name__}: {exc}"
         print(f"[SkyDiscover-{search_algo}] ERROR on {task}: {err_msg}", flush=True)
+    finally:
+        _ACTIVE_TRACE_CTX["usage_path"] = None
     elapsed_s = round(time.time() - t0, 1)
+
+    tok_sum = {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0, "total_tokens": 0}
+    if usage_trace_p.is_file():
+        for ln in usage_trace_p.read_text(encoding="utf-8", errors="replace").splitlines():
+            if ln.strip():
+                try:
+                    u = json.loads(ln)
+                    tok_sum["llm_calls"] += 1
+                    for k in ("prompt_tokens", "completion_tokens", "reasoning_tokens", "total_tokens"):
+                        tok_sum[k] += int(u.get(k) or 0)
+                except Exception:
+                    pass
 
     best_p = tdir / "best_program.py"
     if best_code.strip():
@@ -199,6 +286,9 @@ def run_one_task(
         "correct": bool(eval_res.get("correct", False)),
         "best_speedup_x": round(float(eval_res.get("combined_score", 0.0)), 4) if eval_res.get("correct") else 0.0,
         "best_program_path": str(best_p),
+        "tokens": tok_sum,
+        "llm_usage_trace": str(usage_trace_p),
+        "eval_trajectory": str(eval_traj_p),
         "eval_result": eval_res,
         "elapsed_s": elapsed_s,
     }

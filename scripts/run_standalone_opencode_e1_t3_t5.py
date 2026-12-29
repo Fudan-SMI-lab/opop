@@ -73,15 +73,37 @@ def _parse_opencode_jsonl(events_path: Path) -> dict[str, Any]:
     }
 
 
-def _make_public_eval_script(eval_path: str) -> str:
+def _make_public_eval_script(eval_path: str, best_sol_path: str, best_meta_path: str, ledger_path: str) -> str:
     return f"""#!/usr/bin/env python3
-import json, sys
+import json, shutil, sys, time
 from pathlib import Path
 sys.path.insert(0, "{REPO_ROOT / 'scripts'}")
 from e1_sota_task_bridge import evaluate_program_via_harness
 
 prog = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).with_name("solution.py"))
 res = evaluate_program_via_harness("{eval_path}", prog, timeout_s=220)
+ok = bool(res.get("correct"))
+sp = float(res.get("combined_score") or 0.0) if ok else 0.0
+
+# Append to immutable parent-dir evaluation ledger and checkpoint best passing snapshot
+try:
+    rec = {{"ts": time.time(), "correct": ok, "speedup_x": round(sp, 6), "public": res.get("public") or {{}}}}
+    with open("{ledger_path}", "a", encoding="utf-8") as lf:
+        lf.write(json.dumps(rec) + "\\n")
+    if ok and sp > 0.0:
+        meta_p = Path("{best_meta_path}")
+        prev_best = 0.0
+        if meta_p.is_file():
+            try:
+                prev_best = float(json.loads(meta_p.read_text(encoding="utf-8")).get("speedup_x") or 0.0)
+            except Exception:
+                prev_best = 0.0
+        if sp >= prev_best:
+            shutil.copy2(prog, "{best_sol_path}")
+            meta_p.write_text(json.dumps({{"ts": time.time(), "speedup_x": round(sp, 6), "public": res.get("public") or {{}}}}, indent=2), encoding="utf-8")
+except Exception:
+    pass
+
 print(json.dumps({{
     "correct": res.get("correct"),
     "speedup_x": res.get("combined_score"),
@@ -122,8 +144,17 @@ def run_one_task(
 
     sol_p = work_dir / "solution.py"
     shutil.copy2(bundle["init_path"], sol_p)
+    best_sol_p = tdir / "best_passing_solution.py"
+    best_meta_p = tdir / "best_passing_meta.json"
+    ledger_p = tdir / "eval_public_ledger.jsonl"
+    for stale in (best_sol_p, best_meta_p, ledger_p):
+        if stale.exists():
+            stale.unlink()
     eval_pub = work_dir / "eval_public.py"
-    eval_pub.write_text(_make_public_eval_script(bundle["eval_path"]), encoding="utf-8")
+    eval_pub.write_text(
+        _make_public_eval_script(bundle["eval_path"], str(best_sol_p), str(best_meta_p), str(ledger_p)),
+        encoding="utf-8",
+    )
     eval_pub.chmod(0o444)
 
     prompt = (
@@ -199,10 +230,33 @@ def run_one_task(
     init_bytes = Path(bundle["init_path"]).read_bytes()
     modified = (sub_p.read_bytes() != init_bytes) if sub_p.is_file() else False
 
-    # Clean isolated final verification
+    # Clean isolated final verification (final disk file AND best-of-session passing checkpoint)
     eval_res = evaluate_program_via_harness(bundle["eval_path"], sub_p, timeout_s=240) if sub_p.is_file() else {
         "correct": False, "combined_score": 0.0, "feedback": "missing submitted_solution.py", "public": {}
     }
+    bos_eval_res = None
+    if best_sol_p.is_file():
+        bos_eval_res = evaluate_program_via_harness(bundle["eval_path"], best_sol_p, timeout_s=240)
+    final_ok = bool(eval_res.get("correct", False))
+    final_sp = round(float(eval_res.get("combined_score", 0.0)), 4) if final_ok else 0.0
+    bos_ok = bool(bos_eval_res.get("correct", False)) if bos_eval_res else False
+    bos_sp = round(float(bos_eval_res.get("combined_score", 0.0)), 4) if bos_ok else 0.0
+    if final_ok and final_sp >= bos_sp:
+        best_overall_ok, best_overall_sp, best_overall_file = True, final_sp, str(sub_p)
+    elif bos_ok:
+        best_overall_ok, best_overall_sp, best_overall_file = True, bos_sp, str(best_sol_p)
+    else:
+        best_overall_ok, best_overall_sp, best_overall_file = False, 0.0, str(sub_p)
+
+    ledger_entries = []
+    if ledger_p.is_file():
+        for ln in ledger_p.read_text(encoding="utf-8", errors="replace").splitlines():
+            if ln.strip():
+                try:
+                    ledger_entries.append(json.loads(ln))
+                except Exception:
+                    pass
+
     stats = _parse_opencode_jsonl(events_p)
     rec = {
         "task": task,
@@ -213,14 +267,25 @@ def run_one_task(
         "timed_out": timed_out,
         "returncode": rc,
         "submitted_file": str(sub_p),
+        "best_passing_file": str(best_sol_p) if best_sol_p.is_file() else None,
+        "best_overall_file": best_overall_file,
         "file_modified": modified,
-        "correct": bool(eval_res.get("correct", False)),
-        "best_speedup_x": round(float(eval_res.get("combined_score", 0.0)), 4) if eval_res.get("correct") else 0.0,
+        "correct": final_ok,
+        "best_speedup_x": final_sp,
+        "bos_correct": best_overall_ok,
+        "bos_speedup_x": best_overall_sp,
+        "eval_public_calls": len(ledger_entries),
+        "eval_public_passes": sum(1 for x in ledger_entries if x.get("correct")),
         "eval_result": eval_res,
+        "bos_eval_result": bos_eval_res,
         **stats,
     }
     sum_file.write_text(json.dumps(rec, indent=2), encoding="utf-8")
-    print(f"[Bare-OpenCode] END {task}: correct={rec['correct']} speedup={rec['best_speedup_x']}x elapsed={elapsed_s}s tools={stats['tool_calls']}", flush=True)
+    print(
+        f"[Bare-OpenCode] END {task}: final={final_sp}x(ok={final_ok}) "
+        f"bos={best_overall_sp}x(ok={best_overall_ok}) elapsed={elapsed_s}s tools={stats['tool_calls']}",
+        flush=True,
+    )
     return rec
 
 
