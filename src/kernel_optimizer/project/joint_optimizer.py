@@ -39,11 +39,12 @@ def expand_closure(affected, discovery):
         affected = closure
 
 
-def _cleanup_exploratory_microbench_procs() -> int:
-    """Reap any stray same-UID processes launched under /tmp/kc_microbench/ before formal eval."""
+def _cleanup_exploratory_microbench_procs(trial_id: str | None = None) -> int:
+    """Reap stray same-UID processes launched under this trial's microbench dir before formal eval."""
     proc_root = Path("/proc")
     if not proc_root.is_dir():
         return 0
+    needle = f"/tmp/kc_microbench/{trial_id}".encode("utf-8") if trial_id else b"/tmp/kc_microbench"
     my_pid = os.getpid()
     my_uid = os.getuid() if hasattr(os, "getuid") else -1
     killed = 0
@@ -61,7 +62,7 @@ def _cleanup_exploratory_microbench_procs() -> int:
                 cmdline = (entry / "cmdline").read_bytes()
             except OSError:
                 continue
-            if b"/tmp/kc_microbench" in cmdline and b"opencode" not in cmdline:
+            if needle in cmdline and b"opencode" not in cmdline:
                 pids.append(pid)
         if not pids:
             break
@@ -157,14 +158,16 @@ def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
     def validator(path):
         validate_joint_outputs(path, discovery, allowed_scopes, eligible)
 
+    mb_dir = f"/tmp/kc_microbench/{trial_id}" if search.config.project_defaults.allow_exploratory_microbench else None
     with Runtime(search.config, log_dir=trial_root) as runtime:
         try:
             generated, receipt = ProjectAgents(runtime, search.store).generate(
                 "optimizer", common, prompt,
-                ("selection.json", "candidate.py", "proposal.json"), routed, validator=validator)
+                ("selection.json", "candidate.py", "proposal.json"), routed,
+                validator=validator, microbench_dir=mb_dir)
         finally:
             if search.config.project_defaults.allow_exploratory_microbench:
-                _cleanup_exploratory_microbench_procs()
+                _cleanup_exploratory_microbench_procs(trial_id)
     selection = json.loads((generated / "selection.json").read_text())
     selection["affected_calls"] = sorted(expand_closure(set(selection["affected_calls"]), discovery))
     bundle, proposal = search.bundle_from_outputs(generated, selection, parent, discovery, trial_id)

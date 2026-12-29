@@ -26,7 +26,8 @@ def test_v8_4_unchained_profile_loads_cleanly():
     assert cfg.project_defaults.optimizer_diagnostics_budget == 3
     assert cfg.project_defaults.prompt_versions["optimizer"] == "v8_4_joint"
     prompt = load_prompt(cfg, "optimizer")
-    assert "/tmp/kc_microbench/" in prompt
+    assert "/tmp/kc_microbench/<trial_id>" in prompt
+    assert "CUDA Stream-Safety Discipline" in prompt
     assert "Minimal Information-Flow & Algebraic Lower Bound" in prompt
     assert "Never run ad hoc GPU benchmarks directly in the shell" not in prompt
     contract = optimizer_diagnostics.contract_text(allow_exploratory_microbench=True)

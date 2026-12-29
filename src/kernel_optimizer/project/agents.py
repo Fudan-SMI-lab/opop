@@ -18,7 +18,8 @@ class ProjectAgents:
 
     def generate(self, role: str, inputs: dict[str, str | bytes], instructions: str,
                  outputs: tuple[str, ...], feedback: str | None = None,
-                 validator: Callable[[Path], None] | None = None) -> tuple[Path, dict]:
+                 validator: Callable[[Path], None] | None = None,
+                 microbench_dir: str | None = None) -> tuple[Path, dict]:
         from kernel_optimizer.project.evidence_view import apply_ablation_arm, role_inputs
         inputs, feedback = role_inputs(self.runtime.cfg, role, inputs, feedback)
         inputs, feedback = apply_ablation_arm(self.runtime.cfg, role, inputs, feedback)
@@ -44,7 +45,7 @@ class ProjectAgents:
             self._write_input(sb, "inputs/previous-feedback.txt", feedback)
             prompt += "\nRead inputs/previous-feedback.txt and repair the concrete failure."
         return self._complete(role, sb, session, prompt, outputs, validator, feedback is not None,
-                              fresh_session=True)
+                              fresh_session=True, microbench_dir=microbench_dir)
 
     def _write_input(self, sandbox, name, content):
         # Snapshot and live sandbox retain the same bytes, with independent
@@ -70,7 +71,7 @@ class ProjectAgents:
         self.store.append("PROJECT_OUTPUT_REJECTED", {"role": role, "session": session, "error": error, "artifacts": refs})
 
     def _complete(self, role, sb, session, prompt, outputs, validator, feedback_provided, repairs=0,
-                  fresh_session=False, prepared_prompt=False):
+                  fresh_session=False, prepared_prompt=False, microbench_dir: str | None = None):
         from kernel_optimizer.project.provider_queue import ProviderQueue, retryable_status
         from kernel_optimizer.project.runtime_config import worker_environment
         environment = worker_environment()
@@ -81,12 +82,13 @@ class ProjectAgents:
             and bool(getattr(self.runtime.cfg.project_defaults, "allow_exploratory_microbench", False))
         )
         if allow_microbench:
+            mb_root = microbench_dir or "/tmp/kc_microbench"
             environment_note = (
                 " Read inputs/worker-environment.json before library/API inspection. "
                 f"The measured worker uses Python {environment['python']}; use that executable for checks and microbenchmarks. "
                 "Other system/Conda environments may have different library versions. "
                 "For rapid exploratory prototyping (kernel latency, DMA/transport bandwidth, numeric error checks), "
-                "you MAY run bounded, timeout-protected GPU/torchrun microbenchmarks under `/tmp/kc_microbench/` "
+                f"you MAY run bounded, timeout-protected GPU/torchrun microbenchmarks strictly inside `{mb_root}` "
                 "(always with explicit `timeout` and clean process exit); however, microbenchmarks are exploratory only — "
                 "before finalizing, you MUST package your best solution into `selection.json`, `candidate.py`, and `proposal.json` "
                 "and verify end-to-end correctness and speedup through leased `inputs/optimizer-check.json`."
