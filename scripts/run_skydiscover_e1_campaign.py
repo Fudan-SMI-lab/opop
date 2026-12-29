@@ -52,7 +52,7 @@ def _patch_skydiscover_sse_streaming(reasoning_effort: str = "max") -> None:
                 **call_p,
                 stream=True,
                 stream_options={"include_usage": True},
-                timeout=httpx.Timeout(timeout=None, connect=30.0, read=120.0, write=30.0, pool=30.0),
+                timeout=httpx.Timeout(timeout=None, connect=30.0, read=180.0, write=30.0, pool=30.0),
             )
             parts: list[str] = []
             for ch in stream:
@@ -134,7 +134,7 @@ def run_one_task(
         api_key=api_key,
         temperature=0.6,
         max_tokens=128000,
-        timeout=600,
+        timeout=1200,
         retries=1,
         retry_delay=5,
         reasoning_effort=reasoning_effort,
@@ -146,7 +146,7 @@ def run_one_task(
     cfg.llm.api_key = api_key
     cfg.llm.temperature = 0.6
     cfg.llm.max_tokens = 128000
-    cfg.llm.timeout = 600
+    cfg.llm.timeout = 1200
     cfg.llm.reasoning_effort = reasoning_effort
 
     # Ensure single-worker GPU evaluation (no concurrent GPU contention)
