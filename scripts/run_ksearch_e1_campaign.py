@@ -47,7 +47,7 @@ class _SSECompletionsProxy:
         import httpx
 
         call_kw = {k: v for k, v in kwargs.items() if k not in ("stream", "stream_options", "timeout")}
-        call_kw.setdefault("max_tokens", self._max_tokens)
+        call_kw["max_tokens"] = max(self._max_tokens, int(call_kw.get("max_tokens") or 0))
         if self._effort:
             eb = dict(call_kw.get("extra_body") or {})
             eb["reasoning_effort"] = self._effort

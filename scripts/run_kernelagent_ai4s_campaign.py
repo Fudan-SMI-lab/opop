@@ -350,7 +350,7 @@ def main() -> int:
 
     server, relay_url = _start_sse_relay(args.api_base, api_key, args.model, args.reasoning_effort, max_tokens=128000)
     os.environ["LLM_RELAY_URL"] = relay_url
-    os.environ["LLM_RELAY_TIMEOUT_S"] = "600"
+    os.environ["LLM_RELAY_TIMEOUT_S"] = "1200"
     print(f"[Meta-KernelAgent] Local SSE Relay listening on {relay_url}", flush=True)
 
     out_root = args.output_root.resolve()
