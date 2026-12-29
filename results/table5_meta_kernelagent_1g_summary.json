@@ -1,0 +1,123 @@
+{
+  "schema_version": "icml2027-meta-kernelagent-ai4s-1g.v1",
+  "model": "bigmodel/glm-5.3",
+  "reasoning_effort": "max",
+  "tasks": {
+    "s1_1_fno3d": {
+      "task": "s1_1_fno3d",
+      "kind": "ai4s",
+      "framework": "meta_pytorch_kernelagent",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "num_workers": 2,
+      "max_rounds_per_phase": 4,
+      "completed": true,
+      "notes": null,
+      "phase1_best_speedup_x": 0.0,
+      "search_best_speedup_x": 0.0,
+      "correct": true,
+      "best_speedup_x": 1.0052,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/meta_kernelagent/s1_1_fno3d/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 1.005231,
+        "feedback": "PASS: candidate_ms=17.223ms vs baseline=17.313ms (1.005x), worst_rel_l2=0.000000 (limit 0.01). Optimize further to reduce candidate_ms!",
+        "public": {
+          "speedup_x": 1.0052,
+          "candidate_ms": 17.2233,
+          "baseline_ms": 17.3133,
+          "worst_rel_l2": 0.0
+        },
+        "private": {
+          "rel_l2_primary": 0.0,
+          "rel_l2_ho1": 0.0,
+          "rel_l2_ho2": 0.0
+        }
+      },
+      "elapsed_s": 4890.3
+    },
+    "s2_1_mace": {
+      "task": "s2_1_mace",
+      "kind": "ai4s",
+      "framework": "meta_pytorch_kernelagent",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "num_workers": 2,
+      "max_rounds_per_phase": 4,
+      "completed": true,
+      "notes": null,
+      "phase1_best_speedup_x": 0.0,
+      "search_best_speedup_x": 0.0,
+      "correct": true,
+      "best_speedup_x": 0.9923,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/meta_kernelagent/s2_1_mace/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 0.992326,
+        "feedback": "PASS: candidate_ms=19.634ms vs baseline=19.484ms (0.992x), worst_rel_l2=0.000001 (limit 0.005). Optimize further to reduce candidate_ms!",
+        "public": {
+          "speedup_x": 0.9923,
+          "candidate_ms": 19.6345,
+          "baseline_ms": 19.4838,
+          "worst_rel_l2": 1e-06
+        },
+        "private": {
+          "all_rel_l2": [
+            1.4016035746497567e-07,
+            2.979242884923346e-07,
+            5.911315489370716e-07,
+            3.1926852723287924e-07,
+            5.989193099970414e-07,
+            3.114043962044986e-07
+          ]
+        }
+      },
+      "elapsed_s": 5418.8
+    },
+    "s3_1_pyseqm": {
+      "task": "s3_1_pyseqm",
+      "kind": "ai4s",
+      "framework": "meta_pytorch_kernelagent",
+      "model": "bigmodel/glm-5.3",
+      "reasoning_effort": "max",
+      "num_workers": 2,
+      "max_rounds_per_phase": 4,
+      "completed": true,
+      "notes": null,
+      "phase1_best_speedup_x": 0.0,
+      "search_best_speedup_x": 0.0,
+      "correct": true,
+      "best_speedup_x": 0.9816,
+      "best_program_path": "/home/ubuntu/kc-runs/e1_schemeB/meta_kernelagent/s3_1_pyseqm/best_program.py",
+      "eval_result": {
+        "correct": true,
+        "combined_score": 0.981572,
+        "feedback": "PASS: 132.890ms vs 130.441ms (0.982x), max_err=1.14e-12 eV.",
+        "public": {
+          "candidate_ms": 132.8901,
+          "baseline_ms": 130.4412,
+          "max_abs_err_eV": 0.0
+        },
+        "private": {
+          "correct": true,
+          "combined_score": 0.981572,
+          "candidate_ms": 132.8901,
+          "baseline_ms": 130.4412,
+          "max_abs_err_eV": 0.0,
+          "feedback": "PASS: 132.890ms vs 130.441ms (0.982x), max_err=1.14e-12 eV."
+        }
+      },
+      "elapsed_s": 5059.8
+    }
+  },
+  "summary": {
+    "n_tasks": 3,
+    "n_valid": 3,
+    "geomean_fail_to_1x": 0.993,
+    "per_task_speedup_x": {
+      "s1_1_fno3d": 1.0052,
+      "s2_1_mace": 0.9923,
+      "s3_1_pyseqm": 0.9816
+    }
+  }
+}
