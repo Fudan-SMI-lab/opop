@@ -158,13 +158,12 @@ def joint_trial(search, *, allowed_scopes, feedback, leaf_groups_only=False,
     def validator(path):
         validate_joint_outputs(path, discovery, allowed_scopes, eligible)
 
-    mb_dir = f"/tmp/kc_microbench/{trial_id}" if search.config.project_defaults.allow_exploratory_microbench else None
     with Runtime(search.config, log_dir=trial_root) as runtime:
         try:
             generated, receipt = ProjectAgents(runtime, search.store).generate(
                 "optimizer", common, prompt,
                 ("selection.json", "candidate.py", "proposal.json"), routed,
-                validator=validator, microbench_dir=mb_dir)
+                validator=validator)
         finally:
             if search.config.project_defaults.allow_exploratory_microbench:
                 _cleanup_exploratory_microbench_procs(trial_id)
